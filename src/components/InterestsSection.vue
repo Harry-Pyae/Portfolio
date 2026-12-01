@@ -1,7 +1,7 @@
 <script setup>
 import { profile } from '../content/profile.js'
 
-// Beyond the Code: a few things I enjoy, as one quiet row beside the heading. Static text with small
+// Beyond the Code: a few things I enjoy, the body of a card in About's 3D tree. Static text with small
 // original line drawings; nothing here is clickable, so there are no hover states or button shapes.
 const ICONS = {
   // knight: mane, muzzle, eye and a base
@@ -14,54 +14,25 @@ const ICONS = {
 </script>
 
 <template>
-  <section class="interests" aria-labelledby="interests-title">
-    <div class="intro rv" style="--d: 8">
-      <h3 id="interests-title">Beyond the Code</h3>
-    </div>
-    <div class="lane" data-lane="interests" aria-hidden="true"></div>
-    <div class="list-wrap rv" style="--d: 9">
-      <span class="tree-port" data-port="interests" aria-hidden="true"></span>
-      <ul class="list">
-      <li v-for="it in profile.interests" :key="it.title">
-        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS[it.icon]" /></svg>
-        <span class="text">
-          <span class="name">{{ it.title }}</span>
-          <span class="line">{{ it.text }}</span>
-        </span>
-      </li>
-      </ul>
-    </div>
-  </section>
+  <ul class="list" aria-label="Beyond the Code">
+    <li v-for="it in profile.interests" :key="it.title">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path :d="ICONS[it.icon]" /></svg>
+      <span class="text">
+        <span class="name">{{ it.title }}</span>
+        <span class="line">{{ it.text }}</span>
+      </span>
+    </li>
+  </ul>
 </template>
 
 <style scoped>
-.interests {
-  display: grid;
-  grid-template-columns: minmax(0, 0.8fr) var(--lane-w) minmax(0, 1.5fr);
-  align-items: start;
-  margin-top: var(--sub-gap);
-}
-.intro h3 {
-  font-size: clamp(22px, 2.4vw, 28px);
-}
-.lane {
-  align-self: stretch;
-  min-height: 100%;
-}
-.list-wrap {
-  position: relative;
-}
 .list {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
   gap: 18px 28px;
   margin: 0;
-  padding: 4px 0 0;
+  padding: 0;
   list-style: none;
-}
-.list-wrap > .tree-port {
-  left: -22px;
-  top: 14px;
 }
 .list li {
   display: grid;
@@ -90,21 +61,5 @@ const ICONS = {
   color: var(--ink-2);
   font-size: 14.5px;
   line-height: 1.55;
-}
-
-@media (max-width: 860px) {
-  .interests {
-    grid-template-columns: minmax(0, 1fr);
-    row-gap: 22px;
-    padding-left: var(--spine-inset);
-  }
-  .lane {
-    display: none;
-  }
-  /* one per row beside its icon, as a short list */
-  .list li {
-    grid-template-columns: 34px minmax(0, 1fr);
-    gap: 14px;
-  }
 }
 </style>

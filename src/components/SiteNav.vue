@@ -143,9 +143,11 @@ onBeforeUnmount(() => io?.disconnect())
     color 0.2s ease,
     background-color 0.2s ease;
 }
-.links a:hover {
-  color: var(--ink);
-  background: color-mix(in srgb, var(--ink) 5%, transparent);
+@media (hover: hover) and (pointer: fine) {
+  .links a:hover {
+    color: var(--ink);
+    background: color-mix(in srgb, var(--ink) 5%, transparent);
+  }
 }
 .links a::after {
   content: '';
@@ -199,9 +201,11 @@ onBeforeUnmount(() => io?.disconnect())
   width: 1px;
   background: var(--line-strong);
 }
-.motion:hover {
-  color: var(--ink);
-  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+@media (hover: hover) and (pointer: fine) {
+  .motion:hover {
+    color: var(--ink);
+    border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+  }
 }
 .motion:active {
   transform: scale(0.97);

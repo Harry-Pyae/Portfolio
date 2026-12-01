@@ -57,6 +57,11 @@ defineEmits(['open'])
     transform 0.3s var(--ease),
     border-color 0.3s var(--ease);
 }
+/* a press settles the card slightly: the click was heard (quick in, eased back out on release) */
+.node:active {
+  transform: scale(calc(var(--node-zoom, 1) * 0.985));
+  transition-duration: 0.12s;
+}
 /* Lift shadow is pre-rendered; only opacity changes. No glow: the border and the branch carry the state. */
 .node::before {
   content: '';

@@ -133,7 +133,14 @@ export function outerSpiral(cx, cy, Px, Py, n, ring) {
   const tx = cx
   const ty = cy - ring.ry * 0.82
   const d = `M${pts.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L')}C${(ex + 60).toFixed(1)} ${(ey - 20).toFixed(1)} ${(tx - 70).toFixed(1)} ${(ty - 30).toFixed(1)} ${tx.toFixed(1)} ${ty.toFixed(1)}`
-  return { nodes, d }
+  // the same curve as points with their angle round the centre, for the 3D explorer (depth from the angle)
+  const cub = (t, a, b, c, e) => (1 - t) ** 3 * a + 3 * (1 - t) ** 2 * t * b + 3 * (1 - t) * t * t * c + t ** 3 * e
+  const line = pts.map(([x, y], j) => [x, y, a0 + 0.25 - ((a0 + 0.25 - a1) * j) / 120])
+  for (let j = 1; j <= 16; j++) {
+    const t = j / 16
+    line.push([cub(t, ex, ex + 60, tx - 70, tx), cub(t, ey, ey - 20, ty - 30, ty), a1 + (-Math.PI / 2 - a1) * t])
+  }
+  return { nodes, d, line }
 }
 
 // The whole explorer in a W × H stage: the inner ring around the centre card, the spiral of n branch

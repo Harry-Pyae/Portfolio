@@ -7,3 +7,4 @@ dist
 # agent skills: local tooling, not part of the site
 .claude/
 .agents/
+.playwright-mcp/

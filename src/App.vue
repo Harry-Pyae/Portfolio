@@ -123,7 +123,9 @@ onBeforeUnmount(() => io.disconnect())
   text-decoration: none;
   transition: color 0.25s var(--ease);
 }
-.to-top:hover {
-  color: var(--accent);
+@media (hover: hover) and (pointer: fine) {
+  .to-top:hover {
+    color: var(--accent);
+  }
 }
 </style>

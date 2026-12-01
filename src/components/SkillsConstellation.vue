@@ -4,6 +4,9 @@ import { profile } from '../content/profile.js'
 import { projects } from '../content/projects.js'
 import { showProject } from '../state.js'
 
+// One part of the skills, as the body of a card in About's 3D tree: 'core', 'general' or 'exploring'.
+const props = defineProps({ part: { type: String, required: true } })
+
 const byId = (id) => projects.find((p) => p.id === id)
 
 // Skills as small constellations: each skill is a plain label under a star; thin connectors join
@@ -11,7 +14,7 @@ const byId = (id) => projects.find((p) => p.id === id)
 const groups = [
   { key: 'core', title: 'Core specialties', note: 'Primary stack', clusters: profile.skills.core },
   { key: 'general', title: 'General knowledge & ecosystem tools', clusters: [{ group: null, items: profile.skills.general }] },
-]
+].filter((g) => g.key === props.part)
 const jitter = (k) => [0, 6, 2, 7, 3, 5][k % 6] // px offset of each star inside its row: an irregular skyline
 // A long list breaks into balanced rows (5 -> 3 + 2) instead of leaving one star alone on a second row.
 const cols = (n) => (n > 4 ? Math.ceil(n / 2) : n)
@@ -47,18 +50,7 @@ const clusterIndex = groups.map((g) => g.clusters.map(() => n++))
 
 <template>
   <div class="skills">
-    <h2 id="skills-title" class="skills-title rv" style="--d: 4">Skills</h2>
-    <!-- The page trunk runs through this lane; secondary branches reach each group. -->
-    <div class="lane" data-lane="skills" aria-hidden="true"></div>
-    <section
-      v-for="(g, gi) in groups"
-      :key="g.key"
-      class="sky-group rv"
-      :class="g.key"
-      :style="{ '--d': 5 + gi }"
-      :aria-labelledby="`skills-${g.key}`"
-    >
-      <span class="tree-port" :data-port="`skills-${g.key}`" aria-hidden="true"></span>
+    <section v-for="(g, gi) in groups" :key="g.key" class="sky-group" :class="g.key" :aria-labelledby="`skills-${g.key}`">
       <h3 :id="`skills-${g.key}`" class="group-title">
         {{ g.title }}<span v-if="g.note" class="note">{{ g.note }}</span>
       </h3>
@@ -95,56 +87,37 @@ const clusterIndex = groups.map((g) => g.clusters.map(() => n++))
       </div>
     </section>
 
-    <!-- Currently exploring: what I'm deepening now, and where it shows up. No ratings. One compact
-         group of two columns under its heading, beside the trunk's lane. -->
-    <section class="sky-group exploring rv" style="--d: 7" aria-labelledby="skills-exploring">
-      <span class="tree-port" data-port="skills-exploring" aria-hidden="true"></span>
-      <h3 id="skills-exploring" class="group-title">Currently exploring</h3>
-      <ul class="explore-list">
-        <li v-for="x in profile.skills.exploring" :key="x.name">
-          <span class="x-name"><span class="star" aria-hidden="true"></span>{{ x.name }}</span>
-          <span class="x-note">{{ x.note }}</span>
-          <span class="x-links">
-            <span class="x-in">In</span>
-            <button
-              v-for="id in x.projects"
-              :key="id"
-              type="button"
-              class="x-link"
-              :aria-label="`Open ${byId(id).title} project`"
-              @click="showProject(byId(id))"
-            >
-              {{ byId(id).short ?? byId(id).title }}
-            </button>
-          </span>
-        </li>
-      </ul>
-    </section>
+    <!-- Currently exploring: what I'm deepening now, and where it shows up. No ratings. -->
+    <ul v-if="part === 'exploring'" class="explore-list" aria-label="Currently exploring">
+      <li v-for="x in profile.skills.exploring" :key="x.name">
+        <span class="x-name"><span class="star" aria-hidden="true"></span>{{ x.name }}</span>
+        <span class="x-note">{{ x.note }}</span>
+        <span class="x-links">
+          <span class="x-in">In</span>
+          <button
+            v-for="id in x.projects"
+            :key="id"
+            type="button"
+            class="x-link"
+            :aria-label="`Open ${byId(id).title} project`"
+            @click="showProject(byId(id))"
+          >
+            {{ byId(id).short ?? byId(id).title }}
+          </button>
+        </span>
+      </li>
+    </ul>
   </div>
 </template>
 
 <style scoped>
 .skills {
-  display: grid;
-  grid-template-columns: minmax(0, 1.5fr) var(--lane-w) minmax(0, 0.8fr);
-  row-gap: clamp(28px, 4vw, 48px);
-  margin-top: var(--sub-gap);
-}
-.skills-title {
-  grid-column: 1 / -1;
-}
-.lane {
-  grid-row: 2 / span 2;
-  grid-column: 2;
-}
-.sky-group.exploring {
-  grid-row: 3;
-  grid-column: 1;
+  container-type: inline-size;
 }
 .explore-list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 22px 36px;
+  gap: 18px 32px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -161,7 +134,7 @@ const clusterIndex = groups.map((g) => g.clusters.map(() => n++))
   color: var(--ink);
   font: 600 16px/1.3 var(--font-head);
 }
-.exploring .star {
+.explore-list .star {
   width: 6px;
   height: 6px;
   background: var(--glow-spark);
@@ -203,29 +176,16 @@ const clusterIndex = groups.map((g) => g.clusters.map(() => n++))
   color: var(--accent);
   text-decoration-color: currentColor;
 }
-.sky-group.core {
-  grid-row: 2;
-  grid-column: 1;
-}
-.sky-group.general {
-  grid-row: 2;
-  grid-column: 3;
-}
 .sky-group {
   position: relative;
-  padding-top: 22px;
-  border-top: 1px solid var(--line-strong);
-}
-.core {
-  border-top-color: color-mix(in srgb, var(--accent) 55%, transparent);
 }
 .group-title {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
-  margin-bottom: 26px;
-  font-size: 20px;
+  margin-bottom: 20px;
+  font-size: 17px;
   line-height: 1.3;
 }
 .note {
@@ -300,15 +260,6 @@ const clusterIndex = groups.map((g) => g.clusters.map(() => n++))
   color: var(--ink-2);
   font-size: 14.5px;
 }
-/* Ports sit on each group's top rule, on the side facing the trunk. */
-.sky-group > .tree-port {
-  top: 0;
-  left: 0;
-}
-.core > .tree-port,
-.exploring > .tree-port {
-  left: 100%;
-}
 /* A four-item row splits 2 + 2 only when its cluster is narrower than the row itself; otherwise it would
    run past its column (and off the page between 860 and 1000px wide). Natural row widths at the current
    labels: General 337px, Backend 278px. Re-measure if the skills change. */
@@ -328,26 +279,10 @@ const clusterIndex = groups.map((g) => g.clusters.map(() => n++))
     column-gap: 20px;
   }
 }
-@media (max-width: 860px) {
-  .skills {
-    grid-template-columns: minmax(0, 1fr);
-    padding-left: var(--spine-inset);
-  }
-  .lane {
-    display: none;
-  }
-  .sky-group.core,
-  .sky-group.general,
-  .sky-group.exploring {
-    grid-row: auto;
-    grid-column: 1;
-  }
+/* a narrow card: one column of explorations */
+@container (max-width: 480px) {
   .explore-list {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .core > .tree-port,
-  .exploring > .tree-port {
-    left: 0;
   }
 }
 </style>

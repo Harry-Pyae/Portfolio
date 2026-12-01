@@ -1,11 +1,12 @@
 <script setup>
-import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { ref, shallowRef, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { featuredProjects as projects, kindOf } from '../content/projects.js'
 import { motion as cfg } from '../content/motion.js'
 import { motionOn, prefersReduced, openProject, heroVisible, showProject } from '../state.js'
 import { FIBRES, EXIT_ENV, TAU, heroExit, flowDuration, polyLength } from '../tree.js'
 import { useWisps } from '../wisps.js'
 import ProjectNode from './ProjectNode.vue'
+import HeroTree3D from './HeroTree3D.vue'
 
 /*
  * Model: cards ride a looping track measured in "slots". Slots [0, V) are the visible column
@@ -49,6 +50,8 @@ const pos = projects.map(() => ({ x: 0, y: 0, s: 1 })) // card centre + scale fr
 const box = ref({ W: 1, H: 1 })
 const trunk = ref({ fibres: [], forks: [], fade: { y: 0, h: 0 }, core: null })
 const tendril = ref(null)
+const trunk3d = shallowRef(null) // the canopy's fibres in 3D, drawn by HeroTree3D
+const gl3d = ref(true) // false without WebGL: the 2D strands below stay
 const hoverId = ref(null)
 const focusId = ref(null)
 const activeId = computed(() => hoverId.value ?? focusId.value)
@@ -138,8 +141,11 @@ function render() {
     pos[i].x = x
     pos[i].y = y
     pos[i].s = scale
+    // Cards turn with the orbit: the edge nearer the trunk comes forward as a card swings out to a
+    // side (a gentle yaw, never edge-on); a hovered / focused card squares up to the viewer.
+    const yaw = Math.sin(a) * cfg.cardYaw * (1 - b)
     apply(el, written[i], {
-      transform: `translate3d(${px(x - w / 2)}px,${px(y - h / 2)}px,0) scale(${scale.toFixed(4)})`,
+      transform: `translate3d(${px(x - w / 2)}px,${px(y - h / 2)}px,0) scale(${scale.toFixed(4)}) perspective(900px) rotateY(${yaw.toFixed(2)}deg)`,
       opacity: opacity.toFixed(3),
       visibility: opacity > 0.01 ? 'visible' : 'hidden',
       // Cards spiral around the trunk (z 5): the far half of the orbit passes behind its light, the near
@@ -190,7 +196,8 @@ function buildTrunk(W, H, R) {
   const rate = (cfg.trunk.turns * TAU) / ySpan // twist per px, continued below the hero
   const pt = (f, u) => {
     const a = (u - 0.5) * cfg.trunk.turns * f[1] * TAU + f[2]
-    return [W / 2 + Math.sin(a) * r * f[0] * envelope(u), y0 + u * ySpan, Math.cos(a)]
+    const rad = r * f[0] * envelope(u)
+    return [W / 2 + Math.sin(a) * rad, y0 + u * ySpan, Math.cos(a), Math.cos(a) * rad] // x, y, side, depth (px)
   }
   const flowLen = []
   const fibres = FIBRES.slice(0, n).map((f, k) => {
@@ -224,6 +231,16 @@ function buildTrunk(W, H, R) {
     thetas: FIBRES.slice(0, n).map((f) => 0.5 * cfg.trunk.turns * f[1] * TAU + f[2]),
     flowLen,
   }
+  // the same fibres with their depth, for the 3D canopy (HeroTree3D)
+  const fibres3d = FIBRES.slice(0, n).map((f) => ({
+    pts: Array.from({ length: 121 }, (_, j) => {
+      const [x, y, , z] = pt(f, j / 120)
+      return [x, y, z]
+    }),
+    w: f[3],
+    k: f[4],
+  }))
+  const forks3d = []
   const forks = [] // canopy only: the bottom continues as the trunk
   FIBRES.slice(0, Math.min(4, n)).forEach((f, k) => {
     for (const [u, up] of [[0.17, -1]]) {
@@ -235,8 +252,21 @@ function buildTrunk(W, H, R) {
         w: f[3] * 0.6,
         k: f[4] * 0.7,
       })
+      // in 3D the fork also reaches toward or away from the viewer, alternating
+      const z0 = pt(f, u)[3]
+      const zs = k % 2 ? -1 : 1
+      const q = (t) => {
+        const m = 1 - t
+        const cxq = x + s * reach * 0.3
+        const cyq = y + up * ySpan * 0.07
+        const ex = x + s * reach
+        const ey = y + up * ySpan * 0.13
+        return [m * m * x + 2 * m * t * cxq + t * t * ex, m * m * y + 2 * m * t * cyq + t * t * ey, z0 + zs * reach * 0.6 * t]
+      }
+      forks3d.push({ pts: Array.from({ length: 13 }, (_, j) => q(j / 12)), w: f[3] * 1.4, k: f[4] * 0.8 })
     }
   })
+  trunk3d.value = { W, H, axisX: W / 2, R: Math.max(R, r) * 1.1, fibres: fibres3d, forks: forks3d }
   trunk.value = {
     fibres,
     forks,
@@ -345,7 +375,9 @@ watch([activeId, motionOn, openProject], kick)
         <span v-for="(s, i) in sparks" :key="i" class="float anim" :style="s"></span>
       </div>
 
-      <!-- Static light trunk (rasterised once per resize) and its branch to the active card. -->
+      <!-- The tree in 3D (WebGL), between the far and near halves of the orbit. -->
+      <HeroTree3D v-if="gl3d" :data="trunk3d" :active="heroVisible" @fail="gl3d = false" />
+      <!-- Core glow, the 2D strands (only without WebGL) and the branch to the active card. -->
       <svg class="trunk" :viewBox="`0 0 ${box.W} ${box.H}`" preserveAspectRatio="none" aria-hidden="true">
         <defs>
           <filter id="trunk-halo" x="-20%" y="-5%" width="140%" height="110%">
@@ -362,7 +394,7 @@ watch([activeId, motionOn, openProject], kick)
           </mask>
         </defs>
         <ellipse v-if="trunk.core" class="core" v-bind="trunk.core" filter="url(#core-glow)" />
-        <g mask="url(#trunk-fade)">
+        <g v-if="!gl3d" mask="url(#trunk-fade)">
           <!-- Same stroke layers as the page trunk (style.css), so the join is invisible. -->
           <g class="fx-back">
             <path v-for="(f, i) in trunk.fibres" :key="i" :d="f.back" :style="{ strokeWidth: f.w, opacity: f.k }" />
@@ -392,7 +424,7 @@ watch([activeId, motionOn, openProject], kick)
       <!-- Light slowly rising along the main fibres: its own layer with no filters or masks, so the
            per-frame repaint of the moving dashes never re-runs the blurs above. The page trunk
            continues the same dash pattern and timing below the hero. -->
-      <svg class="trunk" :viewBox="`0 0 ${box.W} ${box.H}`" preserveAspectRatio="none" aria-hidden="true">
+      <svg v-if="!gl3d" class="trunk" :viewBox="`0 0 ${box.W} ${box.H}`" preserveAspectRatio="none" aria-hidden="true">
         <path
           v-for="(f, i) in trunk.fibres.slice(0, 3)"
           :key="i"
@@ -595,7 +627,8 @@ watch([activeId, motionOn, openProject], kick)
   transition:
     border-color 0.3s var(--ease),
     box-shadow 0.3s var(--ease),
-    color 0.3s var(--ease);
+    color 0.3s var(--ease),
+    scale 0.14s var(--ease-out);
 }
 .prev {
   left: 0;
@@ -603,10 +636,19 @@ watch([activeId, motionOn, openProject], kick)
 .next {
   right: 0;
 }
-.side-arrow:hover,
+@media (hover: hover) and (pointer: fine) {
+  .side-arrow:hover {
+    border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+    color: var(--accent);
+  }
+}
 .side-arrow:focus-visible {
   border-color: color-mix(in srgb, var(--accent) 60%, transparent);
   color: var(--accent);
+}
+/* scale, not transform: the arrows' own translate (centring) stays untouched */
+.side-arrow:active {
+  scale: 0.96;
 }
 .side-arrow:focus-visible {
   outline: 2px solid var(--accent);

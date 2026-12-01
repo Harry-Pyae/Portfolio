@@ -1,5 +1,5 @@
 <script setup>
-import { ref, reactive, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
+import { ref, shallowRef, reactive, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { openProject, showProject, closeProject, motionOn, prefersReduced, toggleMotion } from '../state.js'
 import { litProject, pulseIn } from '../tree.js'
 import { suites, appsOf, story, caseStudyOf, kindOf, highlightsOf, inspectable, branches, branchOf } from '../content/projects.js'
@@ -8,6 +8,7 @@ import { soundTo } from '../audio.js'
 import { useWisps } from '../wisps.js'
 import ProjectArt from './ProjectArt.vue'
 import MusicPill from './MusicPill.vue'
+import ExplorerGL from './ExplorerGL.vue'
 
 /*
  * Project inspection: a scene over the portfolio, which stays mounted (and keeps its scroll, carousel
@@ -339,6 +340,10 @@ const world = ref(null)
 let k = 1 // the explorer's scale in its column
 const MIN = [515, 620] // its smallest design size (checked by scripts/check-orbit.mjs)
 const boughLayers = {} // 'rear' | 'front' → svg element
+// the ring and the spiral in 3D (ExplorerGL); without WebGL the 2D strands below are drawn instead
+const exGL = ref(null)
+const glOk = ref(true)
+const exGeo = shallowRef(null)
 let bough = null // cached path elements per layer, gathered in measure()
 const CENTRE_H = 72 // room kept for the centre card's height (title, two lines, and its context)
 
@@ -367,6 +372,7 @@ function measure() {
   // the spiral is static: label positions and paths for the template, recomputed only on resize
   const nodes = [...lay.spiral.nodes].reverse() // the spiral grows from the last branch (the roots) up
   spiral.value = { d: lay.spiral.d, nodes, cx: lay.cx, cy: lay.cy, ring: lay.ring, captionY: lay.captionY }
+  exGeo.value = { W, H, cx: lay.cx, cy: lay.cy, rx: lay.ring.rx, ry: lay.ring.ry, line: lay.spiral.line }
   world.value.style.setProperty('--cy', `${lay.cy}px`)
   measureHeights()
   bough = {}
@@ -589,18 +595,18 @@ function render() {
     st[i] = { a, x, y, z, w, v: vis[i] }
   }
   renderBoughs(st, Math.min(1, m * 1.4) * e)
+  exGL.value?.draw(phi, Math.min(1, m * 1.4) * e)
   return renderLink()
 }
 
 // ---------- the ring's tree ----------
 const f1 = (v) => v.toFixed(1)
 const setD = (el, d) => el && el.__d !== d && el.setAttribute('d', (el.__d = d))
-// A point on the bough: inside the cards' ring, gently irregular, its bumps travelling with phi so they
-// keep their place relative to the cards. depth > 0 = in front of the core.
+// A point on the bough: a clean ring just inside the cards (the 3D ring in ExplorerGL runs exactly here;
+// its wound fibres give it life, so the line itself stays true). depth > 0 = in front of the core.
 function ringPt(t, fine) {
   const { cx, cy, rx, ry } = lay.ring
-  const u = t - phi * TAU
-  const k = 0.8 + 0.04 * Math.sin(3 * u + 1.3) + 0.025 * Math.sin(5 * u + 0.4) + (fine ? 0.03 * Math.sin(2 * u + 2.1) : 0)
+  const k = fine ? 0.82 : 0.8
   return [cx + rx * k * Math.cos(t), cy + ry * k * Math.sin(t), Math.sin(t)]
 }
 // One strand of the bough, split into the halves behind and in front of the core.
@@ -623,11 +629,13 @@ function renderBoughs(st, fade) {
     const v = ((k === 'rear' ? 0.6 : 1) * fade).toFixed(3)
     if (bough[k].svg.__o !== v) bough[k].svg.style.opacity = bough[k].svg.__o = v
   }
-  const main = strandPaths(false)
-  const fine = strandPaths(true)
-  for (const k of ['rear', 'front']) {
-    setD(bough[k].strands[0], main[k])
-    setD(bough[k].strands[1], fine[k])
+  if (!glOk.value) {
+    const main = strandPaths(false)
+    const fine = strandPaths(true)
+    for (const k of ['rear', 'front']) {
+      setD(bough[k].strands[0], main[k])
+      setD(bough[k].strands[1], fine[k])
+    }
   }
   for (let i = 0; i < n; i++) {
     const c = st[i]
@@ -743,11 +751,14 @@ watch(compact, (c) => !c && nextTick(() => (measure(), kick())))
       <h2 id="orbit-title" class="sr-only">Explore projects by branch</h2>
       <!-- the explorer at its design size, scaled down to fit a smaller column (measure()) -->
       <div ref="world" class="world">
+      <ExplorerGL v-if="glOk && !compact" ref="exGL" :geo="exGeo" @fail="glOk = false" />
       <!-- the outer spiral: one strand from the roots up, light travelling along it, into the ring -->
       <svg v-if="spiral" class="spiral" aria-hidden="true">
-        <path class="sp-strand" :d="spiral.d" />
-        <path class="sp-strand fine" :d="spiral.d" transform="translate(3 5)" />
-        <path class="sp-flow" :d="spiral.d" />
+        <template v-if="!glOk">
+          <path class="sp-strand" :d="spiral.d" />
+          <path class="sp-strand fine" :d="spiral.d" transform="translate(3 5)" />
+          <path class="sp-flow" :d="spiral.d" />
+        </template>
         <!-- the active branch's connection, and the previous one while it fades (renderLink) -->
         <g v-for="s in 2" :key="s" :ref="(el) => (links[s - 1] = el)">
           <path class="sp-link" pathLength="1" />
@@ -1260,8 +1271,10 @@ watch(compact, (c) => !c && nextTick(() => (measure(), kick())))
   color: var(--ink-3);
   font: 500 12px/1 var(--font-mono);
 }
-.br:hover {
-  color: var(--ink);
+@media (hover: hover) and (pointer: fine) {
+  .br:hover {
+    color: var(--ink);
+  }
 }
 .br.on {
   color: var(--ink);
@@ -1313,9 +1326,11 @@ watch(compact, (c) => !c && nextTick(() => (measure(), kick())))
     border-color 0.2s ease,
     transform 0.16s var(--ease);
 }
-.o-pause:hover {
-  color: var(--ink);
-  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+@media (hover: hover) and (pointer: fine) {
+  .o-pause:hover {
+    color: var(--ink);
+    border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+  }
 }
 .o-pause:active {
   transform: scale(0.97);
@@ -1401,9 +1416,13 @@ watch(compact, (c) => !c && nextTick(() => (measure(), kick())))
   cursor: pointer;
   transition: border-color 0.2s ease;
 }
-.o-node:hover,
 .o-node:focus-visible {
   border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+}
+@media (hover: hover) and (pointer: fine) {
+  .o-node:hover {
+    border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+  }
 }
 .o-node.current {
   /* the selected project: wider, the gold edge with a restrained halo */
@@ -1570,10 +1589,12 @@ watch(compact, (c) => !c && nextTick(() => (measure(), kick())))
 .step {
   padding: 0;
 }
-.back:hover,
-.step:hover {
-  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
-  color: var(--ink);
+@media (hover: hover) and (pointer: fine) {
+  .back:hover,
+  .step:hover {
+    border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+    color: var(--ink);
+  }
 }
 .back:active,
 .step:active {
@@ -1635,6 +1656,34 @@ h2:focus {
 .swap-enter-from,
 .swap-leave-to {
   opacity: 0;
+}
+/* a newly shown project's sections rise in, a beat apart (decorative: never holds up a click) */
+.inner > *,
+.body > * {
+  animation: rise 0.45s var(--ease-out) both;
+}
+.inner > :nth-child(2) { animation-delay: 40ms; }
+.inner > :nth-child(3) { animation-delay: 80ms; }
+.inner > :nth-child(4) { animation-delay: 120ms; }
+.inner > :nth-child(n + 5) { animation-delay: 160ms; }
+.body > :nth-child(2) { animation-delay: 200ms; }
+.body > :nth-child(3) { animation-delay: 240ms; }
+.body > :nth-child(n + 4) { animation-delay: 280ms; }
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+.simple .inner > *,
+.simple .body > * {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .inner > *,
+  .body > * {
+    animation: none;
+  }
 }
 .ghost {
   pointer-events: none;
@@ -1699,8 +1748,10 @@ h2:focus {
     color 0.2s ease,
     border-color 0.2s ease;
 }
-.picker button:hover {
-  color: var(--ink);
+@media (hover: hover) and (pointer: fine) {
+  .picker button:hover {
+    color: var(--ink);
+  }
 }
 .picker button[aria-current='true'] {
   border-color: var(--accent);
@@ -1776,9 +1827,13 @@ h2:focus {
   opacity: 0.8;
   transition: opacity 0.2s ease;
 }
-.zoom:hover .zoom-hint,
 .zoom:focus-visible .zoom-hint {
   opacity: 1;
+}
+@media (hover: hover) and (pointer: fine) {
+  .zoom:hover .zoom-hint {
+    opacity: 1;
+  }
 }
 .zoom:focus-visible {
   outline-offset: -3px;
@@ -1802,8 +1857,14 @@ h2:focus {
 }
 .media {
   aspect-ratio: 16 / 9;
-  border-block: 1px solid var(--line);
-  background: #000;
+  margin: 0 clamp(20px, 4vw, 40px);
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--bg);
+  box-shadow:
+    0 1px 0 0 color-mix(in srgb, #fff 4%, transparent) inset,
+    0 28px 56px -30px rgba(0, 0, 0, 0.95);
 }
 .media video,
 .media img {
@@ -1852,10 +1913,15 @@ h2:focus {
     opacity 0.25s var(--ease),
     border-color 0.25s var(--ease);
 }
-.thumbs button:hover,
 .thumbs button[aria-pressed='true'] {
   border-color: var(--accent);
   opacity: 1;
+}
+@media (hover: hover) and (pointer: fine) {
+  .thumbs button:hover {
+    border-color: var(--accent);
+    opacity: 1;
+  }
 }
 .thumbs img {
   display: block;
@@ -1997,10 +2063,23 @@ h2 {
   margin: 22px 0 0;
 }
 .details div {
+  --tone: var(--accent);
+  position: relative;
   padding: 16px 18px;
+  overflow: hidden;
   border: 1px solid var(--line-strong);
   border-radius: var(--r-card);
-  background: var(--surface-2);
+  background:
+    linear-gradient(90deg, transparent, color-mix(in srgb, var(--tone) 55%, transparent), transparent) top / 100% 1px no-repeat,
+    radial-gradient(80% 100% at 0% 0%, color-mix(in srgb, var(--tone) 6%, transparent), transparent 70%),
+    var(--surface-2);
+}
+/* the problem in amber, the answer in the tree's teal */
+.details div + div {
+  --tone: var(--glow-trunk);
+}
+.details div dt {
+  color: color-mix(in srgb, var(--tone) 85%, var(--ink));
 }
 dt {
   margin-bottom: 8px;
@@ -2017,16 +2096,53 @@ dd {
   color: var(--ink);
   font-size: 16px;
 }
+.body .sub {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.body .sub::before {
+  content: '';
+  flex: none;
+  width: 14px;
+  height: 1px;
+  background: var(--accent);
+  opacity: 0.8;
+}
 .highlights {
+  position: relative;
   display: grid;
-  gap: 8px;
+  gap: 10px;
   margin: 0;
-  padding-left: 1.2em;
+  padding: 2px 0 2px 26px;
+  list-style: none;
   color: var(--ink-2);
   font-size: 15px;
 }
-.highlights li::marker {
-  color: var(--accent-muted);
+/* the branch line the highlights hang from */
+.highlights::before {
+  content: '';
+  position: absolute;
+  left: 7px;
+  top: 10px;
+  bottom: 10px;
+  width: 1px;
+  background: linear-gradient(color-mix(in srgb, var(--glow-trunk) 55%, transparent), color-mix(in srgb, var(--glow-branch) 25%, transparent));
+}
+.highlights li {
+  position: relative;
+}
+.highlights li::before {
+  content: '';
+  position: absolute;
+  left: -23px;
+  top: 0.58em;
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid var(--glow-trunk);
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--glow-trunk) 45%, transparent);
 }
 .highlights strong {
   color: var(--ink);
@@ -2070,9 +2186,11 @@ dd {
   border-radius: var(--r-ctl);
   font-size: 14px;
 }
-.suite-link:hover,
-.app:hover {
-  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+@media (hover: hover) and (pointer: fine) {
+  .suite-link:hover,
+  .app:hover {
+    border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+  }
 }
 .apps {
   display: grid;

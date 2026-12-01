@@ -26,6 +26,7 @@
   --glow-spark: #f5c451;
   --glow-pale: #d3e4ec;
   --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1); /* presses and quick responses */
   /* one typeface throughout: headings differ by size, weight and tracking; monospace only for small
      technical metadata (statuses, years) */
   --font-body: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -34,7 +35,7 @@
   --r-ctl: 8px; /* every control */
   --r-card: 10px; /* cards and panels */
   --gutter: clamp(16px, 4vw, 48px);
-  --lane-w: clamp(96px, 10vw, 140px); /* column the page trunk runs through (About, Skills) */
+  --lane-w: clamp(96px, 10vw, 140px); /* column the page trunk runs through (About) */
   --spine-inset: 36px; /* content inset beside the side spine on small screens */
   --maxw: 1240px;
   --section-gap: clamp(112px, 11vw, 168px); /* rhythm between major sections */
@@ -188,11 +189,22 @@ h2 {
   transition:
     background-color 0.25s var(--ease),
     border-color 0.25s var(--ease),
-    color 0.25s var(--ease);
+    color 0.25s var(--ease),
+    transform 0.14s var(--ease-out);
 }
-.btn:hover {
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover {
+    border-color: var(--accent);
+    color: var(--ink);
+  }
+}
+.btn:focus-visible {
   border-color: var(--accent);
   color: var(--ink);
+}
+/* every button answers a press */
+.btn:active {
+  transform: scale(0.97);
 }
 /* Primary: a dark tinted fill with an amber edge, not a bright solid block. */
 .btn--primary {
@@ -200,9 +212,11 @@ h2 {
   background: color-mix(in srgb, var(--accent) 10%, var(--surface));
   color: var(--accent);
 }
-.btn--primary:hover {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+@media (hover: hover) and (pointer: fine) {
+  .btn--primary:hover {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+  }
 }
 
 .chips {

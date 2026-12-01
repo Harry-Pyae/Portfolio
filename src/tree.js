@@ -27,9 +27,8 @@ export const flowDuration = (k) => `${3.2 + k * 1.1}s`
 // Hero → page join, in hero-stage coordinates: { x, y, rho, rate, thetas[], n, flowLen[] }.
 export const heroExit = shallowRef(null)
 
-// Project card currently hovered/focused in the tree (lights its branch), and Projects visibility.
+// Project card currently hovered/focused in the tree (lights its branch).
 export const litProject = ref(null)
-export const projectsVisible = ref(true)
 // Small screens: the trunk becomes a side spine, so every card's connection point faces left.
 const mq = matchMedia('(max-width: 860px)')
 export const narrow = ref(mq.matches)

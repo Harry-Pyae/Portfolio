@@ -211,10 +211,19 @@ const channels = profile.contact.filter((c) => c.href)
   text-decoration: none;
   transition:
     border-color 0.3s var(--ease),
-    background-color 0.3s var(--ease);
+    background-color 0.3s var(--ease),
+    transform 0.14s var(--ease-out);
 }
-a.channel:hover {
+@media (hover: hover) and (pointer: fine) {
+  a.channel:hover {
+    border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+  }
+}
+a.channel:focus-visible {
   border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+a.channel:active {
+  transform: scale(0.985);
 }
 .ico {
   width: 20px;

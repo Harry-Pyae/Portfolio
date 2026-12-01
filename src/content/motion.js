@@ -10,5 +10,6 @@ export const motion = {
   trunk: { radius: 0.62, turns: 1.6, strands: 5 }, // light trunk: coil radius (share of the orbit), turns, strand count (1–5)
   glowIntensity: 1, // strength of the soft halo around the trunk, ~0.4–1.5
   hoverScale: 1.04, // zoom of a hovered / focused card
+  cardYaw: 34, // degrees a card turns at the side of its orbit (0 = flat cards)
   resumeRampSeconds: 0.7, // speed ramps up after a pause; the position itself never jumps
 }

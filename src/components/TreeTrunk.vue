@@ -1,12 +1,13 @@
 <script setup>
 import { ref, shallowRef, watch, onMounted, onBeforeUnmount } from 'vue'
-import { FIBRES, heroExit, litProject, pulseIn, projectsVisible, exploreShown, ease, flowDuration } from '../tree.js'
+import RootsGL from './RootsGL.vue'
+import { FIBRES, heroExit, litProject, pulseIn, exploreShown, ease, flowDuration } from '../tree.js'
 
 /*
  * The one continuous tree below the hero. It starts exactly where the hero's fibres leave the stage
  * (same positions, twist phase, rate, radius and flow phase), then follows a smooth centreline
  * through waypoints measured from real layout anchors:
- *   Projects trunk line → ClariFile suite node → About, Skills and interests lanes → Contact beacon →
+ *   Projects 3D scene → ClariFile suite node → About lane and slide deck → Contact beacon →
  *   Where it began → roots.
  * Waypoints are joined by cubic curves with vertical tangents (C1 continuous), the strands twist
  * around that centreline, and every branch starts on the main strand and ends on a content port.
@@ -16,6 +17,7 @@ const root = ref(null)
 const box = ref({ W: 1, H: 1 })
 const geo = shallowRef(null)
 const rootsLit = ref(false) // one-time light through the roots when Where it began first comes into view
+const rootsGL = ref(true) // false without WebGL: the 2D roots are drawn instead
 
 const rand = (n) => {
   const x = Math.sin(n * 12.9898) * 43758.5453
@@ -103,29 +105,11 @@ function measure() {
   const narrow = innerWidth <= 860
   const stage = at(page, '.stage')
   const anchor = at(page, '#projects .trunk-anchor')
-  const head = at(page, '#projects .section-head')
   const zone = at(page, '[data-roots]')
-  if (!stage || !anchor || !head || !zone) return
+  if (!stage || !anchor || !zone) return
 
   // ---- anchors measured from the layout ----
   const ax = anchor.x
-  const headRight = Math.max(...[...head.el.children].map((c) => off(c, page)[0] + c.offsetWidth))
-  // each group heading's gold junction sits on the trunk line (centred via translate, like the ports,
-  // so its offset position is its centre)
-  const labels = [...page.querySelectorAll('#projects .junction')].map((el) => {
-    const [x, y] = off(el, page)
-    return { x, y }
-  })
-  const ports = [...page.querySelectorAll('#projects [data-project]')].map((li) => {
-    const [x, y] = off(li.querySelector('.port'), page)
-    return { id: li.dataset.project, group: li.dataset.group, quiet: !!li.closest('.quiet'), x, y }
-  })
-  // Group junctions: each group's projects branch out from just beneath its gold junction.
-  const junctions = {}
-  page.querySelectorAll('#projects .junction[data-group]').forEach((el) => {
-    const [, y] = off(el, page)
-    junctions[el.dataset.group] = y + 10
-  })
   const port = (name) => {
     const p = at(page, `[data-port="${name}"]`)
     return p && { x: p.x, y: p.y } // ports are centred on their own origin via translate(-50%,-50%)
@@ -135,75 +119,48 @@ function measure() {
   const rhoMid = narrow ? 8 : 24
   const wps = [{ x: stage.x + hx.x, y: stage.y + hx.y, rho: hx.rho }]
   const push = (x, y, rho = rhoMid) => y > wps[wps.length - 1].y + 8 && wps.push({ x, y, rho })
-  // Projects: pass beside the heading with room for the trunk's width, then settle on the trunk line.
-  if (narrow) {
-    // Narrow screens: slim the trunk on a short vertical run first, then swing to the side spine
-    // (a wide trunk on a tight curve would fold back on itself).
-    push(wps[0].x, wps[0].y + Math.min(60, (head.y - wps[0].y) * 0.35))
-    push(ax, head.y - 18)
-  } else if (headRight + 40 + rhoMid > ax) {
-    // The heading reaches the trunk line: pass beside it, with enough height for the sideways shift
-    // that the strands bend gently instead of folding at the join, settling before the first label.
-    const x = headRight + 40 + rhoMid
-    const roomy = wps[0].y + 1.6 * Math.abs(x - wps[0].x)
-    push(x, Math.max(head.y + head.h, Math.min(roomy, (labels[0]?.y ?? Infinity) - 30)))
-  } else {
-    // Otherwise a short straight run out of the hero, then one swing to the first group label.
-    push(wps[0].x, wps[0].y + 40, hx.rho)
+  // 3D scenes (Projects, About) draw their own trunk on their own axis. The strands swing onto that axis
+  // (gently: at least 1.6× the sideways shift in height), run through the scene, and are masked out over
+  // the band where the scene's trunk fades in (F, the scene canvas's 18% edge fade), so the two crossfade.
+  const gaps = []
+  const throughScene = (sel) => {
+    const sc = at(page, sel)
+    if (!sc) return
+    const x = at(page, `${sel} .trunk-anchor`)?.x ?? sc.x + sc.w / 2
+    const F = sc.h * 0.18
+    const last = wps[wps.length - 1]
+    if (narrow && !gaps.length) push(last.x, last.y + Math.min(60, (sc.y - last.y) * 0.35))
+    push(x, Math.max(sc.y + F, wps[wps.length - 1].y + 1.6 * Math.abs(x - wps[wps.length - 1].x)))
+    push(x, sc.y + sc.h - F)
+    gaps.push({ y0: sc.y, y1: sc.y + sc.h, F })
   }
-  // Projects: the trunk passes through each group's junction (groups sit a little left or right of
-  // centre). Below the junction it already starts drifting toward the next group, within the corridor
-  // between the group's two card columns (reach − 44px each way), so each change of side is spread over
-  // a group and its gap: a few broad bends, never a kink in the short gap between groups.
-  const nextX = (gi) => (gi + 1 < labels.length ? labels[gi + 1].x : (at(page, '#explorations .suite-anchor')?.x ?? ax))
-  labels.forEach((l, gi) => {
-    const x = narrow ? ax : l.x
-    push(x, l.y)
-    const ys = ports.filter((p) => p.group === String(gi)).map((p) => p.y)
-    if (!ys.length) return
-    // the strands spread about 30px either side of the centreline: keep them 14px clear of the cards
-    const room = Math.max(0, Math.min(...ports.filter((p) => p.group === String(gi)).map((p) => Math.abs(p.x - x))) - 44)
-    const drift = narrow ? 0 : Math.max(-room, Math.min(room, (nextX(gi) - x) * 0.45))
-    // the turn toward the next group begins below this group's last card, never beside it
-    const cardsBottom = Math.max(...[...page.querySelectorAll(`#projects [data-group="${gi}"].node-wrap`)].map((li) => off(li, page)[1] + li.offsetHeight))
-    push(x + drift, narrow ? Math.max(...ys) + (gi === labels.length - 1 ? 70 : 20) : Math.max(Math.max(...ys) + 20, cardsBottom + (gi === labels.length - 1 ? 40 : 0)))
-  })
-  if (!labels.length && ports.length) push(ax, Math.max(...ports.map((p) => p.y)) + 70)
+  throughScene('#projects .tree-scene')
   // In development: the suite node sits on the trunk (desktop); on small screens it branches off the spine.
   const suiteX = narrow ? ax : (at(page, '#explorations .suite-anchor')?.x ?? ax)
   const suiteNode = at(page, '#explorations [data-suite]')
   if (suiteNode) push(suiteX, suiteNode.y + suiteNode.h / 2)
   const appEls = [...page.querySelectorAll('#explorations [data-project]')]
   if (appEls.length) push(suiteX, Math.max(...appEls.map((li) => off(li, page)[1] + li.offsetHeight)) + 40)
-  // About, Skills and Beyond the Code: the trunk runs down each lane, and where the column beside it opens
-  // up (below the portrait, below the general tools, below the interests heading) it drifts out into that
-  // space a little and back, rather than running ruler-straight. The drift is restrained (at most 120px,
-  // and at least 5× its sideways shift in height), so the trunk curves softly instead of zigzagging.
-  const WANDER = {
-    about: { side: -1, from: '#about .identity' },
-    skills: { side: 1, from: '#about .sky-group.general' },
-    interests: { side: -1, from: '#about .interests .intro' },
-  }
-  for (const name of ['about', 'skills', 'interests']) {
-    const lane = at(page, `[data-lane="${name}"]`)
-    if (!lane) continue
+  // About: the trunk runs down the lane between the portrait and the story (drifting a little into the
+  // open space below the portrait when there's room), then straight on behind the deck of slides.
+  const lane = at(page, '[data-lane="about"]')
+  if (lane) {
     const cx = lane.x + lane.w / 2
     const bottom = lane.y + lane.h
     push(cx, lane.y)
-    const open = !narrow && at(page, WANDER[name].from)
+    const open = !narrow && at(page, '#about .identity')
     if (open) {
       const y0 = Math.max(lane.y, open.y + open.h + 24)
       const rest = bottom - y0
-      // a short lane can't fit a gentle swing (the strands would curl), so it stays straight
       const amp = Math.min(Math.abs(open.x + open.w / 2 - cx) * 0.4, rest / 5, 120)
       if (rest > 360 && amp > 30) {
-        // one soft, slightly lopsided bulge into the open column and back
-        const dx = WANDER[name].side * amp
         push(cx, y0)
-        push(cx + dx, y0 + rest * 0.45)
+        push(cx - amp, y0 + rest * 0.45)
       }
     }
     push(cx, bottom)
+    const deck = at(page, '#about .deck')
+    if (deck) push(cx, deck.y + deck.h + 60)
   }
   const node = at(page, '[data-node="contact"]')
   const contactPort = port('contact')
@@ -248,9 +205,13 @@ function measure() {
     let front = ''
     let back = ''
     let full = ''
+    let skipped = true
     pts.forEach(([x, y], i) => {
       const xy = `${f1(x)} ${f1(y)}`
-      full += `${i ? 'L' : 'M'}${xy}`
+      // the flowing light pauses inside the 3D scene (its own trunk carries the light there)
+      const hidden = gaps.some((g) => y > g.y0 + g.F / 2 && y < g.y1 - g.F / 2)
+      if (!hidden) full += `${skipped ? 'M' : 'L'}${xy}`
+      skipped = hidden
       if (sides[i] === 'f') front += `${sides[i - 1] === 'f' ? 'L' : 'M'}${xy}`
       else back += `${sides[i - 1] === 'b' ? 'L' : 'M'}${xy}`
     })
@@ -293,12 +254,6 @@ function measure() {
     }
     return { d: cubic(a, c1, c2, b), r: ribbon(a, c1, c2, b, w0, 1), twig }
   }
-  const pbranches = ports.map((p, k) => {
-    // desktop: from the group's junction under its label; narrow: a short stub from the side spine
-    const jy = !narrow && junctions[p.group]
-    const S = onTrunk(jy || p.y + 34)
-    return { id: p.id, quiet: p.quiet, ...branch(S, p, p.quiet ? 3 : 4.6, k) }
-  })
   // The ClariFile suite: its apps branch out of the suite node, not straight from the trunk.
   const out = port('suite-out')
   const suiteIn = port('suite-in')
@@ -316,11 +271,7 @@ function measure() {
   const sbranches = [
     ['about-identity', 4.2],
     ['about-story', 4.2],
-    ['milestones', 3.2],
-    ['skills-core', 2.8],
-    ['skills-general', 2.8],
-    ['skills-exploring', 2.8],
-    ['interests', 3.4],
+    ['about-slides', 3.4],
     ['contact', 4.2],
   ]
     .map(([name, w]) => [port(name), w])
@@ -339,7 +290,10 @@ function measure() {
   // width along a primary: from the strand's own width up to its peak over the first stretch, then tapering
   const profile = (w0, peak, tip) => (t) => (t < 0.14 ? w0 + (peak - w0) * ease(t / 0.14) : peak + (tip - peak) * ((t - 0.14) / 0.86) ** 0.8)
   const rot = ([x, y], a) => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)]
-  function forks(a, c1, c2, b, wf, ts, seed, outward) {
+  // 3D roots (RootsGL): the same curves with a depth profile z(t); attached ends stay at z = 0
+  const roots3d = []
+  const lets3d = []
+  function forks(a, c1, c2, b, wf, ts, seed, outward, zf) {
     ts.forEach((t, j) => {
       const [px, py, tx, ty] = bez(a, c1, c2, b, t)
       const tl = Math.hypot(tx, ty) || 1
@@ -357,6 +311,10 @@ function measure() {
       const k2 = [px + dir[0] * len * 0.65, bottom(py + dir[1] * len * 0.72) - 6]
       const w = wf(t) * 0.72
       rootlets.push(sway(ribbon([px, py], k1, k2, e, w, 0.18, 14), px, py, seed + j * 7))
+      // in depth a rootlet carries on from its parent, then reaches further forward or back
+      const z0 = zf(t)
+      const z1 = z0 + (rand(seed + j * 29) < 0.5 ? -1 : 1) * (40 + rand(seed + j * 31) * 90)
+      lets3d.push({ ctl: [[px, py], k1, k2, e], z0, z1, w0: w, w1: 0.18, seed: seed + j * 7 })
       if (len > 80) {
         // one fine rootlet off the child
         const u = 0.45 + rand(seed + j * 17) * 0.25
@@ -367,6 +325,15 @@ function measure() {
         const l2 = len * (0.3 + rand(seed + j * 23) * 0.15)
         const e2 = [clampX(qx + d2[0] * l2), bottom(qy + d2[1] * l2)]
         rootlets.push(sway(ribbon([qx, qy], [qx + (qtx / ql) * l2 * 0.3, qy + (qty / ql) * l2 * 0.3], [qx + d2[0] * l2 * 0.7, qy + d2[1] * l2 * 0.7], e2, w * (1 - u) * 0.8, 0.1, 8), qx, qy, seed + j * 11))
+        const zq = z0 + (z1 - z0) * u
+        lets3d.push({
+          ctl: [[qx, qy], [qx + (qtx / ql) * l2 * 0.3, qy + (qty / ql) * l2 * 0.3], [qx + d2[0] * l2 * 0.7, qy + d2[1] * l2 * 0.7], e2],
+          z0: zq,
+          z1: zq + (z1 - z0) * 0.4,
+          w0: w * (1 - u) * 0.8,
+          w1: 0.1,
+          seed: seed + j * 11,
+        })
       }
     })
   }
@@ -388,8 +355,14 @@ function measure() {
       ? [E[0] + Math.sign(a[0] - E[0] || 1) * Math.min(90, L * 0.4), E[1] + 4] // arrive level with the port
       : [E[0] - (E[0] - a[0]) * 0.55, E[1] - (E[1] - a[1]) * 0.08]
     const wf = profile(s.w, Math.max(s.w * 2.4, cardId ? 4.4 : 3.4), cardId ? 1 : 0.25)
-    roots.push({ id: cardId, k: s.k, halo: s === strands[0] || s === strands[1], d: cubic(a, c1, c2, E), r: ribbonF(a, c1, c2, E, wf, 36) })
-    forks(a, c1, c2, E, wf, cardId ? [0.5 + rand(seed) * 0.1, 0.82] : [0.3 + rand(seed) * 0.1, 0.58 + rand(seed + 1) * 0.12, 0.84], seed, Math.sign(E[0] - bx) || 1)
+    const halo = s === strands[0] || s === strands[1]
+    roots.push({ id: cardId, k: s.k, halo, d: cubic(a, c1, c2, E), r: ribbonF(a, c1, c2, E, wf, 36) })
+    // depth: a card's root arches into depth and back to its port; a free root spreads forward or back
+    const zs = rand(seed + 5) < 0.5 ? -1 : 1
+    const deep = 90 + rand(seed + 9) * 170
+    const zf = cardId ? (t) => zs * 70 * Math.sin(Math.PI * t) : (t) => zs * deep * t ** 1.3
+    roots3d.push({ id: cardId, k: s.k, halo, ctl: [a, c1, c2, E], wf, zf })
+    forks(a, c1, c2, E, wf, cardId ? [0.5 + rand(seed) * 0.1, 0.82] : [0.3 + rand(seed) * 0.1, 0.58 + rand(seed + 1) * 0.12, 0.84], seed, Math.sign(E[0] - bx) || 1, zf)
   }
   lead.forEach(([s], i) => primary(s, [cards[i].x, cards[i].y], cards[i].id, 100 + i * 9))
   rest.forEach((s, i) => {
@@ -406,14 +379,14 @@ function measure() {
     const c2 = [E[0] + (narrow ? -20 : 80), E[1] - (E[1] - a[1]) * 0.3]
     const wf = profile(s0.w * 0.9, s0.w * 2, 0.2)
     roots.push({ id: null, k: s0.k * 0.85, halo: false, d: cubic(a, c1, c2, E), r: ribbonF(a, c1, c2, E, wf, 36) })
-    forks(a, c1, c2, E, wf, [0.4, 0.64, 0.86], 170, -1)
+    const zf = (t) => -150 * t ** 1.2 // the deep root heads away from the viewer
+    roots3d.push({ id: null, k: s0.k * 0.85, halo: false, ctl: [a, c1, c2, E], wf, zf })
+    forks(a, c1, c2, E, wf, [0.4, 0.64, 0.86], 170, -1, zf)
   }
 
-  // ---- light: particles travelling out along a few project branches ----
-  const sparks = pbranches.filter((_, k) => k % 2 === 0).slice(0, narrow ? 2 : 4)
-
   box.value = { W, H }
-  geo.value = { strands, pbranches, kbranches, sbranches, roots, rootlets, sparks }
+  const rootTop = Math.min(...roots3d.map((r) => r.ctl[0][1])) - 40
+  geo.value = { strands, kbranches, sbranches, roots, rootlets, gaps, roots3d: { main: roots3d, lets: lets3d, W, y0: rootTop, y1: zb + 40 } }
 }
 
 let raf = 0
@@ -442,6 +415,21 @@ watch(heroExit, schedule)
   <div ref="root" class="tree-layer" aria-hidden="true">
 
     <svg v-if="geo" class="tree-svg" :viewBox="`0 0 ${box.W} ${box.H}`" :width="box.W" :height="box.H">
+      <!-- the strands fade out where a 3D scene's own trunk fades in, and back after it -->
+      <defs>
+        <linearGradient id="gap-fade" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" :y2="box.H">
+          <template v-for="(g, i) in geo.gaps" :key="i">
+            <stop :offset="g.y0 / box.H" stop-color="#fff" />
+            <stop :offset="(g.y0 + g.F) / box.H" stop-color="#000" />
+            <stop :offset="(g.y1 - g.F) / box.H" stop-color="#000" />
+            <stop :offset="g.y1 / box.H" stop-color="#fff" />
+          </template>
+        </linearGradient>
+        <mask id="gap-mask" maskUnits="userSpaceOnUse" x="0" y="0" :width="box.W" :height="box.H">
+          <rect :width="box.W" :height="box.H" fill="url(#gap-fade)" />
+        </mask>
+      </defs>
+      <g mask="url(#gap-mask)">
       <g class="fx-back">
         <path v-for="(s, i) in geo.strands" :key="i" :d="s.back" :style="{ strokeWidth: s.w, opacity: s.k }" />
       </g>
@@ -457,10 +445,11 @@ watch(heroExit, schedule)
       <g class="fx-glint">
         <path v-for="(s, i) in geo.strands.slice(0, 2)" :key="i" :d="s.front" />
       </g>
+      </g>
 
       <!-- Roots: each continues a strand at the strand's own opacity; the halo and glint of the two main
            strands fade out along the first stretch, so there is no seam at the split. -->
-      <g class="roots" :class="{ 'roots-lit': rootsLit }">
+      <g v-if="!rootsGL" class="roots" :class="{ 'roots-lit': rootsLit }">
         <path v-for="(r, i) in geo.rootlets" :key="`o${i}`" class="rootlet sway anim" :d="r.d" :style="r.style" />
         <template v-for="(r, i) in geo.roots" :key="`r${i}`">
           <g class="root-g" :class="{ lit: r.id && (litProject === r.id || pulseIn === r.id) }" :data-root="r.id || null">
@@ -497,20 +486,10 @@ watch(heroExit, schedule)
         <path class="b-grow" :d="b.d" pathLength="1" />
         <path class="b-pulse" :d="b.d" pathLength="1" />
       </g>
-
-      <g
-        v-for="b in geo.pbranches"
-        :key="b.id"
-        class="branch"
-        :class="{ lit: litProject === b.id || pulseIn === b.id, inbound: pulseIn === b.id, quiet: b.quiet }"
-        :data-branch="b.id"
-      >
-        <path class="b-halo" :d="b.d" />
-        <path class="b-main" :d="b.r" />
-        <path v-if="b.twig" class="b-twig sway anim" :d="b.twig.d" :style="b.twig.style" />
-        <path class="b-pulse" :d="b.d" pathLength="1" />
-      </g>
     </svg>
+
+    <!-- The roots in 3D (WebGL); the 2D roots above stay only without it. -->
+    <RootsGL v-if="geo && rootsGL" :data="geo.roots3d" :lit="[litProject, pulseIn]" @fail="rootsGL = false" />
 
     <!-- Light rising along the main strands, continuing the hero's dash pattern and timing.
          Its own layer, so the moving dashes never repaint the rest of the tree. -->
@@ -523,15 +502,6 @@ watch(heroExit, schedule)
         :style="{ '--o0': `${s.o0}px`, animationDuration: flowDuration(k) }"
       />
     </svg>
-
-    <div class="sparks" :class="{ 'is-offscreen': !projectsVisible }">
-      <span
-        v-for="(b, k) in geo?.sparks ?? []"
-        :key="b.id"
-        class="travel anim"
-        :style="{ offsetPath: `path('${b.d}')`, animationDelay: `${k * 2.3}s` }"
-      ></span>
-    </div>
   </div>
 </template>
 
@@ -762,36 +732,4 @@ watch(heroExit, schedule)
   }
 }
 
-/* Particle that occasionally travels from the trunk out to a card. */
-.travel {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--glow-spark);
-  box-shadow: 0 0 8px 2px color-mix(in srgb, var(--glow-spark) 60%, transparent);
-  offset-rotate: 0deg;
-  opacity: 0;
-  animation: travel 8s ease-in-out infinite;
-}
-@keyframes travel {
-  0% {
-    offset-distance: 0%;
-    opacity: 0;
-  }
-  6% {
-    opacity: 0.9;
-  }
-  34% {
-    offset-distance: 100%;
-    opacity: 0.9;
-  }
-  40%,
-  100% {
-    offset-distance: 100%;
-    opacity: 0;
-  }
-}
 </style>
