@@ -53,6 +53,7 @@ let W = 1
 let H = 1
 let cx = 0 // the trunk's x on screen
 let lay = null
+const band = { top: 0, bot: 0 }
 let gl = null
 const camera = new THREE.PerspectiveCamera(FOV, 1, 10, 9000)
 let raf = 0
@@ -77,7 +78,12 @@ function plan() {
   const maxW = small ? W - SPINE - 30 - 16 : W - 96
   // widths first, then heights (text wraps to the width)
   for (const g of props.groups) for (const it of g.items) cardEls[it.id].style.width = `${Math.min(it.w, maxW)}px`
-  const room = H - (small ? 250 : 220) // height between the heading and the controls
+  // the free band between the heading and the controls: a stop's content is fitted to it and centred in it
+  const head = scene.value.querySelector('.hud-head')
+  const nav = scene.value.querySelector('.hud-nav')
+  band.top = head ? head.offsetTop + head.offsetHeight + 18 : 160
+  band.bot = nav ? nav.offsetTop - 18 : H - 120
+  const room = band.bot - band.top - (small ? 54 : 0) // less the stop label above the stack
   const out = []
   props.groups.forEach((g, gi) => {
     const items = g.items.map((it) => ({ ...it, w: Math.min(it.w, maxW), h: cardEls[it.id].offsetHeight }))
@@ -99,7 +105,7 @@ function layout(plan) {
     let bottom = yJ
     if (small) {
       // stacked down the right of the side spine
-      let top = yJ - 34
+      let top = yJ - 14
       st.items.forEach((it) => {
         const pos = radial(phi).multiplyScalar(RC).add(right(phi).multiplyScalar(30 + it.w / 2)).setY(top - it.h / 2)
         L.cards.push({ ...it, j, a: phi, pos, side: 'left', top })
@@ -123,7 +129,8 @@ function layout(plan) {
     L.stops.push({
       phi,
       yJ,
-      cy: (yJ + 60 + bottom) / 2 - 17, // content sits a little above centre: the controls take the bottom
+      // the label-to-last-card span, centred in the free band (+9: the camera looks slightly down)
+      cy: (yJ + (small ? 40 : 60) + bottom) / 2 + (band.top + band.bot) / 2 - H / 2 - 9,
       label: radial(phi)
         .multiplyScalar(RC)
         .add(right(phi).multiplyScalar(small ? 30 + 180 : 28 + 180))
@@ -332,7 +339,8 @@ function draw() {
   // the section's place in the viewport moves the camera down the tree as the page scrolls
   const r = scene.value.getBoundingClientRect()
   const live = motionOn.value && !prefersReduced.value
-  const p = live ? clamp((r.top + r.height / 2 - innerHeight / 2) / innerHeight, -1.2, 1.2) : 0
+  // (gentler on phones, where the stack fills the band and a full drift would reach the heading)
+  const p = live ? clamp((r.top + r.height / 2 - innerHeight / 2) / innerHeight, -1.2, 1.2) * (lay.small ? 0.35 : 1) : 0
   const phi = s * STEP + (live ? tilt.x * 0.05 : 0)
   const lift = live ? tilt.y * 36 : 0
   const key = `${s.toFixed(4)}|${p.toFixed(4)}|${phi.toFixed(4)}|${lift.toFixed(2)}|${W}|${H}`
@@ -577,10 +585,10 @@ watch([motionOn, openProject], kick)
     <slot name="head" />
 
     <div class="hud-nav">
-      <button class="arrow-btn" type="button" :aria-label="`Previous ${noun}`" :disabled="current === 0" @click="step(-1)">
+      <button class="arrow-btn glass" type="button" :aria-label="`Previous ${noun}`" :disabled="current === 0" @click="step(-1)">
         <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M12.5 4.5L7 10l5.5 5.5" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" /></svg>
       </button>
-      <div ref="tabsEl" class="tabs">
+      <div ref="tabsEl" class="tabs glass">
         <span class="indicator" aria-hidden="true" :style="{ transform: `translateX(${indicator.x}px)`, width: `${indicator.w}px` }"></span>
         <button
           v-for="(g, gi) in groups"
@@ -594,7 +602,7 @@ watch([motionOn, openProject], kick)
           <span class="tab-text">{{ g.short ?? g.name }}</span>
         </button>
       </div>
-      <button class="arrow-btn" type="button" :aria-label="`Next ${noun}`" :disabled="current === stops.length - 1" @click="step(1)">
+      <button class="arrow-btn glass" type="button" :aria-label="`Next ${noun}`" :disabled="current === stops.length - 1" @click="step(1)">
         <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M7.5 4.5L13 10l-5.5 5.5" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" /></svg>
       </button>
     </div>
@@ -702,9 +710,7 @@ watch([motionOn, openProject], kick)
   display: flex;
   gap: 4px;
   padding: 4px;
-  border: 1px solid var(--line-strong);
   border-radius: var(--r-ctl);
-  background: color-mix(in srgb, var(--surface) 85%, transparent);
 }
 /* one pill that slides to the active tab, rather than one fading out while another fades in */
 .indicator {
@@ -713,14 +719,14 @@ watch([motionOn, openProject], kick)
   bottom: 4px;
   left: 0;
   border-radius: 6px;
-  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
   transition:
     transform 0.32s var(--ease-out),
     width 0.32s var(--ease-out);
 }
 .tab {
   position: relative;
-  padding: 7px 12px;
+  padding: 9px 12px;
   border: 0;
   border-radius: 6px;
   background: none;
@@ -747,12 +753,10 @@ watch([motionOn, openProject], kick)
 .arrow-btn {
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   padding: 0;
-  border: 1px solid var(--line-strong);
   border-radius: var(--r-ctl);
-  background: var(--surface);
   color: var(--ink-2);
   cursor: pointer;
   transition:
@@ -839,7 +843,7 @@ watch([motionOn, openProject], kick)
   }
   .tabs {
     gap: 10px;
-    padding: 14px;
+    padding: 16px 14px;
   }
   .hint {
     font-size: 11px;

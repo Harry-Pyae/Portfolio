@@ -420,3 +420,23 @@ h2 {
   transform: translate(-50%, -50%);
   pointer-events: none;
 }
+
+/* Frosted glass for the controls that float over the tree (the branch tabs and their arrows): mostly
+   surface, so they read as solid, with the tree's light showing faintly through a blur. */
+.glass {
+  border: 1px solid color-mix(in srgb, var(--ink) 11%, transparent);
+  background:
+    linear-gradient(180deg, color-mix(in srgb, #fff 5%, transparent), transparent 55%),
+    color-mix(in srgb, var(--surface) 58%, transparent);
+  -webkit-backdrop-filter: blur(12px) saturate(1.6);
+  backdrop-filter: blur(12px) saturate(1.6);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, #fff 7%, transparent),
+    0 12px 28px -16px rgba(0, 0, 0, 0.9);
+}
+/* without backdrop blur, glass would just be see-through: fall back to the solid surface */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass {
+    background: color-mix(in srgb, var(--surface) 94%, transparent);
+  }
+}

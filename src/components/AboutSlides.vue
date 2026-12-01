@@ -29,6 +29,12 @@ const slides = [
   { id: 'interests', title: 'Beyond the Code', tab: 'Beyond code', caption: 'A few things I enjoy.' },
 ]
 const pad2 = (n) => String(n).padStart(2, '0')
+// "Space Apps Challenge 2026" → name + "2026"; "…Hackathon, December 2023" → name + "Dec 2023": the date
+// becomes its own tag, so a long name wraps cleanly instead of breaking off a lone year
+function dated(name) {
+  const m = name.match(/^(.*?)(?:,\s*|\s+)(?:(January|February|March|April|May|June|July|August|September|October|November|December)\s+)?(\d{4})$/)
+  return m ? { name: m[1], when: m[2] ? `${m[2].slice(0, 3)} ${m[3]}` : m[3] } : { name, when: '' }
+}
 const N = slides.length
 const SPRING = { k: 120, c: 21 } // settles in ~0.45s with the faintest overshoot
 
@@ -188,22 +194,24 @@ function placeIndicator() {
 watch(current, placeIndicator)
 
 // ---- sizing ----
-// Wide screens: every slide is the same box, as tall as the tallest chapter needs, so the front slide and
-// its folded neighbours line up; short chapters sit centred in it. Phones: each slide keeps its own
-// height and the deck eases to the active one. Only the content wrappers are observed (their height
-// never depends on the box), so setting the boxes can't loop back into another measure.
+// Every slide is the same box, as tall as the tallest chapter needs, so the front slide and its folded
+// neighbours line up and a swipe never changes the deck's size; short chapters sit centred in it (the
+// story fills its room with a fading first page). On phones the rails are header rows, made one height
+// too, so every chapter's content starts at the same line. Only the content wrappers are observed (their
+// height never depends on the box), so setting the boxes can't loop back into another measure.
 const inners = []
 function measure() {
   w = els[0]?.offsetWidth || 1
+  const rails = els.map((el) => el?.querySelector('.rail'))
+  rails.forEach((r) => r && (r.style.minHeight = ''))
   if (narrow.value) {
-    els.forEach((el) => el && (el.style.height = ''))
-    height.value = els[current.value]?.offsetHeight ?? 0
-  } else {
-    els.forEach((el) => el && (el.style.height = ''))
-    const h = Math.max(...els.map((el) => el?.offsetHeight ?? 0))
-    els.forEach((el) => el && (el.style.height = `${h}px`))
-    height.value = h
+    const rh = Math.max(...rails.map((r) => r?.offsetHeight ?? 0))
+    rails.forEach((r) => r && (r.style.minHeight = `${rh}px`))
   }
+  els.forEach((el) => el && (el.style.height = ''))
+  const h = Math.max(...els.map((el) => el?.offsetHeight ?? 0))
+  els.forEach((el) => el && (el.style.height = `${h}px`))
+  height.value = h
   placeIndicator()
   render()
 }
@@ -215,7 +223,6 @@ onMounted(() => {
   inners.forEach((el) => el && ro.observe(el))
   measure()
 })
-watch(current, () => narrow.value && measure())
 onBeforeUnmount(() => {
   cancelAnimationFrame(raf)
   ro.disconnect()
@@ -235,7 +242,7 @@ const openCert = (b) => {
 <template>
   <div class="slides">
     <div class="slides-head">
-      <div ref="tabsEl" class="tabs" role="tablist" aria-label="More about me">
+      <div ref="tabsEl" class="tabs glass" role="tablist" aria-label="More about me">
         <span class="tree-port" data-port="about-slides" aria-hidden="true"></span>
         <span class="indicator" aria-hidden="true" :style="{ transform: `translateX(${indicator.x}px)`, width: `${indicator.w}px` }"></span>
         <button
@@ -310,7 +317,8 @@ const openCert = (b) => {
                         <circle cx="8" cy="6" r="4" fill="none" stroke="currentColor" stroke-width="1.3" />
                         <path d="M5.6 9.3L4.8 14l3.2-1.6 3.2 1.6-.8-4.7" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" />
                       </svg>
-                      <span><strong>{{ b.by }}</strong> {{ b.name }}<span v-if="b.file" class="sr-only">, view the certificate</span></span>
+                      <span class="mb-text"><strong>{{ b.by }}<span v-if="dated(b.name).when" class="mb-when-in" aria-hidden="true"> · {{ dated(b.name).when }}</span></strong> {{ dated(b.name).name }}<span v-if="dated(b.name).when" class="sr-only">, {{ dated(b.name).when }}</span><span v-if="b.file" class="sr-only">, view the certificate</span></span>
+                      <span v-if="dated(b.name).when" class="mb-when" aria-hidden="true">{{ dated(b.name).when }}</span>
                     </component>
                   </span>
                   <span v-if="m.projects" class="ms-links">
@@ -325,10 +333,6 @@ const openCert = (b) => {
               <div v-else-if="s.id === 'story'" class="story-brief">
                 <h4 class="sc-title">{{ story.title }}</h4>
                 <p class="sc-teaser">{{ story.teaser }}</p>
-                <button type="button" class="sc-more" @click="storyDlg.showModal()">
-                  Read the story
-                  <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6.5 4l4 4-4 4" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round" /></svg>
-                </button>
               </div>
 
               <div v-else-if="s.id === 'skills'" class="skills-stack">
@@ -338,14 +342,30 @@ const openCert = (b) => {
               <SkillsConstellation v-else-if="s.id === 'exploring'" part="exploring" />
               <InterestsSection v-else-if="s.id === 'interests'" />
             </div>
+            <!-- The story's first page, filling whatever room the box has left and fading out into the
+                 button: outside the observed wrapper and without height of its own, so it never sizes the box. -->
+            <template v-if="s.id === 'story'">
+              <div class="sc-peek" aria-hidden="true">
+                <div class="sc-peek-in">
+                  <template v-for="[head, text] in story.parts" :key="head">
+                    <h5>{{ head }}</h5>
+                    <p>{{ text }}</p>
+                  </template>
+                </div>
+              </div>
+              <button type="button" class="sc-more" @click="storyDlg.showModal()">
+                Read the story
+                <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6.5 4l4 4-4 4" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              </button>
+            </template>
           </div>
         </div>
       </article>
 
-      <button class="side-arrow prev" type="button" aria-label="Previous slide" :disabled="current === 0" @click.stop="go(current - 1)">
+      <button class="side-arrow prev glass" type="button" aria-label="Previous slide" :disabled="current === 0" @click.stop="go(current - 1)">
         <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M12.5 4.5L7 10l5.5 5.5" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" /></svg>
       </button>
-      <button class="side-arrow next" type="button" aria-label="Next slide" :disabled="current === N - 1" @click.stop="go(current + 1)">
+      <button class="side-arrow next glass" type="button" aria-label="Next slide" :disabled="current === N - 1" @click.stop="go(current + 1)">
         <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M7.5 4.5L13 10l-5.5 5.5" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" /></svg>
       </button>
     </div>
@@ -417,9 +437,7 @@ const openCert = (b) => {
   display: flex;
   gap: 4px;
   padding: 4px;
-  border: 1px solid var(--line-strong);
   border-radius: var(--r-ctl);
-  background: color-mix(in srgb, var(--surface) 88%, transparent);
 }
 /* one pill slides to the active tab, rather than one fading out while another fades in */
 .indicator {
@@ -428,7 +446,7 @@ const openCert = (b) => {
   bottom: 4px;
   left: 0;
   border-radius: 6px;
-  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
   transition:
     transform 0.32s var(--ease-out),
     width 0.32s var(--ease-out);
@@ -532,6 +550,10 @@ const openCert = (b) => {
   font: 600 20px/1.25 var(--font-head);
   letter-spacing: -0.015em;
 }
+.rail-title,
+.rail-caption {
+  text-wrap: pretty;
+}
 .rail-caption {
   margin: 0;
   color: var(--ink-2);
@@ -623,9 +645,7 @@ const openCert = (b) => {
   width: 44px;
   height: 44px;
   padding: 0;
-  border: 1px solid var(--line-strong);
   border-radius: var(--r-ctl);
-  background: var(--surface);
   color: var(--ink-2);
   cursor: pointer;
   transform: translateY(-50%);
@@ -682,6 +702,10 @@ const openCert = (b) => {
   border-radius: 50%;
   background: var(--surface);
 }
+.ms-name,
+.ms-text {
+  text-wrap: pretty;
+}
 .ms-name {
   color: var(--ink);
   font: 600 16px/1.4 var(--font-head);
@@ -724,21 +748,35 @@ const openCert = (b) => {
   transform: scale(0.97);
 }
 .ms-badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-  margin-top: 6px;
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
 }
+/* icon | issuer and name (wrapping under itself, never under the icon) | the date, right-aligned */
 .ms-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: 8px;
   color: var(--ink-2);
   font-size: 14px;
+  line-height: 1.45;
 }
 .ms-badge svg {
-  flex: none;
+  margin-top: 0.15em;
   color: var(--glow-spark);
+}
+.mb-text {
+  text-wrap: pretty;
+}
+.mb-when-in {
+  display: none;
+}
+.mb-when {
+  padding-top: 0.1em;
+  color: var(--ink-3);
+  font: 500 12px/1.45 var(--font-mono);
+  white-space: nowrap;
 }
 .ms-badge strong {
   color: var(--ink);
@@ -753,7 +791,7 @@ button.ms-badge {
   text-align: left;
   cursor: pointer;
 }
-.has-cert > span {
+.has-cert > .mb-text {
   text-decoration: underline dotted color-mix(in srgb, var(--ink-3) 70%, transparent);
   text-underline-offset: 4px;
   transition:
@@ -761,12 +799,12 @@ button.ms-badge {
     text-decoration-color 0.2s ease;
 }
 @media (hover: hover) and (pointer: fine) {
-  .has-cert:hover > span {
+  .has-cert:hover > .mb-text {
     color: var(--ink);
     text-decoration-color: var(--accent);
   }
 }
-.has-cert:focus-visible > span {
+.has-cert:focus-visible > .mb-text {
   color: var(--ink);
   text-decoration-color: var(--accent);
 }
@@ -802,6 +840,39 @@ button.ms-badge {
 }
 .sc-more:hover {
   color: var(--accent-hover);
+}
+.content > .sc-more {
+  align-self: flex-start;
+}
+/* the story's first page in the spare room: a faint excerpt behind a fade, ending at the button */
+.sc-peek {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  margin-top: 14px;
+  border-left: 1px solid color-mix(in srgb, var(--glow-trunk) 30%, transparent);
+}
+.sc-peek-in {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  padding-left: 16px;
+  max-width: 60ch;
+  color: var(--ink-3);
+  font-size: 14px;
+  line-height: 1.6;
+  -webkit-mask-image: linear-gradient(#000 35%, transparent);
+  mask-image: linear-gradient(#000 35%, transparent);
+  pointer-events: none;
+  user-select: none;
+}
+.sc-peek-in h5 {
+  margin: 0 0 4px;
+  color: var(--ink-2);
+  font: 600 13px/1.4 var(--font-head);
+}
+.sc-peek-in p {
+  margin: 0 0 12px;
 }
 .skills-stack {
   display: grid;
@@ -949,6 +1020,23 @@ button.ms-badge {
 }
 
 @media (max-width: 860px) {
+  /* certificates: the issuer and date on one line, the name on the full width beneath, so a name
+     never breaks around a squeezed date column */
+  .ms-badge {
+    grid-template-columns: 14px minmax(0, 1fr);
+  }
+  .mb-when {
+    display: none;
+  }
+  .mb-text strong {
+    display: block;
+    font-size: 13px;
+  }
+  .mb-when-in {
+    display: inline;
+    color: var(--ink-3);
+    font: 500 12px/1 var(--font-mono);
+  }
   .slides {
     padding-left: var(--spine-inset);
     overflow-x: clip; /* the folded neighbours never widen the page on a phone */
@@ -961,11 +1049,14 @@ button.ms-badge {
   .slide {
     border-radius: 12px;
   }
+  /* header row, then the content filling the rest of the (equal) box */
   .slide-body {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
   }
   .rail {
     display: grid;
+    align-content: center;
     grid-template-columns: auto minmax(0, 1fr);
     column-gap: 14px;
     row-gap: 4px;
@@ -997,7 +1088,7 @@ button.ms-badge {
   }
   .tabs {
     gap: 10px;
-    padding: 12px 14px;
+    padding: 16px 14px;
   }
   .tab {
     width: 10px;

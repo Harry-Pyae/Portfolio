@@ -54,19 +54,25 @@ onBeforeUnmount(() => io?.disconnect())
           </a>
         </li>
       </ul>
+      <!-- A switch for the page's animation (not the music: that has its own control). An orbit as the icon,
+           the site's own motif; a slash through it when motion is off. -->
       <button
         class="motion"
         type="button"
-        :aria-pressed="!motionOn"
-        :aria-label="motionOn ? 'Pause motion' : 'Resume motion'"
-        :title="motionOn ? 'Pause motion' : 'Resume motion'"
+        role="switch"
+        :aria-checked="motionOn"
+        aria-label="Animations"
+        :title="motionOn ? 'Animations on: click to stop the moving background' : 'Animations off: click to bring them back'"
         @click="toggleMotion"
       >
-        <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true">
-          <path v-if="motionOn" d="M6 4h3v12H6zM11 4h3v12h-3z" fill="currentColor" />
-          <path v-else d="M6 4l10 6-10 6z" fill="currentColor" />
+        <svg class="orbit" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+          <ellipse cx="10" cy="10" rx="7.5" ry="3.6" transform="rotate(-28 10 10)" fill="none" stroke="currentColor" stroke-width="1.4" />
+          <circle cx="10" cy="10" r="2" fill="currentColor" />
+          <circle class="moon" cx="16.4" cy="6.6" r="1.6" fill="currentColor" />
+          <path class="slash" d="M3.5 16.5L16.5 3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
         </svg>
-        <span class="motion-text" aria-hidden="true">{{ motionOn ? 'Pause' : 'Resume' }}</span>
+        <span class="motion-text" aria-hidden="true">Motion</span>
+        <span class="track" aria-hidden="true"><span class="thumb"></span></span>
       </button>
     </nav>
   </header>
@@ -210,10 +216,61 @@ onBeforeUnmount(() => io?.disconnect())
 .motion:active {
   transform: scale(0.97);
 }
-/* motion paused: the control carries the gold edge (selected state) */
-.motion[aria-pressed='true'] {
-  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+/* a small switch: gold and to the right while the page moves */
+.track {
+  position: relative;
+  width: 24px;
+  height: 14px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--ink) 16%, transparent);
+  transition: background-color 0.2s ease;
+}
+.thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--ink-2);
+  transition:
+    transform 0.2s var(--ease-out),
+    background-color 0.2s ease;
+}
+.motion[aria-checked='true'] .track {
+  background: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.motion[aria-checked='true'] .thumb {
+  background: var(--accent);
+  transform: translateX(10px);
+}
+.slash {
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+.moon {
+  transition: opacity 0.2s ease;
+}
+.motion[aria-checked='false'] .slash {
+  opacity: 1;
+}
+.motion[aria-checked='false'] .moon {
+  opacity: 0;
+}
+.motion[aria-checked='false'] .orbit {
+  opacity: 0.75;
+}
+/* on: the icon in gold, so the state reads at a glance even where the switch is hidden */
+.motion[aria-checked='true'] .orbit {
   color: var(--accent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .thumb,
+  .track,
+  .slash,
+  .moon {
+    transition: none;
+  }
 }
 @media (max-width: 600px) {
   .nav-wrap {
@@ -232,7 +289,7 @@ onBeforeUnmount(() => io?.disconnect())
   .links a {
     padding: 0 8px;
   }
-  /* phones: the motion control keeps its label for screen readers, its icon on screen */
+  /* phones: the orbit icon alone (gold and moving = on; slashed = off); the label stays for screen readers */
   .motion {
     width: 40px;
     height: 40px;
@@ -243,7 +300,8 @@ onBeforeUnmount(() => io?.disconnect())
   .motion::before {
     left: -6px;
   }
-  .motion-text {
+  .motion-text,
+  .track {
     display: none;
   }
 }

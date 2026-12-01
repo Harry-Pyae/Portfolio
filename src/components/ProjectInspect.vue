@@ -36,6 +36,7 @@ const labelOf = (p) => p.status ?? kindOf(p)
 const compactMq = matchMedia('(max-width: 999px), (max-height: 519px)')
 const compact = ref(compactMq.matches)
 compactMq.addEventListener('change', (e) => (compact.value = e.matches))
+const map = ref('off') // compact only: the explorer opened as a full-screen map, 'on' | 'out' (closing) | 'off'
 
 const dlg = ref(null)
 const sheet = ref(null)
@@ -539,7 +540,7 @@ function kick() {
   schedule()
 }
 function schedule() {
-  if (!raf && phase.value !== 'closed' && !document.hidden && !compact.value) raf = requestAnimationFrame(frame)
+  if (!raf && phase.value !== 'closed' && !document.hidden && (!compact.value || map.value !== 'off')) raf = requestAnimationFrame(frame)
 }
 function stop() {
   cancelAnimationFrame(raf)
@@ -682,6 +683,7 @@ const onFocusOut = () => ((hold.focus = false), kick())
 // ---------- input ----------
 function onCancel(e) {
   e.preventDefault() // Escape: animate out (or finish an exit already under way)
+  if (map.value === 'on') return closeMap() // ...but first it closes the map
   phase.value === 'leave' ? done() : requestClose()
 }
 function onKey(e) {
@@ -693,6 +695,23 @@ function onKey(e) {
   e.preventDefault()
 }
 const onPointer = () => phase.value === 'enter' && settle()
+// Side by side, only the case study scrolls: a wheel or a vertical swipe anywhere else (over the
+// explorer, the margins) scrolls it too, so the page scrolls from wherever the pointer is.
+// (Compact layouts scroll the whole dialog natively.)
+const outside = (e) => !compact.value && sheet.value && !sheet.value.contains(e.target)
+function onWheel(e) {
+  if (!outside(e) || e.ctrlKey) return // ctrl+wheel is the browser's zoom
+  const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? sheet.value.clientHeight : 1
+  sheet.value.scrollBy({ top: e.deltaY * k, left: 0 })
+}
+let touchY = null
+const onTouchStart = (e) => (touchY = e.touches.length === 1 && outside(e) ? e.touches[0].clientY : null)
+function onTouchMove(e) {
+  if (touchY === null) return
+  const y = e.touches[0].clientY
+  sheet.value.scrollTop += touchY - y
+  touchY = y
+}
 // A button that started a switch is replaced with the content: focus continues from Return.
 const keepFocus = () => dlg.value?.open && !dlg.value.contains(document.activeElement) && dlg.value.querySelector('.back')?.focus()
 // The dialog closed by other means (e.g. the browser): keep state in step.
@@ -723,18 +742,58 @@ onBeforeUnmount(() => {
 watch([motionOn, prefersReduced], kick)
 // back to the full layout: the orbit measures its stage again and resumes
 watch(compact, (c) => !c && nextTick(() => (measure(), kick())))
+
+// ---------- compact: the explorer as a full-screen map ----------
+// Phones have no room beside the case study for the spiral and ring, so the same explorer opens over it
+// on demand: the case study sinks back like a sheet underneath, the orbit comes forward at the scale
+// that fits, and picking a project lets the ring make its swap before the case study rises with it.
+const mapBtn = ref(null)
+let mapTimer = 0
+function openMap() {
+  if (phase.value === 'closed' || phase.value === 'leave') return
+  clearTimeout(mapTimer)
+  map.value = 'on'
+  nextTick(() => {
+    measure()
+    kick()
+    stage.value?.querySelector('.o-node.current')?.focus({ preventScroll: true })
+  })
+}
+function closeMap(ms = 0, toTop = false) {
+  if (map.value !== 'on') return
+  clearTimeout(mapTimer)
+  mapTimer = setTimeout(() => {
+    if (toTop) dlg.value?.scrollTo({ top: 0 }) // a new project starts at its top
+    map.value = simple.value ? 'off' : 'out'
+    mapTimer = setTimeout(async () => {
+      map.value = 'off'
+      await nextTick() // the case study is no longer inert: focus can return to the map button
+      mapBtn.value?.focus({ preventScroll: true })
+    }, simple.value ? 0 : 260)
+  }, ms)
+}
+function pick(p) {
+  const same = shown.value?.id === p.id
+  showProject(p)
+  if (map.value === 'on') closeMap(same || simple.value ? 0 : 650, !same)
+}
+watch(compact, (c) => !c && ((map.value = 'off'), clearTimeout(mapTimer)))
+watch(phase, (ph) => ph === 'closed' && ((map.value = 'off'), clearTimeout(mapTimer)))
 </script>
 
 <template>
   <dialog
     ref="dlg"
     class="inspect"
-    :class="[`is-${phase}`, { simple }]"
+    :class="[`is-${phase}`, { simple, mapping: map === 'on', 'map-out': map === 'out' }]"
     aria-labelledby="modal-title"
     @cancel="onCancel"
     @close="onClose"
     @keydown="onKey"
     @pointerdown="onPointer"
+    @wheel.passive="onWheel"
+    @touchstart.passive="onTouchStart"
+    @touchmove.passive="onTouchMove"
   >
     <!-- The explorer: branches as labels on an outer spiral, the active branch's projects on a ring around
          the selected one. Decorative motion; every label and card is a real button. The mouse over the
@@ -751,7 +810,7 @@ watch(compact, (c) => !c && nextTick(() => (measure(), kick())))
       <h2 id="orbit-title" class="sr-only">Explore projects by branch</h2>
       <!-- the explorer at its design size, scaled down to fit a smaller column (measure()) -->
       <div ref="world" class="world">
-      <ExplorerGL v-if="glOk && !compact" ref="exGL" :geo="exGeo" @fail="glOk = false" />
+      <ExplorerGL v-if="glOk && (!compact || map !== 'off')" ref="exGL" :geo="exGeo" @fail="glOk = false" />
       <!-- the outer spiral: one strand from the roots up, light travelling along it, into the ring -->
       <svg v-if="spiral" class="spiral" aria-hidden="true">
         <template v-if="!glOk">
@@ -812,7 +871,7 @@ watch(compact, (c) => !c && nextTick(() => (measure(), kick())))
             :class="{ current: shown?.id === p.id || leaving.has(p.id) }"
             :aria-current="shown?.id === p.id ? 'true' : null"
             :aria-label="`Inspect ${p.title}`"
-            @click="showProject(p)"
+            @click="pick(p)"
           >
             <ProjectArt :project="p" glyph class="o-sym" />
             <span class="o-text">
@@ -834,19 +893,33 @@ watch(compact, (c) => !c && nextTick(() => (measure(), kick())))
             <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M7.5 4.5L13 10l-5.5 5.5" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" /></svg>
           </button>
         </div>
-        <button type="button" class="o-pause" :aria-pressed="!motionOn" @click="toggleMotion">
-          <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true">
-            <path v-if="motionOn" d="M6 4h3v12H6zM11 4h3v12h-3z" fill="currentColor" />
-            <path v-else d="M6 4l10 6-10 6z" fill="currentColor" />
+        <!-- the same animation switch as the nav's (orbit icon, slashed when off), so it never reads as audio -->
+        <button type="button" class="o-pause" :class="{ off: !motionOn }" @click="toggleMotion">
+          <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+            <ellipse cx="10" cy="10" rx="7.5" ry="3.6" transform="rotate(-28 10 10)" fill="none" stroke="currentColor" stroke-width="1.4" />
+            <circle cx="10" cy="10" r="2" fill="currentColor" />
+            <circle v-if="motionOn" cx="16.4" cy="6.6" r="1.6" fill="currentColor" />
+            <path v-else d="M3.5 16.5L16.5 3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
           </svg>
-          {{ motionOn ? 'Pause motion' : 'Resume motion' }}
+          {{ motionOn ? 'Stop the orbit' : 'Start the orbit' }}
         </button>
       </div>
       </div>
     </section>
 
     <!-- The case study: the visual focus, solid and readable, never under the orbit. -->
-    <article ref="sheet" class="sheet" @scroll.passive="onScroll">
+    <!-- compact: the map's own header, over the explorer -->
+    <div v-if="compact && map !== 'off'" class="map-bar">
+      <p class="map-title">
+        <span class="map-eyebrow">Project map</span>
+        <span>Tap a project to open it</span>
+      </p>
+      <button type="button" class="step" aria-label="Close the map" @click="closeMap()">
+        <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+      </button>
+    </div>
+
+    <article ref="sheet" class="sheet" :inert="map !== 'off' || null" @scroll.passive="onScroll">
       <header ref="bar" class="bar">
         <button class="close back" type="button" @click="requestClose">
           <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
@@ -872,6 +945,16 @@ watch(compact, (c) => !c && nextTick(() => (measure(), kick())))
       <!-- Compact layout: the same two levels as rows above the case study, the branches, then the
            active branch's projects. -->
       <nav v-if="compact" ref="picker" class="picker" aria-label="Projects">
+        <div class="pk-row">
+        <!-- the whole explorer, opened over the case study -->
+        <button ref="mapBtn" type="button" class="pk-map" aria-label="Open the project map" :aria-expanded="map === 'on'" @click="openMap">
+          <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+            <path d="M10 10.2c.9 0 1.4-.7 1.2-1.5-.3-1.2-1.8-1.6-2.9-1-1.6.8-1.8 3-.7 4.3 1.5 1.8 4.4 1.7 5.9-.1 1.9-2.3 1.2-5.8-1.3-7.2C9.4 3.2 5.6 4.3 4.2 7.2c-1.7 3.5.2 7.8 3.9 8.9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+            <circle cx="10" cy="10" r="1.3" fill="currentColor" />
+            <circle cx="8.3" cy="16.1" r="1.4" fill="currentColor" />
+          </svg>
+          Map
+        </button>
         <ul class="pk-branches" aria-label="Branches" @scroll.passive="edgeCue" @scrollend="edgeCue">
           <li v-for="b in branches" :key="b.name">
             <button type="button" :aria-current="b.name === activeBranch ? 'true' : null" @click="openBranch(b.name)">
@@ -879,6 +962,7 @@ watch(compact, (c) => !c && nextTick(() => (measure(), kick())))
             </button>
           </li>
         </ul>
+        </div>
         <ul class="pk-projects" :aria-label="`${activeBranch} projects`" @scroll.passive="edgeCue" @scrollend="edgeCue">
           <li v-for="p in membersOf(activeBranch)" :key="p.id">
             <button type="button" :aria-current="shown?.id === p.id ? 'true' : null" @click="showProject(p)">
@@ -1335,7 +1419,7 @@ watch(compact, (c) => !c && nextTick(() => (measure(), kick())))
 .o-pause:active {
   transform: scale(0.97);
 }
-.o-pause[aria-pressed='true'] {
+.o-pause.off {
   border-color: color-mix(in srgb, var(--accent) 60%, transparent);
   color: var(--accent);
 }
@@ -1771,6 +1855,137 @@ h2:focus {
   .stage {
     display: none;
   }
+  /* the map: the explorer over the whole screen, under its own header */
+  .inspect.mapping,
+  .inspect.map-out {
+    overflow: hidden;
+  }
+  .mapping .stage,
+  .map-out .stage {
+    display: block;
+    position: fixed;
+    inset: 64px 10px 0;
+    z-index: 20;
+    animation: map-in 0.42s var(--ease-out) both;
+  }
+  .map-bar {
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 21;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    height: 64px;
+    padding: 0 clamp(14px, 3vw, 24px);
+    animation: map-bar-in 0.3s var(--ease-out) both;
+  }
+  /* everything behind the orbit dims to deep space, so the ring reads on its own */
+  .mapping::before,
+  .map-out::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: 19;
+    background: radial-gradient(120% 70% at 50% 45%, color-mix(in srgb, var(--atmos) 30%, transparent), transparent 70%), color-mix(in srgb, var(--bg) 86%, transparent);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+    animation: map-fade 0.3s ease both;
+  }
+  .map-out .stage {
+    animation: map-out 0.24s var(--ease-out) both;
+  }
+  .map-out .map-bar,
+  .map-out::before {
+    animation: map-fade-out 0.24s ease both;
+  }
+  /* the case study sinks back like a sheet under the map, and rises again with the chosen project */
+  .sheet {
+    transition:
+      transform 0.42s var(--ease-out),
+      opacity 0.3s ease;
+  }
+  .mapping .sheet {
+    transform: translateY(28px) scale(0.94);
+    opacity: 0.4;
+  }
+  .simple .stage,
+  .simple .map-bar,
+  .simple::before,
+  .simple .sheet {
+    animation: none;
+    transition: none;
+  }
+}
+@keyframes map-in {
+  from {
+    opacity: 0;
+    transform: scale(1.06);
+  }
+}
+@keyframes map-out {
+  to {
+    opacity: 0;
+    transform: scale(1.04);
+  }
+}
+@keyframes map-bar-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+@keyframes map-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes map-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+.map-title {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.map-eyebrow {
+  color: var(--accent);
+  font: 600 15px/1.2 var(--font-head);
+}
+/* the picker's first row: the map button stays put while the branches scroll beside it */
+.pk-row {
+  display: flex;
+  align-items: center;
+  padding-left: clamp(14px, 3vw, 24px);
+}
+.pk-row .pk-branches {
+  flex: 1;
+  min-width: 0;
+  padding-left: 8px;
+}
+.picker .pk-map {
+  flex: none;
+  gap: 7px;
+  height: 36px;
+  padding: 0 14px 0 10px;
+  border-color: color-mix(in srgb, var(--glow-trunk) 45%, var(--line-strong));
+  background:
+    radial-gradient(120% 120% at 20% 50%, color-mix(in srgb, var(--glow-trunk) 16%, transparent), transparent 70%),
+    color-mix(in srgb, var(--bg) 55%, var(--surface));
+  color: var(--ink);
+  transition: transform 0.14s var(--ease-out);
+}
+.pk-map svg {
+  color: var(--glow-trunk);
+}
+.picker .pk-map:active {
+  transform: scale(0.96);
+}
+@media (max-width: 999px), (max-height: 519px) {
   .sheet {
     width: min(100%, 820px);
     margin: 0 auto;
@@ -1894,8 +2109,22 @@ h2:focus {
 .thumbs {
   display: flex;
   gap: 8px;
-  padding: 12px clamp(20px, 4vw, 40px) 0;
+  padding: 12px clamp(20px, 4vw, 40px) 10px; /* room under the thumbnails for a mouse's scrollbar */
   overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+/* touch: a swipe scrolls the row and its fading edge shows there is more, so no scrollbar hugs the
+   thumbnails (or the project rows) */
+@media (pointer: coarse) {
+  .thumbs,
+  .picker ul {
+    scrollbar-width: none;
+  }
+  .thumbs::-webkit-scrollbar,
+  .picker ul::-webkit-scrollbar {
+    display: none;
+  }
 }
 .thumbs button {
   position: relative;

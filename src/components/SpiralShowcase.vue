@@ -460,12 +460,12 @@ watch([activeId, motionOn, openProject], kick)
     </div>
 
     <!-- Previous / next on either side, outside the moving and zoomed card envelope. -->
-    <button :ref="(el) => (arrows[0] = el)" class="side-arrow prev" type="button" aria-label="Previous project" @click="step(-1)">
+    <button :ref="(el) => (arrows[0] = el)" class="side-arrow prev glass" type="button" aria-label="Previous project" @click="step(-1)">
       <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
         <path d="M12.5 4.5L7 10l5.5 5.5" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" />
       </svg>
     </button>
-    <button :ref="(el) => (arrows[1] = el)" class="side-arrow next" type="button" aria-label="Next project" @click="step(1)">
+    <button :ref="(el) => (arrows[1] = el)" class="side-arrow next glass" type="button" aria-label="Next project" @click="step(1)">
       <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
         <path d="M7.5 4.5L13 10l-5.5 5.5" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" />
       </svg>
@@ -618,9 +618,7 @@ watch([activeId, motionOn, openProject], kick)
   width: 44px;
   height: 44px;
   padding: 0;
-  border: 1px solid var(--line-strong);
   border-radius: var(--r-ctl);
-  background: var(--surface);
   color: var(--ink-2);
   cursor: pointer;
   transform: translateY(-50%);
