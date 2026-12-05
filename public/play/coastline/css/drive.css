@@ -1,0 +1,567 @@
+/* ==============================================================
+   COASTLINE: the full-page game, its HUD and its cards.
+   Presses 120-140ms at scale .97; colour 160-200ms; named properties
+   only. Colours and fonts come from css/tokens.css.
+   ============================================================== */
+
+/* ---- the page ---------------------------------------------------- */
+
+html, body { margin: 0; height: 100%; background: var(--base); overflow: hidden; }
+.drive {
+  --drive-glass: var(--glass);
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--base);
+  color: var(--ink);
+  overflow: hidden;
+  font-family: var(--sans);
+  opacity: 1;
+  scale: 1;
+  transition: opacity 220ms var(--ease-out), scale 220ms var(--ease-out);
+  @starting-style { opacity: 0; scale: .98; }
+}
+@supports (height: 1dvh) { .drive { height: 100dvh; } }
+.drive-stage { position: absolute; inset: 0; touch-action: none; }
+.drive-canvas { display: block; width: 100%; height: 100%; }
+.drive [hidden] { display: none !important; }
+
+.drive button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  transition: transform 130ms var(--ease-out), background-color 180ms ease, border-color 180ms ease, color 180ms ease, opacity 180ms ease;
+}
+.drive button:active { transform: scale(.97); }
+.drive button:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; box-shadow: 0 0 0 5px var(--base); }
+.drive-stage:focus { outline: none; }
+.drive button:disabled { opacity: .45; cursor: default; }
+
+/* ---- the HUD ------------------------------------------------------ */
+
+.drive-hud { position: absolute; inset: 0; pointer-events: none; }
+.drive-hud[hidden] { display: none; }
+.drive-hud > * { pointer-events: auto; }
+.drive-top {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  pointer-events: none;
+}
+.drive-top > * { pointer-events: auto; }
+/*
+  The place box keeps ONE width, so a longer or shorter name never makes it
+  jump; a name too long for it ends in an ellipsis.
+*/
+.drive-where {
+  box-sizing: border-box;
+  width: min(15.5rem, calc(100vw - 24px));
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 8px;
+  border-left: 3px solid var(--chip);
+  background: var(--drive-glass);
+  font: 700 1rem/1.3 var(--display);
+  letter-spacing: .01em;
+  backdrop-filter: blur(6px);
+}
+#drivePlace { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drive-tools { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.drive-pill,
+.drive-icon {
+  min-height: 44px;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: var(--drive-glass);
+  backdrop-filter: blur(6px);
+}
+.drive-pill { padding: 8px 14px; font-size: .85rem; font-weight: 600; }
+.drive-icon { display: grid; place-items: center; width: 44px; padding: 0; font-size: 1.4rem; line-height: 1; }
+.drive-pill[aria-pressed="true"],
+.drive-icon[aria-pressed="true"],
+#driveCam[data-on="true"] { border-color: var(--chip); background: var(--chip); color: var(--chip-ink); }
+/* THE VIEW MENU: the HUD's own glass, under the camera icon (game.js puts
+   it there). The chosen view wears the pressed-pill mustard. It grows from
+   the icon's corner: 160ms ease-out in, 120ms out (script). */
+.drive-view-menu {
+  position: absolute;
+  z-index: 5;
+  min-width: 13.5rem;
+  padding: 6px;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: var(--glass-strong);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 14px 34px rgb(0 0 0 / 38%), inset 0 1px 0 rgb(255 255 255 / 6%);
+  transform-origin: top right;
+}
+.drive-view-menu[hidden] { display: none; }
+.drive-view-title { margin: 6px 12px 6px; color: rgb(233 241 240 / 60%); font-size: .7rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+.drive-view-menu button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 14px 8px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: .9rem;
+  font-weight: 600;
+  text-align: left;
+  transition: background-color 160ms ease, color 160ms ease, transform 140ms cubic-bezier(.23, 1, .32, 1);
+}
+.drive-view-menu button svg { flex: none; opacity: .85; }
+.drive-view-menu button[aria-checked="true"] { background: var(--chip); color: var(--chip-ink); }
+.drive-view-menu button[aria-checked="true"] svg { opacity: 1; }
+.drive-view-menu button:active { transform: scale(.97); }
+.drive-view-menu button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) {
+  .drive-view-menu button:not([aria-checked="true"]):hover { background: rgb(233 241 240 / 10%); }
+}
+@media (prefers-reduced-motion: reduce) { .drive-view-menu button:active { transform: none; } }
+
+.drive-exits {
+  position: absolute;
+  top: calc(max(12px, env(safe-area-inset-top)) + 64px);
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 8px;
+  background: var(--sign);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 35%);
+  transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out);
+  @starting-style { opacity: 0; transform: translateY(-4px); }
+}
+.drive-exits[hidden] { display: none; }
+.drive-exits button { min-height: 44px; padding: 6px 12px; border: 2px solid transparent; border-radius: 9px; background: none; font-size: .85rem; }
+.drive-exits button b { margin-right: 4px; font-variant-numeric: tabular-nums; }
+.drive-exits button[aria-pressed="true"] { border-color: var(--ink); background: rgb(233 241 240 / 16%); }
+
+.drive-toast {
+  position: absolute;
+  left: 50%;
+  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 150px);
+  margin: 0;
+  padding: 10px 16px;
+  border-radius: 6px;
+  border-left: 4px solid var(--accent);
+  background: var(--card);
+  color: var(--card-ink);
+  font: 600 1rem/1.35 var(--sans);
+  white-space: nowrap;
+  opacity: 0;
+  translate: -50% 6px;
+  pointer-events: none;
+  transition: opacity 200ms var(--ease-out), translate 200ms var(--ease-out);
+}
+.drive-toast.show { opacity: 1; translate: -50% 0; }
+/* The joystick (bottom left): the knob follows the thumb any way.
+   game.js moves the knob every frame from the stick and the keys, so it
+   springs back by itself; no CSS transition on it. */
+.drive-stick {
+  position: absolute;
+  left: max(18px, env(safe-area-inset-left));
+  bottom: max(18px, env(safe-area-inset-bottom));
+  width: 128px;
+  height: 128px;
+  border: 2px solid rgb(233 241 240 / 50%);
+  border-radius: 50%;
+  background: rgb(9 24 28 / 32%);
+  backdrop-filter: blur(6px);
+  touch-action: none;
+  cursor: grab;
+}
+.drive-stick:active { cursor: grabbing; }
+/* Four arrows: it goes every way (up forward, down in reverse, sideways
+   to steer). One drawing, so the four always line up. */
+.drive-stick::before {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' fill='%23e9f1f0' fill-opacity='.6'%3E%3Cpath d='M50 2l7 10H43zM50 98l7-10H43zM2 50l10-7v14zM98 50l-10-7v14z'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+  pointer-events: none;
+}
+.drive-stick i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 56px;
+  height: 56px;
+  margin: -28px 0 0 -28px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #f4f8f7, #c2d1d1 70%);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 35%), inset 0 -2px 4px rgb(0 0 0 / 12%);
+}
+
+/* The speedometer: one big number, the unit and the gear under it. */
+.drive-meter {
+  position: absolute;
+  left: 50%;
+  bottom: max(14px, env(safe-area-inset-bottom));
+  translate: -50% 0;
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: baseline;
+  column-gap: 8px;
+  margin: 0;
+  color: var(--ink);
+  text-shadow: 0 1px 14px rgb(0 0 0 / 50%);
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: var(--drive-glass);
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+.drive-meter b {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  min-width: 2ch;
+  text-align: right;
+  font: 700 3.2rem/1 var(--display);
+}
+/* Number and words in their own columns, so they never overlap. */
+.drive-meter span { grid-column: 2; grid-row: 1; align-self: end; font-size: .8rem; font-weight: 600; opacity: .85; }
+.drive-meter em { grid-column: 2; grid-row: 2; align-self: start; min-width: 7.5ch; font-style: normal; font-size: .8rem; font-weight: 600; letter-spacing: .04em; white-space: nowrap; }
+
+/* Speed (bottom right): the horn, and a lever from LO to HI. The range
+   input is turned on its side; its own box keeps keyboard and screen-
+   reader behaviour. --v (0-100) paints the filled part of the slot, up to
+   the handle's centre (the 30px handle travels from 15px to len - 15px).
+   The fill is mustard; so is the keyboard focus ring. */
+.drive-controls {
+  position: absolute;
+  right: max(18px, env(safe-area-inset-right));
+  bottom: max(18px, env(safe-area-inset-bottom));
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+/* Honk: a pill with a horn and its word, 56px tall, beside Brake. It
+   sounds on pointerdown; the press shows at once, nothing delays it. */
+.drive .drive-horn {
+  height: 56px;
+  padding: 0 16px 0 12px;
+  border: 1px solid rgb(233 241 240 / 22%);
+  border-radius: 10px;
+  background: rgb(9 24 28 / 60%);
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  font-size: .9rem;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform 120ms ease-out, background-color 120ms ease-out;
+}
+.drive .drive-horn:active { transform: scale(.96); background: rgb(9 24 28 / 78%); }
+/* Brake: held, not tapped, so it is a big pedal-shaped button. */
+.drive .drive-brake {
+  width: 72px;
+  height: 96px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--card-ink);
+  font-weight: 700;
+  font-size: .9rem;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 35%);
+  touch-action: none;
+}
+.drive .drive-brake.held { transform: scale(.96); background: #d9e0de; }
+.drive-lever {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  width: 76px;
+  padding: 10px 0;
+  border: 1px solid rgb(233 241 240 / 22%);
+  border-radius: 10px;
+  background: var(--drive-glass);
+  backdrop-filter: blur(6px);
+  touch-action: none;
+}
+.drive-lever span { font: 700 .85rem/1 var(--display); letter-spacing: .04em; opacity: .9; }
+.drive-lever input {
+  --len: 140px;
+  appearance: none;
+  -webkit-appearance: none;
+  width: var(--len);
+  height: 60px;
+  margin: calc((var(--len) - 60px) / 2) calc((60px - var(--len)) / 2);
+  rotate: -90deg;
+  background: none;
+  cursor: grab;
+  touch-action: none;
+}
+.drive-lever input:active { cursor: grabbing; }
+.drive-lever input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 8px; }
+.drive-lever input::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--chip) calc(15px + (100% - 30px) * var(--v, 0) / 100), rgb(233 241 240 / 18%) 0);
+}
+.drive-lever input::-moz-range-track { height: 6px; border-radius: 3px; background: rgb(233 241 240 / 18%); }
+.drive-lever input::-moz-range-progress { height: 6px; border-radius: 3px; background: var(--chip); }
+.drive-lever input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 30px;
+  height: 52px;
+  margin-top: -23px;
+  border: 0;
+  border-radius: 8px;
+  background: linear-gradient(90deg, #c2d1d1, #f4f8f7 45%, #d7e2e1);
+  box-shadow: 0 3px 10px rgb(0 0 0 / 40%);
+}
+.drive-lever input::-moz-range-thumb {
+  width: 30px;
+  height: 52px;
+  border: 0;
+  border-radius: 8px;
+  background: linear-gradient(90deg, #c2d1d1, #f4f8f7 45%, #d7e2e1);
+  box-shadow: 0 3px 10px rgb(0 0 0 / 40%);
+}
+
+/* ---- the cards: start, paused, end --------------------------------- */
+
+.drive-card {
+  box-sizing: border-box;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(92vw, 30rem);
+  translate: -50% -50%;
+  padding: 28px 26px 24px;
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--card-ink);
+  box-shadow: 0 20px 60px rgb(0 0 0 / 45%);
+  text-align: center;
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  transition: opacity 220ms var(--ease-out), scale 220ms var(--ease-out);
+  @starting-style { opacity: 0; scale: .98; }
+}
+.drive-card[hidden] { display: none; }
+.drive-card h2 { margin: 0; font: 800 clamp(1.8rem, 6vw, 2.4rem)/1.1 var(--display); letter-spacing: -.01em; }
+.drive-kicker { margin: 0 0 8px; color: var(--accent); font: 600 .75rem/1.4 var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+.drive-sub { margin: 12px 0 0; color: var(--card-muted); }
+.drive-loading { margin: 12px 0 0; color: var(--accent); }
+.drive-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 22px; }
+.drive-go, .drive-alt { min-height: 48px; padding: 10px 20px; border-radius: 6px; font-weight: 700; }
+.drive .drive-go { border: 0; background: var(--accent); color: var(--accent-ink); }
+.drive .drive-alt { border: 1px solid rgb(200 85 61 / 45%); background: none; color: var(--accent); }
+.drive-keys { margin: 18px 0 0; color: var(--card-muted); font-size: .8rem; }
+@media (hover: hover) and (pointer: fine) {
+  .drive .drive-go:hover { background: var(--accent-deep); }
+  .drive .drive-alt:hover { background: rgb(200 85 61 / 10%); }
+  .drive-pill:not([aria-pressed="true"]):hover, .drive-icon:not([aria-pressed="true"]):hover { background: var(--glass-strong); }
+  .drive-pill[aria-pressed="true"]:hover, .drive-icon[aria-pressed="true"]:hover { background: var(--chip-hover); }
+}
+
+/* ---- the loading cover: the title card, full screen ----------------
+   Opaque from the first paint, so a half-built world never shows. A
+   dashed road fills as the game loads, a little car at its tip;
+   then the road fades and the two buttons take its place (data-ready).
+   On Drive the cover lifts off the scene (420ms opacity, game.js). */
+
+.drive-cover {
+  inset: 0;
+  width: auto;
+  translate: none;
+  max-height: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: max(68px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+  border-radius: 0;
+  background: radial-gradient(130% 70% at 50% 100%, #17424a 0%, #0b2328 50%, #071417 100%);
+  color: var(--ink);
+  box-shadow: none;
+  @starting-style { opacity: 0; scale: 1; }
+}
+/* Centred, but never cut off at the top when it is taller than the screen. */
+.drive-cover > :first-child { margin-top: auto; }
+.drive-cover > .drive-keys { margin-bottom: auto; }
+/* flex: none, or a short screen squeezes the buttons' slot to its min-height
+   and they print over the keys line. Too tall, the card scrolls instead. */
+.drive-cover > * { flex: none; width: 100%; max-width: 32rem; }
+.drive-cover h2 { font-size: clamp(2.6rem, 10vw, 4.2rem); text-wrap: balance; }
+.drive-cover .drive-kicker { margin-bottom: 12px; color: var(--chip); }
+.drive-cover .drive-sub { margin-top: 14px; color: #b9cfcf; text-wrap: balance; }
+.drive-cover .drive-keys { margin-top: 30px; color: #8fa9aa; text-wrap: balance; }
+
+/* One slot, two states: the road while it loads, the buttons once ready. */
+.drive-ready { display: grid; min-height: 52px; margin-top: 30px; }
+.drive-ready > * {
+  grid-area: 1 / 1;
+  align-self: center;
+  transition: opacity 260ms var(--ease-out), translate 260ms var(--ease-out), visibility 0s linear 0s;
+}
+.drive-cover .drive-actions { margin-top: 0; }
+.drive:not([data-ready]) .drive-cover .drive-actions { opacity: 0; translate: 0 6px; visibility: hidden; }
+.drive[data-ready] .drive-wait { opacity: 0; visibility: hidden; transition: opacity 160ms ease, visibility 0s linear 160ms; }
+
+.drive-wait { display: grid; justify-items: center; gap: 14px; }
+.drive-cover .drive-loading { margin: 0; color: #b9cfcf; font-size: .9rem; }
+.drive-progress {
+  position: relative;
+  width: min(280px, 72vw);
+  height: 2px;
+  margin-top: 16px;
+  background: repeating-linear-gradient(90deg, rgb(233 241 240 / 26%) 0 10px, transparent 10px 18px);
+}
+.drive-progress-fill,
+.drive-progress-car {
+  position: absolute;
+  inset: 0;
+  transition: transform 500ms var(--ease-out);
+}
+.drive-progress-fill { background: var(--chip); transform: scaleX(0); transform-origin: left; }
+.drive-progress-car { color: #5ea9c9; }
+.drive-progress-car svg { position: absolute; right: 100%; bottom: 1px; margin-right: -2px; animation: drive-idle 380ms ease-in-out infinite alternate; }
+.drive-progress-car circle { fill: var(--base); stroke: currentColor; stroke-width: 1.4; }
+@keyframes drive-idle { to { translate: 0 -1px; } }
+.drive[data-ready] .drive-progress-car svg,
+.drive[data-failed] .drive-progress-car svg { animation: none; }
+.drive[data-failed] .drive-progress { visibility: hidden; }
+
+.drive .drive-cover .drive-go { background: var(--chip); color: var(--chip-ink); }
+.drive .drive-cover .drive-alt { border-color: rgb(233 241 240 / 35%); color: var(--ink); }
+@media (hover: hover) and (pointer: fine) {
+  .drive .drive-cover .drive-go:hover { background: var(--chip-hover); }
+  .drive .drive-cover .drive-alt:hover { background: rgb(233 241 240 / 8%); }
+}
+
+/* Small phones: the tools wrap under the place name; the controls shrink. */
+@media (max-width: 520px) {
+  .drive-pill { padding-inline: 12px; font-size: .78rem; white-space: nowrap; }
+  /* Two calm rows instead of a stack: the place box with "Autopilot"
+     beside it, then the icons in one row on the right.
+     .drive-tools steps aside (display: contents) so its buttons join this
+     row layout; ::after is the line break between the rows. */
+  .drive-top { flex-wrap: wrap; justify-content: flex-end; row-gap: 10px; column-gap: 8px; }
+  .drive-top::after { content: ""; flex-basis: 100%; order: 2; }
+  .drive-tools { display: contents; }
+  .drive-where { order: 0; flex: 1 1 0; width: auto; min-width: 0; }
+  .drive-tools > .drive-pill { order: 1; flex: none; }
+  .drive-tools > .drive-icon { order: 3; flex: none; width: 44px; min-height: 44px; height: 44px; }
+  .drive-where { display: flex; flex-direction: column; justify-content: center; min-height: 46px; }
+  .drive-stick { width: 112px; height: 112px; }
+  .drive-controls { display: grid; grid-template-columns: 76px 64px; grid-template-rows: 56px 96px; gap: 12px; }
+  .drive .drive-horn { grid-column: 1; grid-row: 1; padding: 0 8px; justify-content: center; font-size: .78rem; }
+  .drive .drive-brake { grid-column: 1; grid-row: 2; width: 76px; }
+  .drive-lever { grid-column: 2; grid-row: 1 / 3; width: 64px; }
+  .drive-lever input { --len: 116px; }
+  /* 24px of air above the stick (it was 12, and read as touching). */
+  .drive-meter { left: max(18px, env(safe-area-inset-left)); bottom: calc(max(18px, env(safe-area-inset-bottom)) + 136px); translate: none; }
+  .drive-meter b { font-size: 2.2rem; }
+  .drive-exits { top: auto; bottom: calc(max(18px, env(safe-area-inset-bottom)) + 210px); justify-content: center; width: max-content; max-width: calc(100vw - 24px); }
+  .drive-exits button { padding-inline: 10px; font-size: .8rem; }
+  /* Stack occasional messages and route choices above the thumb controls. */
+  .drive-toast { bottom: calc(max(18px, env(safe-area-inset-bottom)) + 280px); white-space: normal; width: max-content; max-width: calc(100vw - 32px); text-align: center; }
+}
+
+/* The icons and their gaps must fit 296px on a 320px phone. */
+@media (max-width: 359px) { .drive-top { column-gap: 6px; } }
+
+.drive[data-input="keyboard"],
+.drive[data-input="keyboard"] .drive-card,
+.drive[data-input="keyboard"] .drive-exits { transition: none; }
+
+/* A phone held sideways: the cover's title and lines come down to fit. */
+@media (max-height: 500px) and (min-width: 521px) {
+  .drive-cover { padding-top: 16px; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+  .drive-cover > * { max-width: min(42rem, 100%); }
+  .drive-cover .drive-kicker { margin-bottom: 4px; }
+  .drive-cover h2 { font-size: 2.1rem; }
+  .drive-cover .drive-sub { max-width: 32rem; margin-top: 6px; line-height: 1.45; }
+  .drive-ready { margin-top: 16px; }
+  .drive-cover .drive-keys { max-width: 34rem; margin-top: 14px; line-height: 1.45; }
+}
+
+/* A rotated phone keeps the road visible between two compact tool groups. */
+@media (max-height: 500px) and (min-width: 521px) and (max-width: 900px) {
+  .drive-top { flex-wrap: nowrap; }
+  .drive-where { width: min(15.5rem, calc(100vw - 330px)); }
+  .drive-tools { display: grid; grid-template-columns: repeat(3, 44px); gap: 6px; }
+  .drive-tools > .drive-pill { grid-column: 1 / -1; justify-self: end; }
+  .drive-exits { top: calc(max(12px, env(safe-area-inset-top)) + 100px); }
+  .drive-stick { width: 100px; height: 100px; }
+  .drive-meter { left: calc(50% - 24px); }
+  .drive-meter b { font-size: 2.2rem; }
+  .drive-controls { gap: 8px; }
+  .drive-lever { width: 64px; }
+  .drive-lever input { --len: 110px; }
+  .drive .drive-horn { padding-inline: 8px; }
+}
+@media (max-height: 500px) and (min-width: 521px) and (max-width: 620px) {
+  .drive-meter { left: max(18px, env(safe-area-inset-left)); bottom: calc(max(18px, env(safe-area-inset-bottom)) + 112px); translate: none; }
+}
+@media (max-width: 520px), (max-height: 500px) and (max-width: 620px) {
+  .drive-meter { box-sizing: border-box; width: 112px; padding: 4px 6px; column-gap: 4px; }
+  .drive-meter b { font-size: 2rem; }
+  .drive-meter em { min-width: 0; font-size: .72rem; letter-spacing: .02em; }
+  .drive-meter span { font-size: .72rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drive { transition: opacity 200ms ease; @starting-style { opacity: 0; } scale: none; }
+  .drive button, .drive-toast { transition: opacity 180ms ease, background-color 180ms ease; }
+  .drive button:active, .drive .drive-brake.held { transform: none; }
+  .drive-toast { translate: -50% 0; }
+  .drive-card, .drive-exits { transition: opacity 180ms ease; @starting-style { scale: 1; transform: none; } }
+  .drive-ready > * { transition: opacity 200ms ease, visibility 0s linear 0s; }
+  .drive:not([data-ready]) .drive-cover .drive-actions { translate: none; }
+  .drive-progress-fill, .drive-progress-car { transition: none; }
+  .drive-progress-car svg { animation: none; }
+}
+
+.drive-outing {
+  position: absolute; left: 50%; top: 25%; transform: translateX(-50%);
+  width: max-content; max-width: calc(100% - 24px); text-align: center;
+}
+.drive-outing button { min-height: 44px; }
+.drive-outing [hidden], .drive-outing[hidden] { display: none; }
+.drive[data-outing] .drive-outing { top: auto; bottom: max(18px, env(safe-area-inset-bottom)); }
+#driveActivities:not([hidden]) { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+#driveDogActions:not([hidden]) { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.drive[data-outing] :is(.drive-controls,.drive-meter,.drive-exits,.drive-toast,#driveAuto,#driveCam,#driveTheme) { display: none; }
+.drive[data-outing] .drive-outing {
+  left: auto; right: max(14px, env(safe-area-inset-right)); transform: none;
+  width: min(19rem, calc(100% - 148px));
+}
+.drive[data-outing] #driveActivities { justify-content: flex-end; }
+#driveOnFootHint {
+  border-radius: 6px; padding: 5px 9px; background: var(--drive-glass);
+  font: 500 .75rem/1.4 var(--sans);
+}
+#driveOutingAction { flex-basis: 100%; background: var(--chip); color: var(--chip-ink); }
+#driveDogButton[aria-expanded="true"] { color: var(--chip-ink); background: var(--chip); }
+.foot-touch { display: none; }
+.drive[data-seated] :is(.drive-stick,.foot-move) { display: none; }
+@media (pointer: coarse) {
+  .foot-keys { display: none; }
+  .foot-touch { display: inline; }
+}

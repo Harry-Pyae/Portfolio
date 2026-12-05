@@ -1,29 +1,31 @@
 <script setup>
 import { ref, shallowRef, watch, onMounted, onBeforeUnmount } from 'vue'
-import RootsGL from './RootsGL.vue'
-import { FIBRES, heroExit, litProject, pulseIn, exploreShown, ease, flowDuration } from '../tree.js'
+import TreeGL from './TreeGL.vue'
+import { FIBRES, heroExit, litProject, pulseIn, exploreShown, grown, ease, flowDuration } from '../tree.js'
 
 /*
  * The one continuous tree below the hero. It starts exactly where the hero's fibres leave the stage
  * (same positions, twist phase, rate, radius and flow phase), then follows a smooth centreline
  * through waypoints measured from real layout anchors:
- *   Projects 3D scene → ClariFile suite node → About lane and slide deck → Contact beacon →
+ *   Projects' growth rings → ClariFile suite node → About lane and slide deck → Contact beacon →
  *   Where it began → roots.
  * Waypoints are joined by cubic curves with vertical tangents (C1 continuous), the strands twist
  * around that centreline, and every branch starts on the main strand and ends on a content port.
- * Geometry is rebuilt only when the page resizes, the hero changes or fonts load.
+ * Geometry is rebuilt only when the page resizes, the hero changes or fonts load. It is drawn in 3D by
+ * TreeGL (the same light as the hero and the Projects scene); the SVG below is the fallback without WebGL.
  */
 const root = ref(null)
 const box = ref({ W: 1, H: 1 })
 const geo = shallowRef(null)
 const rootsLit = ref(false) // one-time light through the roots when Where it began first comes into view
-const rootsGL = ref(true) // false without WebGL: the 2D roots are drawn instead
+const gl = ref(true) // false without WebGL: the 2D tree (SVG) is drawn instead
 
 const rand = (n) => {
   const x = Math.sin(n * 12.9898) * 43758.5453
   return x - Math.floor(x)
 }
 const f1 = (v) => v.toFixed(1)
+const OV = 48 // px: the hero's tree and the 3D trunk overlap and crossfade by this much (HeroTree3D's mask: 48px)
 
 // Offsets ignore transforms, so hover zoom and entrance animations never skew the geometry.
 function off(el, page) {
@@ -119,22 +121,26 @@ function measure() {
   const rhoMid = narrow ? 8 : 24
   const wps = [{ x: stage.x + hx.x, y: stage.y + hx.y, rho: hx.rho }]
   const push = (x, y, rho = rhoMid) => y > wps[wps.length - 1].y + 8 && wps.push({ x, y, rho })
-  // 3D scenes (Projects, About) draw their own trunk on their own axis. The strands swing onto that axis
-  // (gently: at least 1.6× the sideways shift in height), run through the scene, and are masked out over
-  // the band where the scene's trunk fades in (F, the scene canvas's 18% edge fade), so the two crossfade.
-  const gaps = []
-  const throughScene = (sel) => {
-    const sc = at(page, sel)
-    if (!sc) return
-    const x = at(page, `${sel} .trunk-anchor`)?.x ?? sc.x + sc.w / 2
-    const F = sc.h * 0.18
+  // Projects: the strands swing from the hero onto the section's axis (gently: at least 1.6× the sideways
+  // shift in height), arriving before the first growth ring, then run straight down past every ring.
+  const rings = [...page.querySelectorAll('#projects [data-ring]')].map((el) => ({ x: ax, y: off(el, page)[1] + el.offsetHeight / 2 }))
+  // large screens: the crown's pinned stage draws its own stretch of trunk (ProjectCrown); the strands
+  // reach its top on the axis, give way to it there (gap) and take over again at its bottom
+  const crownEl = page.querySelector('#projects [data-crown]')
+  let gap = null
+  if (crownEl) {
+    const top = off(crownEl, page)[1]
+    const bot = top + crownEl.offsetHeight
+    push(ax, Math.max(top - 40, wps[wps.length - 1].y + 1.6 * Math.abs(ax - wps[wps.length - 1].x)))
+    push(ax, bot + 40)
+    gap = [top, top + 60, bot - 60, bot]
+  } else if (rings.length) {
     const last = wps[wps.length - 1]
-    if (narrow && !gaps.length) push(last.x, last.y + Math.min(60, (sc.y - last.y) * 0.35))
-    push(x, Math.max(sc.y + F, wps[wps.length - 1].y + 1.6 * Math.abs(x - wps[wps.length - 1].x)))
-    push(x, sc.y + sc.h - F)
-    gaps.push({ y0: sc.y, y1: sc.y + sc.h, F })
+    if (narrow) push(last.x, last.y + 60)
+    // small screens: onto the side spine before the heading, so the swing never crosses its text
+    push(ax, Math.max(narrow ? anchor.y : rings[0].y - 90, wps[wps.length - 1].y + 1.6 * Math.abs(ax - wps[wps.length - 1].x)))
+    push(ax, rings[rings.length - 1].y + 90)
   }
-  throughScene('#projects .tree-scene')
   // In development: the suite node sits on the trunk (desktop); on small screens it branches off the spine.
   const suiteX = narrow ? ax : (at(page, '#explorations .suite-anchor')?.x ?? ax)
   const suiteNode = at(page, '#explorations [data-suite]')
@@ -195,7 +201,9 @@ function measure() {
       const len = Math.hypot(c.dx, c.dy) || 1
       const breathe = 1 + 0.08 * (1 - Math.cos(c.s / 380)) // gently changing width, zero slope at the join
       const o = Math.sin(th) * c.rho * breathe * f[0]
-      pts.push([c.x + (c.dy / len) * o, c.y - (c.dx / len) * o])
+      // [x, y, z]: the strand twists round the centreline in depth (z toward the viewer), as in the hero
+      // (on the page plane where the hero hands over, see SpiralShowcase; depth grows back over 160px)
+      pts.push([c.x + (c.dy / len) * o, c.y - (c.dx / len) * o, Math.cos(th) * c.rho * breathe * f[0] * ease(Math.min(1, c.s / 160))])
       sides.push(Math.cos(th) >= 0 ? 'f' : 'b')
     }
     const ty = T0 + (T1 - T0) * SPLIT[k]
@@ -205,13 +213,9 @@ function measure() {
     let front = ''
     let back = ''
     let full = ''
-    let skipped = true
     pts.forEach(([x, y], i) => {
       const xy = `${f1(x)} ${f1(y)}`
-      // the flowing light pauses inside the 3D scene (its own trunk carries the light there)
-      const hidden = gaps.some((g) => y > g.y0 + g.F / 2 && y < g.y1 - g.F / 2)
-      if (!hidden) full += `${skipped ? 'M' : 'L'}${xy}`
-      skipped = hidden
+      full += `${full ? 'L' : 'M'}${xy}`
       if (sides[i] === 'f') front += `${sides[i - 1] === 'f' ? 'L' : 'M'}${xy}`
       else back += `${sides[i - 1] === 'b' ? 'L' : 'M'}${xy}`
     })
@@ -250,9 +254,13 @@ function measure() {
       const [x, y] = bez(a, c1, c2, b, 0.35 + rand(seed + 41) * 0.25)
       const s = Math.sign(dx) || 1
       const len = 12 + rand(seed + 53) * 20
-      twig = sway(ribbon([x, y], [x + s * len * 0.2, y - len * 0.5], [x + s * len * 0.6, y - len * 0.85], [x + s * len, y - len * 0.9], 1.5, 0.2, 8), x, y, seed)
+      const tc = [[x, y], [x + s * len * 0.2, y - len * 0.5], [x + s * len * 0.6, y - len * 0.85], [x + s * len, y - len * 0.9]]
+      twig = { ...sway(ribbon(...tc, 1.5, 0.2, 8), x, y, seed), ctl3: { ctl: tc, seed } }
     }
-    return { d: cubic(a, c1, c2, b), r: ribbon(a, c1, c2, b, w0, 1), twig }
+    // in 3D: from the strand's depth on the trunk, bowing toward or away from the viewer, to the port (z = 0)
+    const zs = (rand(seed + 61) < 0.5 ? -1 : 1) * (18 + rand(seed + 67) * 30)
+    const b3 = { ctl: [a, c1, c2, b], z: [S[2] ?? 0, (S[2] ?? 0) * 0.5 + zs, zs * 0.5, 0], w0, twig: twig && twig.ctl3 }
+    return { d: cubic(a, c1, c2, b), r: ribbon(a, c1, c2, b, w0, 1), twig, b3 }
   }
   // The ClariFile suite: its apps branch out of the suite node, not straight from the trunk.
   const out = port('suite-out')
@@ -265,9 +273,15 @@ function measure() {
     const b = [x, y]
     const c1 = [a[0] + (b[0] - a[0]) * 0.12, a[1] + (b[1] - a[1]) * 0.7]
     const c2 = [b[0] - (b[0] - a[0]) * 0.5, b[1]]
-    return { id: li.dataset.project, kid: true, d: cubic(a, c1, c2, b), r: ribbon(a, c1, c2, b, 4.2, 1), twig: null }
+    const zs = (k % 2 ? -1 : 1) * 26
+    return { id: li.dataset.project, kid: true, d: cubic(a, c1, c2, b), r: ribbon(a, c1, c2, b, 4.2, 1), twig: null, b3: { ctl: [a, c1, c2, b], z: [0, zs, zs * 0.6, 0], w0: 4.2 } }
   })
   if (suiteIn) kbranches.push({ id: 'clarifile', ...branch(onTrunk(suiteIn.y + 34), suiteIn, 4.2, 70) })
+  // Projects: a branch from the trunk, a little below, out to each card's port; each grows in with its limb
+  const pbranches = [...page.querySelectorAll('#projects [data-project]')].map((li, k) => {
+    const [x, y] = off(li.querySelector('.port'), page)
+    return { id: li.dataset.project, limb: +li.dataset.limb, k: +li.dataset.k, ...branch(onTrunk(y + (narrow ? 34 : 46)), { x, y }, 3.6, k + 200) }
+  })
   const sbranches = [
     ['about-identity', 4.2],
     ['about-story', 4.2],
@@ -290,7 +304,7 @@ function measure() {
   // width along a primary: from the strand's own width up to its peak over the first stretch, then tapering
   const profile = (w0, peak, tip) => (t) => (t < 0.14 ? w0 + (peak - w0) * ease(t / 0.14) : peak + (tip - peak) * ((t - 0.14) / 0.86) ** 0.8)
   const rot = ([x, y], a) => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)]
-  // 3D roots (RootsGL): the same curves with a depth profile z(t); attached ends stay at z = 0
+  // 3D roots (TreeGL): the same curves with a depth profile z(t); attached ends stay at z = 0
   const roots3d = []
   const lets3d = []
   function forks(a, c1, c2, b, wf, ts, seed, outward, zf) {
@@ -386,7 +400,34 @@ function measure() {
 
   box.value = { W, H }
   const rootTop = Math.min(...roots3d.map((r) => r.ctl[0][1])) - 40
-  geo.value = { strands, kbranches, sbranches, roots, rootlets, gaps, roots3d: { main: roots3d, lets: lets3d, W, y0: rootTop, y1: zb + 40 } }
+  // everything below the hero in 3D (TreeGL): strands, branches, twigs, roots, in page px
+  const tree3d = {
+    W,
+    H,
+    // each strand starts OV px up inside the hero (same twist, on the page plane), where the hero's canvas
+    // fades out as this one fades in: the two draw the same line there, so the hand-over has no edge
+    strands: strands.map((st, k) => {
+      const f = FIBRES[k]
+      const lead = []
+      for (let s = -OV; s < 0; s += 6) {
+        const th = hx.thetas[k] + hx.rate * f[1] * s
+        lead.push([wps[0].x + Math.sin(th) * hx.rho * f[0], wps[0].y + s, 0])
+      }
+      return { pts: [...lead, ...st.pts], w: st.w, k: st.k }
+    }),
+    fadeIn: [wps[0].y - OV, wps[0].y],
+    branches: [
+      ...sbranches.map((b) => ({ ...b.b3, kind: 's' })),
+      ...kbranches.map((b) => ({ ...b.b3, kind: 'k', id: b.id })),
+      ...pbranches.map((b) => ({ ...b.b3, kind: 'k', id: b.id, limb: b.limb, k: b.k })),
+    ],
+    rings: rings.map((r) => ({ ...r, r: narrow ? 17 : 44 })),
+    gap,
+    roots: roots3d,
+    lets: lets3d,
+    rootBand: [rootTop, zb + 40],
+  }
+  geo.value = { strands, kbranches: [...pbranches, ...kbranches], sbranches, roots, rootlets, tree3d }
 }
 
 let raf = 0
@@ -414,22 +455,7 @@ watch(heroExit, schedule)
 <template>
   <div ref="root" class="tree-layer" aria-hidden="true">
 
-    <svg v-if="geo" class="tree-svg" :viewBox="`0 0 ${box.W} ${box.H}`" :width="box.W" :height="box.H">
-      <!-- the strands fade out where a 3D scene's own trunk fades in, and back after it -->
-      <defs>
-        <linearGradient id="gap-fade" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" :y2="box.H">
-          <template v-for="(g, i) in geo.gaps" :key="i">
-            <stop :offset="g.y0 / box.H" stop-color="#fff" />
-            <stop :offset="(g.y0 + g.F) / box.H" stop-color="#000" />
-            <stop :offset="(g.y1 - g.F) / box.H" stop-color="#000" />
-            <stop :offset="g.y1 / box.H" stop-color="#fff" />
-          </template>
-        </linearGradient>
-        <mask id="gap-mask" maskUnits="userSpaceOnUse" x="0" y="0" :width="box.W" :height="box.H">
-          <rect :width="box.W" :height="box.H" fill="url(#gap-fade)" />
-        </mask>
-      </defs>
-      <g mask="url(#gap-mask)">
+    <svg v-if="geo && !gl" class="tree-svg" :viewBox="`0 0 ${box.W} ${box.H}`" :width="box.W" :height="box.H">
       <g class="fx-back">
         <path v-for="(s, i) in geo.strands" :key="i" :d="s.back" :style="{ strokeWidth: s.w, opacity: s.k }" />
       </g>
@@ -445,11 +471,10 @@ watch(heroExit, schedule)
       <g class="fx-glint">
         <path v-for="(s, i) in geo.strands.slice(0, 2)" :key="i" :d="s.front" />
       </g>
-      </g>
 
       <!-- Roots: each continues a strand at the strand's own opacity; the halo and glint of the two main
            strands fade out along the first stretch, so there is no seam at the split. -->
-      <g v-if="!rootsGL" class="roots" :class="{ 'roots-lit': rootsLit }">
+      <g class="roots" :class="{ 'roots-lit': rootsLit }">
         <path v-for="(r, i) in geo.rootlets" :key="`o${i}`" class="rootlet sway anim" :d="r.d" :style="r.style" />
         <template v-for="(r, i) in geo.roots" :key="`r${i}`">
           <g class="root-g" :class="{ lit: r.id && (litProject === r.id || pulseIn === r.id) }" :data-root="r.id || null">
@@ -488,12 +513,12 @@ watch(heroExit, schedule)
       </g>
     </svg>
 
-    <!-- The roots in 3D (WebGL); the 2D roots above stay only without it. -->
-    <RootsGL v-if="geo && rootsGL" :data="geo.roots3d" :lit="[litProject, pulseIn]" @fail="rootsGL = false" />
+    <!-- The whole tree below the hero in 3D (WebGL); the 2D tree above and below stays only without it. -->
+    <TreeGL v-if="geo && gl" :data="geo.tree3d" :lit="[litProject, pulseIn]" :grown="grown" @fail="gl = false" />
 
     <!-- Light rising along the main strands, continuing the hero's dash pattern and timing.
          Its own layer, so the moving dashes never repaint the rest of the tree. -->
-    <svg v-if="geo" class="tree-svg flow-layer" :viewBox="`0 0 ${box.W} ${box.H}`" :width="box.W" :height="box.H">
+    <svg v-if="geo && !gl" class="tree-svg flow-layer" :viewBox="`0 0 ${box.W} ${box.H}`" :width="box.W" :height="box.H">
       <path
         v-for="(s, k) in geo.strands.slice(0, 3)"
         :key="k"

@@ -1,0 +1,37 @@
+/* ==============================================================
+   TOKENS: colour, type and motion for the HUD and the cards.
+   Nothing here draws anything; css/drive.css uses these.
+   System fonts only, so the page loads nothing but the game.
+   ============================================================== */
+:root {
+  color-scheme: dark;
+
+  /* The HUD: light ink on teal-black glass over the scene. */
+  --base: #071417;
+  --ink: #e9f1f0;
+  --glass: rgb(9 24 28 / 72%);
+  --glass-strong: rgb(9 24 28 / 86%);
+  --edge: rgb(233 241 240 / 24%);
+
+  /* Cards and the toast: warm paper, slate ink, a terracotta action. */
+  --card: #f3f1ea;
+  --card-ink: #13262b;
+  --card-muted: #4a5d61;
+  --accent: #c8553d;
+  --accent-deep: #a8432e;
+  --accent-ink: #fff6ef;
+
+  /* The selected thing (pressed pill, chosen view): mustard. */
+  --chip: #e0b13a;
+  --chip-hover: #ecc65a;
+  --chip-ink: #1d1a12;
+  --focus: #e0b13a;
+  --sign: #2b3f57;          /* the road signs' blue, also the exit picker */
+
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --display: ui-rounded, "SF Pro Rounded", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  /* Motion: a strong ease-out for anything arriving or answering a press. */
+  --ease-out: cubic-bezier(.23, 1, .32, 1);
+}

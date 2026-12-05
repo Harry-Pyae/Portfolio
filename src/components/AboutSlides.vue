@@ -57,6 +57,9 @@ const still = () => prefersReduced.value || !motionOn.value
 // Each slide's place for a given offset from the front (d = index − pos).
 function render() {
   const small = narrow.value
+  // at rest, the front slide is plain page content (no transform, no layer of its own): its text is drawn
+  // directly at the screen's pixels instead of being resampled from a texture, so it stays crisp
+  const settled = pos === target && !drag?.moved
   els.forEach((el, k) => {
     if (!el) return
     const d = k - pos
@@ -76,7 +79,10 @@ function render() {
       // a quiet peek, not a second slide to read
       o = ad <= 1 ? 1 - ad * 0.66 : Math.max(0, 0.34 - (ad - 1) * 0.5)
     }
-    el.style.transform = t
+    const flat = settled && ad === 0
+    el.style.transform = flat ? 'none' : t
+    el.style.willChange = flat ? 'auto' : 'transform, opacity'
+    el.style.backfaceVisibility = flat ? 'visible' : ''
     el.style.opacity = o.toFixed(3)
     el.style.visibility = o < 0.01 ? 'hidden' : ''
     el.style.zIndex = String(100 - Math.round(ad * 10))

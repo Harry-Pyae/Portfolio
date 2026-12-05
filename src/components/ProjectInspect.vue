@@ -1,38 +1,43 @@
 <script setup>
-import { ref, shallowRef, reactive, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
-import { openProject, showProject, closeProject, motionOn, prefersReduced, toggleMotion } from '../state.js'
+import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
+import { openProject, showProject, closeProject, motionOn, prefersReduced } from '../state.js'
 import { litProject, pulseIn } from '../tree.js'
 import { suites, appsOf, story, caseStudyOf, kindOf, highlightsOf, inspectable, branches, branchOf } from '../content/projects.js'
-import { explorerLayout, ringCard, pageSize, pageOf, alignSlots, turning, MAX_PAGE, TAU, linkAt, connectTo, fadeOut } from '../orbit.js'
-import { soundTo } from '../audio.js'
-import { useWisps } from '../wisps.js'
+import { soundTo, hushSound } from '../audio.js'
 import ProjectArt from './ProjectArt.vue'
 import MusicPill from './MusicPill.vue'
-import ExplorerGL from './ExplorerGL.vue'
+import InspectTree from './InspectTree.vue'
+import { warp as makeWarp } from '../warp.js'
+import RetainSim from './RetainSim.vue'
 
 /*
  * Project inspection: a scene over the portfolio, which stays mounted (and keeps its scroll, carousel
  * phase and tree) underneath. A native modal <dialog> gives the focus trap and Escape. Around the
- * readable case study, an explorer in two levels: the branches (groups of projects) stand as labels on
- * an outer spiral, and the active branch's projects travel one slow clockwise ring around the selected
- * project at the centre (geometry in orbit.js). Below 1000×520 there is no room for the spiral: a row of
- * branches and a row of that branch's projects sit above the case study, which scrolls as one page.
+ * readable case study, the explorer: the portfolio's tree in miniature (InspectTree), every project
+ * hanging from its branch. Below 1000×520 there is no room beside the case study: a row of branches and a
+ * row of that branch's projects sit above it, the whole scene scrolls as one page, and the tree opens on
+ * demand as a full-screen map.
  * Each project is a history entry (#/project/<id>), so Back/Forward and direct links work.
  */
-const ENTER = 900 // ms; light runs to the trunk, the card pushes in, the orbit unfolds from a column
-const LEAVE = 420 // ms; the scene recedes, then the portfolio finishes settling on its own
-const SWAP = 700 // ms; Previous/Next: one card returns to its place on the ring, the next comes forward
-const REV = 70 // seconds per revolution of the inner ring
-const CARD_H = 50 // fixed orbit card height (two-line names), as checked by scripts/check-orbit.mjs
+// Travelling to a project is a jump through space (warp.js), and any click or key skips it. On the way
+// in, the portfolio falls away and the chosen card shrinks into the distance, stars stream past and
+// slow at the destination, then the tree grows and the case study unfolds there (.is-enter in CSS).
+// Switching project is a shorter jump, of one of two kinds so it never wears thin: to a project on the
+// same branch, a glide sideways along the branch past the projects between; to another branch, a climb
+// up or down the trunk to that branch's limb. Returning to the portfolio pulls back out of the tree to the card it started from.
+const ENTER = 3900 // ms, until the tree has finished growing (the case study is readable from ~2s)
+const JUMP_IN = 1.9 // s, the entrance's jump; it arrives at ARRIVE of it (~1.4s: --sheet-at in CSS)
+const JUMP = 1.5 // s, to another branch (a climb)
+const GLIDE = 1.2 // s, along the same branch
+const BACK = 1.2 // s, back out to the portfolio
+const LEAVE = 420 // ms; the scene recedes quickly, then the portfolio finishes settling on its own
 
 // Everything inspectable, in page order (the suite sits before its apps). Same objects as the page.
 const all = inspectable
 const byId = (id) => all.find((x) => x.id === id)
-// the centre card's context line: a status where there is one, else the kind of project
-const labelOf = (p) => p.status ?? kindOf(p)
 
-// Compact layout (tablets, phones, short windows): the project selector replaces the orbit.
-// (any desktop window shows the explorer, scaled down a little if its column is small)
+// Compact layout (tablets, phones, short windows): the project selector replaces the tree beside the
+// case study. (any desktop window shows the tree, scaled to fit its column)
 const compactMq = matchMedia('(max-width: 999px), (max-height: 519px)')
 const compact = ref(compactMq.matches)
 compactMq.addEventListener('change', (e) => (compact.value = e.matches))
@@ -47,9 +52,16 @@ const simple = ref(false) // reduced motion or paused motion: plain fades, no tr
 const media = ref(null)
 const vid = ref(null)
 const autoplay = ref(false)
-const wisps = useWisps(['cyan', 'blue', 'green'])
 const picker = ref(null)
-const accent = ref(null) // project whose branch to the centre is briefly accented after selection
+const tree = ref(null)
+const warpCv = ref(null)
+const jump = ref(null) // switching project: 'go' (leaving, then in flight) | 'arrive' | null
+const jumpKind = ref('climb') // 'climb' (another branch) | 'glide' (same branch)
+const glideDir = ref(1)
+const pulling = ref(false) // leaving by pulling back out of the tree
+let leaveTimers = []
+let wp = null
+let arriveTimer = 0
 const titled = ref(false) // the large title has scrolled under the header: show the compact one
 let opener = null
 let ghost = null
@@ -127,7 +139,7 @@ function toTop() {
 }
 
 // ---------- history: one entry per inspected project ----------
-const ROUTE = /^#\/project\/([\w-]+)$/
+const ROUTE = /^#\/project\/([\w-]+)(\/play)?$/
 let fromHistory = false
 let goingBack = false // a history step back is under way (ignore repeated Escape)
 const depth = () => (history.state?.inspect ? (history.state.depth ?? 0) : 0)
@@ -135,6 +147,7 @@ function fromLocation() {
   goingBack = false
   const m = location.hash.match(ROUTE)
   const p = m ? byId(m[1]) : null
+  setPlaying(!!m?.[2] && !!gameOf(p))
   if ((p?.id ?? null) === (openProject.value?.id ?? null)) return
   fromHistory = true
   openProject.value = p
@@ -183,6 +196,8 @@ async function enter(p) {
   clearTimeout(timer)
   ghost?.cancel()
   const wasLeaving = phase.value === 'leave'
+  leaveTimers.forEach(clearTimeout)
+  pulling.value = false
   load(p)
   // focus returns here on close: what had focus, else the project's card (Safari never focuses a clicked button)
   if (!wasLeaving) opener = (document.activeElement !== document.body ? document.activeElement : null) ?? cardFor(p.id) ?? [...document.querySelectorAll(`.page .node[aria-describedby$="-${p.id}-desc"]`)].find((el) => el.checkVisibility?.({ visibilityProperty: true }) ?? true)
@@ -205,10 +220,12 @@ async function enter(p) {
   // initial focus on the title (not a control), so no focus ring shows until the visitor uses the keyboard
   dlg.value.querySelector('#modal-title')?.focus({ preventScroll: true })
   toTop()
-  measure()
-  centreOn(p.id, wasLeaving && !simple.value ? SWAP : 0)
-  morphTo(1, simple.value || wasLeaving ? 0 : ENTER)
+  tree.value?.fit()
   if (from && !wasLeaving) flyGhost(from, false)
+  if (!simple.value && wp) {
+    const r = from?.getBoundingClientRect()
+    wp.play({ duration: JUMP_IN, at: r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null })
+  }
   timer = setTimeout(settle, simple.value ? 250 : ENTER)
 }
 // End of the entrance, or the visitor skipped it (click, key).
@@ -216,7 +233,7 @@ function settle() {
   if (phase.value !== 'enter') return
   clearTimeout(timer)
   ghost?.finish()
-  morphTo(1, 0)
+  wp?.finish()
   phase.value = 'open'
   pulseIn.value = null
 }
@@ -224,31 +241,78 @@ function swap(p) {
   settle()
   // a button inside the outgoing case study is about to disappear: continue from Return
   if (document.activeElement?.closest?.('.inner')) dlg.value.querySelector('.back')?.focus()
-  load(p)
   litProject.value = p.id
-  centreOn(p.id, simple.value ? 0 : SWAP)
-  nextTick(toTop)
+  const arrive = () => {
+    load(p)
+    if (compact.value) nextTick(() => picker.value?.querySelectorAll('[aria-current="true"]').forEach(intoRow))
+    nextTick(toTop)
+  }
+  if (prefersReduced.value || !motionOn.value || !wp) return arrive()
+  // the jump: the case study and tree rush past (or slide away), the next project loads unseen, then
+  // approaches. Along the same branch it glides, as many buds along as the projects are apart.
+  // Between branches it climbs the trunk: down to older branches, up to newer ones.
+  const here = shown.value
+  const kin = here && branchOf(here) === branchOf(p) ? membersOf(branchOf(p)).map((x) => x.id) : null
+  const d = kin ? kin.indexOf(p.id) - kin.indexOf(here.id) : 0
+  const glide = !!d && kin.indexOf(here.id) >= 0
+  const rank = (x) => branches.findIndex((b) => b.name === branchOf(x))
+  const db = here ? rank(p) - rank(here) : 0
+  clearTimeout(arriveTimer)
+  jumpKind.value = glide ? 'glide' : 'climb'
+  glideDir.value = Math.sign(glide ? d : db) || 1
+  jump.value = 'go'
+  wp.play({
+    duration: glide ? GLIDE : JUMP,
+    mode: glide ? 'glide' : 'climb',
+    dir: glideDir.value,
+    hops: Math.max(1, Math.min(3, Math.abs(glide ? d : db))),
+    onLoad: arrive,
+    onArrive: () => {
+      jump.value = 'arrive'
+      arriveTimer = setTimeout(() => jump.value === 'arrive' && (jump.value = null), 700)
+    },
+  })
+}
+// skipping a jump (click, key): the next project is simply there
+function land() {
+  wp?.finish()
+  clearTimeout(arriveTimer)
+  jump.value = null
 }
 function leave() {
   settle()
+  land()
   clearTimeout(timer)
   phase.value = 'leave'
   vid.value?.pause()
   const id = shown.value?.id
   pulseIn.value = id ?? null // light travels back toward the trunk
   litProject.value = id ?? null
-  document.documentElement.classList.remove('inspecting')
-  morphTo(0, simple.value ? 0 : LEAVE)
-  const back = !simple.value && visible(cardFor(id))
-  if (back) flyGhost(cardFor(id), true)
+  const html = document.documentElement
+  const card = visible(cardFor(id)) && cardFor(id)
+  if (!prefersReduced.value && motionOn.value && wp) {
+    // pulling back out of the tree: the case study dwindles into the distance, the stars and the wood fall
+    // away behind, the portfolio comes back round the view, and the card flies home
+    pulling.value = true
+    const r = card?.getBoundingClientRect()
+    wp.play({ duration: BACK, mode: 'back', at: r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null })
+    leaveTimers = [setTimeout(() => html.classList.remove('inspecting'), 380), card && setTimeout(() => flyGhost(card, true, 560), 620)]
+    timer = setTimeout(done, BACK * 1000)
+    return
+  }
+  html.classList.remove('inspecting')
+  if (!simple.value && card) flyGhost(card, true)
   timer = setTimeout(done, simple.value ? 200 : LEAVE)
 }
 function done() {
   clearTimeout(timer)
+  leaveTimers.forEach(clearTimeout)
+  wp?.stop()
+  pulling.value = false
+  document.documentElement.classList.remove('inspecting')
   ghost?.finish()
   phase.value = 'closed'
   if (dlg.value?.open) dlg.value.close()
-  stop()
   shown.value = null
   setTimeout(() => {
     pulseIn.value = null
@@ -258,8 +322,9 @@ function done() {
   opener = null
 }
 
-// A copy of the chosen card flies toward the viewer (and back, on return).
-function flyGhost(el, back) {
+// A copy of the chosen card shrinks away into the centre of the screen, where the jump is headed; on
+// return it flies back from the viewer to the card.
+function flyGhost(el, back, ms = LEAVE) {
   const r = el.getBoundingClientRect()
   const g = el.cloneNode(true)
   g.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'))
@@ -271,15 +336,24 @@ function flyGhost(el, back) {
   dlg.value.append(g)
   const tx = innerWidth / 2 - (r.left + r.width / 2)
   const ty = innerHeight / 2 - (r.top + r.height / 2)
-  const kf = [
-    { transform: 'none', opacity: 1 },
-    { transform: `translate(${tx * 0.6}px, ${ty * 0.6}px) scale(1.35)`, opacity: 0.9, offset: 0.55 },
-    { transform: `translate(${tx}px, ${ty}px) scale(1.8)`, opacity: 0 },
-  ]
+  let kf
+  if (back) {
+    // on return it comes from the viewer and fades as it lands, so it never doubles the real card
+    kf = [
+      { transform: `translate(${tx}px, ${ty}px) scale(1.8)`, opacity: 0 },
+      { transform: `translate(${tx * 0.6}px, ${ty * 0.6}px) scale(1.35)`, opacity: 0.9, offset: 0.45 },
+      { transform: 'none', opacity: 0 },
+    ]
+  } else {
+    // on the way in it shrinks into the distance, where the jump is headed
+    kf = [
+      { transform: 'none', opacity: 1 },
+      { transform: `translate(${tx}px, ${ty}px) scale(0.04)`, opacity: 0 },
+    ]
+  }
   ghost?.cancel()
-  // on return the copy fades as it lands, so it never doubles the real card
-  if (back) kf.reverse().splice(2, 1, { transform: 'none', opacity: 0 })
-  ghost = g.animate(kf, { duration: back ? LEAVE : 700, easing: 'cubic-bezier(0.45, 0, 0.2, 1)', fill: 'both' })
+  // on-screen travel: a strong ease-in-out
+  ghost = g.animate(kf, { duration: back ? ms : 650, easing: back ? 'cubic-bezier(0.45, 0, 0.2, 1)' : 'cubic-bezier(0.77, 0, 0.175, 1)', fill: 'both' })
   const a = ghost
   a.finished.catch(() => {}).finally(() => g.remove())
 }
@@ -295,406 +369,24 @@ function openBranch(name) {
   if (name === activeBranch.value) return
   showProject(byId(lastIn[name]) ?? membersOf(name)[0])
 }
-// The ring shows the branch's other projects a page at a time (as many as fit, see orbit.js).
-const pageSz = ref(MAX_PAGE)
-const pageAt = reactive({}) // branch → page index
-const ringPage = computed(() => {
-  if (!shown.value) return null
-  const ids = membersOf(activeBranch.value).map((p) => p.id)
-  return pageOf(ids, shown.value.id, pageSz.value, pageAt[activeBranch.value] ?? 0)
-})
-const turnPage = (dir) => (pageAt[activeBranch.value] = ringPage.value.page + dir)
-
-// ---------- the ring: plain JS per frame, transforms and opacity only ----------
-const cards = []
-let lay = null // explorerLayout() for the stage
-const spiral = ref(null) // the static outer spiral and label positions, for the template
-let phi = 0 // rotation, in turns
-let speed = 0
-// The mouse over the ring's area, or keyboard focus inside the selector, holds the ring while it lasts (so
-// a card can be read and clicked); an explicit pause (motionOn) is separate and always wins.
-const hold = { hover: false, focus: false }
-let m = 0 // 0 = the hero's vertical column, 1 = the explorer
-let mFrom = 0
-let mTo = 0
-let mStart = 0
-let mDur = 0
-const n = all.length
-const centre = all.map(() => 0) // per card: 0 = its place on the ring, 1 = the centre
-let cFrom = centre.slice()
-const cTo = centre.slice()
-const off = all.map(() => 0) // per card: its slot on the ring, a fraction of a turn added to phi
-let oFrom = off.slice()
-const oTo = off.slice()
-let cStart = 0
-let cDur = 0
-const vis = all.map(() => 0) // per card: 0 = not shown … 1 = on the ring or at the centre (fades)
-const visTo = all.map(() => 0)
-let arranged = '' // the ring last arranged, so watchers don't restart a transition already under way
-let raf = 0
-let last = 0
-const written = new Map()
-const ease = (e) => e * e * (3 - 2 * e)
-// The ring's own tree: a bough around it and a branch out to each card, drawn in two SVG layers
-// (behind the core / in front of it) from the same phi and card positions as the cards.
-const world = ref(null)
-let k = 1 // the explorer's scale in its column
-const MIN = [515, 620] // its smallest design size (checked by scripts/check-orbit.mjs)
-const boughLayers = {} // 'rear' | 'front' → svg element
-// the ring and the spiral in 3D (ExplorerGL); without WebGL the 2D strands below are drawn instead
-const exGL = ref(null)
-const glOk = ref(true)
-const exGeo = shallowRef(null)
-let bough = null // cached path elements per layer, gathered in measure()
-const CENTRE_H = 72 // room kept for the centre card's height (title, two lines, and its context)
-
-// Card sizes, read once per layout change rather than every frame (the centre card is wider and taller).
-const heights = []
-const widths = []
-const measureHeights = () =>
-  cards.forEach((el, i) => {
-    heights[i] = el?.offsetHeight ?? CARD_H
-    widths[i] = el?.offsetWidth ?? 0
-  })
-
-function measure() {
-  const el = stage.value
-  if (!el || !cards[0] || !el.clientWidth) return // compact layout: the stage is hidden
-  const ringW = cards.find((c) => c && !c.classList.contains('current'))?.offsetWidth ?? 144
-  const centreW = cards.find((c) => c?.classList.contains('current'))?.offsetWidth ?? 188
-  // a column smaller than the design size gets the same composition, scaled down to fit
-  k = Math.min(1, el.clientWidth / MIN[0], el.clientHeight / MIN[1])
-  const W = el.clientWidth / k
-  const H = el.clientHeight / k
-  Object.assign(world.value.style, { width: `${W}px`, height: `${H}px`, transform: k < 1 ? `scale(${k.toFixed(4)})` : '' })
-  lay = explorerLayout(W, H, [ringW, CARD_H], [centreW, CENTRE_H], branches.length)
-  lay.colH = Math.max(0, H - CARD_H - 12)
-  pageSz.value = pageSize(lay.ring)
-  // the spiral is static: label positions and paths for the template, recomputed only on resize
-  const nodes = [...lay.spiral.nodes].reverse() // the spiral grows from the last branch (the roots) up
-  spiral.value = { d: lay.spiral.d, nodes, cx: lay.cx, cy: lay.cy, ring: lay.ring, captionY: lay.captionY }
-  exGeo.value = { W, H, cx: lay.cx, cy: lay.cy, rx: lay.ring.rx, ry: lay.ring.ry, line: lay.spiral.line }
-  world.value.style.setProperty('--cy', `${lay.cy}px`)
-  measureHeights()
-  bough = {}
-  for (const k of ['rear', 'front']) {
-    const svg = boughLayers[k]
-    if (!svg) continue
-    const q = (s) => [...svg.querySelectorAll(s)]
-    bough[k] = { svg, strands: q('.strand'), base: q('.b-base'), line: q('.b-line') }
-  }
-  render()
-}
-// The active branch's connection into the ring: from its label's node to the bough, nearest side.
-function linkD(i) {
-  const s = spiral.value
-  if (!s || i < 0) return ''
-  const nd = s.nodes[i]
-  const tx = s.cx + s.ring.rx * 0.8 * Math.cos(nd.t)
-  const ty = s.cy + s.ring.ry * 0.8 * Math.sin(nd.t)
-  return `M${nd.x.toFixed(1)} ${nd.y.toFixed(1)}C${(nd.x + (tx - nd.x) * 0.2).toFixed(1)} ${((nd.y + ty) / 2).toFixed(1)} ${(tx + (nd.x - tx) * 0.35).toFixed(1)} ${ty.toFixed(1)} ${tx.toFixed(1)} ${ty.toFixed(1)}`
-}
-// A branch change: the new connection draws from its node in to the ring behind a bright leading edge,
-// which settles into the usual line as it arrives, while the previous one fades (timings and the
-// interruption rule in orbit.js). Nothing waits for it. Written per frame in renderLink().
-const EDGE = 0.09 // the leading edge's length, as a fraction of the connection (.sp-edge dash)
-const links = [] // two <g>: [incoming, outgoing]
-let link = { in: { i: -1, t0: -Infinity }, out: null }
-const stillMotion = () => !motionOn.value || prefersReduced.value
-watch(activeBranch, (b, prev) => {
-  link = connectTo(link, branches.findIndex((x) => x.name === b), performance.now(), !prev || !b || stillMotion())
-  kick()
-})
-const setS = (el, key, v) => (el.__s ??= {})[key] !== v && (el.style[key] = el.__s[key] = v)
-function paintLink(g, i, drawn, edge, flow, o) {
-  const [line, fl, ed] = g.children
-  const d = linkD(i)
-  for (const el of [line, fl, ed]) setD(el, d)
-  setS(line, 'strokeDashoffset', (1 - drawn).toFixed(3))
-  setS(ed, 'strokeDashoffset', (EDGE - drawn).toFixed(3))
-  setS(ed, 'opacity', (0.95 * edge).toFixed(2))
-  setS(fl, 'opacity', (0.85 * flow).toFixed(2))
-  setS(g, 'opacity', o.toFixed(2))
-}
-function renderLink() {
-  if (!links[0] || !links[1]) return false
-  const t = performance.now()
-  if (stillMotion()) link = connectTo(link, link.in.i, t, true) // paused midway: settle at once
-  const a = linkAt(link.in, t)
-  paintLink(links[0], link.in.i, a.drawn, a.edge, a.flow, 1)
-  const o = fadeOut(link.out, t)
-  if (!o) link.out = null
-  const out = link.out
-  paintLink(links[1], out?.i ?? -1, out?.drawn ?? 0, 0, out?.flow ?? 0, o)
-  return a.busy || !!out
-}
-
-function morphTo(target, ms) {
-  mFrom = m
-  mTo = target
-  mStart = performance.now()
-  mDur = ms
-  if (!ms) m = target
-  kick()
-}
-let accentTimer = 0
-// Bring the cards in line with the shown project: it rests at the centre, its branch's page of other
-// projects shares the ring, every other card fades out where it is. Cards that weren't showing appear in
-// place; nothing flies across the stage. On a branch change the former centre card is one of those that
-// fades where it is, keeping its centre look (`leaving`) while the new one fades in over it.
-const leaving = reactive(new Set())
-function centreOn(id, ms) {
-  const page = ringPage.value
-  if (!page) return
-  arranged = `${id}|${page.ids.join()}`
-  const sel = all.findIndex((p) => p.id === id)
-  // a quicker change drops the card still fading from an earlier one: at most two share the centre
-  for (const lid of [...leaving]) if (lid !== id) ((vis[all.findIndex((p) => p.id === lid)] = 0), leaving.delete(lid))
-  const current = {}
-  all.forEach((p, i) => vis[i] > 0.5 && centre[i] < 0.5 && (current[p.id] = off[i])) // on the ring now
-  const slots = alignSlots(current, page.ids)
-  cFrom = centre.slice()
-  oFrom = off.slice()
-  all.forEach((p, i) => {
-    const onRing = slots[p.id] != null
-    visTo[i] = onRing || i === sel ? 1 : 0
-    if (visTo[i]) {
-      leaving.delete(p.id)
-      cTo[i] = i === sel ? 1 : 0
-      if (onRing) oTo[i] = slots[p.id]
-    }
-    else {
-      // fades out where it is
-      if (vis[i] > 0 && centre[i] > 0.5) leaving.add(p.id)
-      cTo[i] = centre[i]
-      oTo[i] = off[i]
-    }
-    if (vis[i] < 0.05) {
-      // not showing yet: take its place directly, then fade in
-      centre[i] = cFrom[i] = cTo[i]
-      if (onRing) off[i] = oFrom[i] = oTo[i]
-    }
-  })
-  cStart = performance.now()
-  cDur = ms
-  if (!ms) all.forEach((_, i) => ((centre[i] = cTo[i]), (off[i] = oTo[i])))
-  // its branch to the centre is accented briefly
-  accent.value = id
-  clearTimeout(accentTimer)
-  accentTimer = setTimeout(() => (accent.value = null), 1400)
-  kick()
-  nextTick(measureHeights) // the new centre card is wider, with its context line
-  if (compact.value) nextTick(() => picker.value?.querySelectorAll('[aria-current="true"]').forEach(intoRow))
-}
-// A new page of a large branch: rearrange around the same centre.
-watch(
-  () => ringPage.value && `${shown.value?.id}|${ringPage.value.ids.join()}`,
-  (key) => key && key !== arranged && phase.value !== 'closed' && centreOn(shown.value.id, simple.value ? 0 : SWAP),
-)
-
-function frame(t) {
-  raf = 0
-  const dt = last ? Math.min(t - last, 50) / 1000 : 0
-  last = t
-  let busy = false
-  const turns = turning({ open: phase.value !== 'closed', motionOn: motionOn.value, reduced: prefersReduced.value, ...hold })
-  // settles quickly when held or paused (a card about to be clicked stops under the pointer), eases back
-  // in gently afterwards; slows down while the scene recedes
-  const target = turns ? (phase.value === 'leave' ? 0.3 : 1) : 0
-  speed += (target - speed) * Math.min(1, dt * (target < speed ? 9 : 3))
-  if (Math.abs(target - speed) < 0.01) speed = target
-  if (speed) {
-    phi += (dt * speed) / REV
-    busy = true
-  }
-  if (target !== speed) busy = true
-  if (m !== mTo) {
-    const k = mDur ? Math.min(1, (t - mStart) / mDur) : 1
-    m = mFrom + (mTo - mFrom) * ease(k)
-    if (k >= 1) m = mTo
-    busy = true
-  }
-  if (centre.some((v, i) => v !== cTo[i]) || off.some((v, i) => v !== oTo[i])) {
-    const k = cDur ? Math.min(1, (t - cStart) / cDur) : 1
-    for (let i = 0; i < n; i++) {
-      centre[i] = k >= 1 ? cTo[i] : cFrom[i] + (cTo[i] - cFrom[i]) * ease(k)
-      off[i] = k >= 1 ? oTo[i] : oFrom[i] + (oTo[i] - oFrom[i]) * ease(k)
-    }
-    busy = true
-  }
-  // fades: a branch's cards appear (~250 ms) and leave a little quicker (~170 ms), in place, so a
-  // crossfade at the centre barely doubles the two names; instant with reduced motion
-  for (let i = 0; i < n; i++) {
-    if (vis[i] === visTo[i]) continue
-    vis[i] = simple.value ? visTo[i] : vis[i] + (visTo[i] - vis[i]) * Math.min(1, dt * (visTo[i] ? 12 : 18))
-    if (Math.abs(vis[i] - visTo[i]) < 0.01) vis[i] = visTo[i]
-    if (!vis[i]) leaving.delete(all[i].id)
-    busy = true
-  }
-  if (render() || busy) schedule()
-}
-// Wake the loop from outside. Only a loop that was idle restarts its clock (first frame dt = 0, no time
-// jump); the loop itself reschedules with schedule(), so a stopped ring can always speed up again.
-function kick() {
-  if (!raf && !speed && m === mTo && centre.every((v, i) => v === cTo[i]) && vis.every((v, i) => v === visTo[i])) last = 0
-  schedule()
-}
-function schedule() {
-  if (!raf && phase.value !== 'closed' && !document.hidden && (!compact.value || map.value !== 'off')) raf = requestAnimationFrame(frame)
-}
-function stop() {
-  cancelAnimationFrame(raf)
-  raf = 0
-  last = 0
-}
-function render() {
-  if (!lay) return false
-  const { cx, cy, colH } = lay
-  const ring = lay.ring
-  const e = ease(Math.max(0, Math.min(1, m)))
-  const st = []
-  const still = !speed && m === mTo && centre.every((v, i) => v === cTo[i]) // nothing moving
-  const px = (v, rest) => (rest || still ? Math.round(v) : v).toFixed(1)
-  const shownIdx = all.map((_, i) => i).filter((i) => visTo[i] || vis[i] > 0)
-  for (let i = 0; i < n; i++) {
-    const el = cards[i]
-    if (!el) continue
-    const prev = written.get(el) ?? {}
-    // a card that is no longer in the active set takes no clicks or focus while it fades
-    if (prev.inert !== !visTo[i]) el.inert = prev.inert = !visTo[i]
-    if (!vis[i] && !visTo[i]) {
-      if (prev.visibility !== 'hidden') el.style.visibility = prev.visibility = 'hidden'
-      written.set(el, prev)
-      continue
-    }
-    const c = ringCard(ring, phi + off[i])
-    const { a, z } = c
-    // the hero's vertical spiral (narrow column) unfolds into the explorer
-    const k = shownIdx.indexOf(i)
-    const colX = cx + ring.rx * 0.22 * Math.cos(a)
-    const colY = cy - colH / 2 + (colH * k) / Math.max(1, shownIdx.length - 1)
-    // the selected card rests at the centre; the others keep to the ring
-    const w = ease(centre[i])
-    const ox = c.x + (cx - c.x) * w
-    const oy = c.y + (cy - c.y) * w
-    const x = colX + (ox - colX) * e
-    const y = colY + (oy - colY) * e
-    const s = (c.s + (1 - c.s) * w) * (0.8 + 0.2 * e) * (0.96 + 0.04 * vis[i])
-    const o = (c.o + (1 - c.o) * w) * Math.min(1, m * 1.4) * vis[i]
-    const ch = heights[i] || CARD_H
-    const cw = widths[i] || ring.cw
-    const next = {
-      // a card at rest (the centred one, or all while the ring is stopped) sits on whole pixels
-      transform: `translate3d(${px(x - cw / 2, w >= 1)}px,${px(y - ch / 2, w >= 1)}px,0) scale(${s.toFixed(3)})`,
-      opacity: o.toFixed(3),
-      // the centre card is never covered; the glow (20) sits between the far and near sides of the ring
-      zIndex: w > 0.5 ? 45 : z > 0 ? 30 + Math.round(z * 9) : 10 + Math.round((z + 1) * 9),
-      visibility: o > 0.02 ? 'visible' : 'hidden',
-    }
-    for (const key in next) if (prev[key] !== next[key]) el.style[key] = prev[key] = next[key]
-    written.set(el, prev)
-    st[i] = { a, x, y, z, w, v: vis[i] }
-  }
-  renderBoughs(st, Math.min(1, m * 1.4) * e)
-  exGL.value?.draw(phi, Math.min(1, m * 1.4) * e)
-  return renderLink()
-}
-
-// ---------- the ring's tree ----------
-const f1 = (v) => v.toFixed(1)
-const setD = (el, d) => el && el.__d !== d && el.setAttribute('d', (el.__d = d))
-// A point on the bough: a clean ring just inside the cards (the 3D ring in ExplorerGL runs exactly here;
-// its wound fibres give it life, so the line itself stays true). depth > 0 = in front of the core.
-function ringPt(t, fine) {
-  const { cx, cy, rx, ry } = lay.ring
-  const k = fine ? 0.82 : 0.8
-  return [cx + rx * k * Math.cos(t), cy + ry * k * Math.sin(t), Math.sin(t)]
-}
-// One strand of the bough, split into the halves behind and in front of the core.
-function strandPaths(fine) {
-  const out = { rear: '', front: '' }
-  let prev = null
-  for (let j = 0; j <= 96; j++) {
-    const [x, y, z] = ringPt((j / 96) * TAU, fine)
-    const side = z >= 0 ? 'front' : 'rear'
-    // where the strand changes side, the half it leaves runs on to this point, so the halves meet
-    if (prev && prev !== side) out[prev] += `L${f1(x)} ${f1(y)}`
-    out[side] += `${prev === side ? 'L' : 'M'}${f1(x)} ${f1(y)}`
-    prev = side
-  }
-  return out
-}
-function renderBoughs(st, fade) {
-  if (!bough?.rear || !bough?.front) return
-  for (const k of ['rear', 'front']) {
-    const v = ((k === 'rear' ? 0.6 : 1) * fade).toFixed(3)
-    if (bough[k].svg.__o !== v) bough[k].svg.style.opacity = bough[k].svg.__o = v
-  }
-  if (!glOk.value) {
-    const main = strandPaths(false)
-    const fine = strandPaths(true)
-    for (const k of ['rear', 'front']) {
-      setD(bough[k].strands[0], main[k])
-      setD(bough[k].strands[1], fine[k])
-    }
-  }
-  for (let i = 0; i < n; i++) {
-    const c = st[i]
-    if (!c || c.v < 0.3) {
-      for (const k of ['rear', 'front']) for (const part of ['base', 'line']) setD(bough[k][part][i], '')
-      continue
-    }
-    // leaves the bough a little behind its card; the selected card's branch swings round to the front
-    // of the ring, so it stays short while the card rests at the centre
-    const home = Math.PI / 2 + TAU * Math.round((c.a - Math.PI / 2) / TAU)
-    const ts = (c.a - 0.3) * (1 - c.w) + home * c.w
-    const [sx, sy] = ringPt(ts, false)
-    const [qx, qy] = ringPt(ts + 0.01, false) // the bough's direction there
-    const tl = Math.hypot(qx - sx, qy - sy) || 1
-    const L = Math.hypot(c.x - sx, c.y - sy) || 1
-    const bend = (i % 2 ? 1 : -1) * L * 0.12 // gentle asymmetry, never a straight spoke
-    const c1x = sx + ((qx - sx) / tl) * L * 0.35
-    const c1y = sy + ((qy - sy) / tl) * L * 0.35
-    const c2x = c.x + (sx - c.x) * 0.4 + ((sy - c.y) / L) * bend
-    const c2y = c.y + (sy - c.y) * 0.4 - ((sx - c.x) / L) * bend
-    const d = `M${f1(sx)} ${f1(sy)}C${f1(c1x)} ${f1(c1y)} ${f1(c2x)} ${f1(c2y)} ${f1(c.x)} ${f1(c.y)}`
-    // drawn in its card's layer: behind the core when the card is, in front when it is
-    const on = c.w > 0.5 || c.z > 0 ? 'front' : 'rear'
-    const other = on === 'front' ? 'rear' : 'front'
-    for (const part of ['base', 'line']) {
-      setD(bough[on][part][i], d)
-      setD(bough[other][part][i], '')
-    }
-  }
-}
-// The ring holds while a mouse is over its area (touch taps select straight away); the branch labels
-// around it never stop it, and stay where they are.
-function onStageMove(e) {
-  if (e.pointerType !== 'mouse' || !lay) return
-  const r = stage.value.getBoundingClientRect()
-  const { cx, cy, rx, ry, cw, ch } = lay.ring
-  const over = Math.abs((e.clientX - r.left) / k - cx) < rx + cw / 2 + 8 && Math.abs((e.clientY - r.top) / k - cy) < ry + ch / 2 + 8
-  if (over !== hold.hover) ((hold.hover = over), kick())
-}
-const onStageLeave = () => hold.hover && ((hold.hover = false), kick())
-const onFocusIn = (e) => ((hold.focus = e.target.matches(':focus-visible')), kick())
-const onFocusOut = () => ((hold.focus = false), kick())
-
 // ---------- input ----------
 function onCancel(e) {
   e.preventDefault() // Escape: animate out (or finish an exit already under way)
+  if (playing.value) return closeGame() // ...but first it leaves the game
   if (map.value === 'on') return closeMap() // ...but first it closes the map
   phase.value === 'leave' ? done() : requestClose()
 }
 function onKey(e) {
   if (phase.value === 'enter') settle()
+  // an arrow key during a jump changes where it is headed; any other key lands
+  if (jump.value && e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') land()
   if (e.altKey || e.ctrlKey || e.metaKey || e.target.closest?.('video, input, textarea, select')) return
   if (e.key === 'ArrowRight') step(1)
   else if (e.key === 'ArrowLeft') step(-1)
   else return
   e.preventDefault()
 }
-const onPointer = () => phase.value === 'enter' && settle()
+const onPointer = () => (phase.value === 'enter' && settle(), jump.value && land(), phase.value === 'leave' && done())
 // Side by side, only the case study scrolls: a wheel or a vertical swipe anywhere else (over the
 // explorer, the margins) scrolls it too, so the page scrolls from wherever the pointer is.
 // (Compact layouts scroll the whole dialog natively.)
@@ -717,36 +409,57 @@ const keepFocus = () => dlg.value?.open && !dlg.value.contains(document.activeEl
 // The dialog closed by other means (e.g. the browser): keep state in step.
 const onClose = () => phase.value !== 'closed' && phase.value !== 'leave' && openProject.value && requestClose()
 
-let ro
-const onVisibility = () => (document.hidden ? stop() : kick())
 onMounted(() => {
-  ro = new ResizeObserver(() => phase.value !== 'closed' && measure())
-  ro.observe(stage.value)
+  wp = makeWarp(warpCv.value)
   addEventListener('popstate', fromLocation)
-  document.addEventListener('visibilitychange', onVisibility)
   // Direct link to a project: a portfolio entry underneath, so closing (or Back) lands on the page.
   const m0 = location.hash.match(ROUTE)
   if (m0 && byId(m0[1])) {
     history.replaceState(null, '', location.pathname + location.search)
     showProject(byId(m0[1]))
+    if (m0[2]) nextTick(openGame)
   }
 })
 onBeforeUnmount(() => {
-  stop()
-  clearTimeout(accentTimer)
-  ro.disconnect()
   removeEventListener('popstate', fromLocation)
   removeEventListener('resize', cueRows)
-  document.removeEventListener('visibilitychange', onVisibility)
+  removeEventListener('message', onGameMessage)
+  wp?.stop()
 })
-watch([motionOn, prefersReduced], kick)
-// back to the full layout: the orbit measures its stage again and resumes
-watch(compact, (c) => !c && nextTick(() => (measure(), kick())))
+
+// ---------- a game played in place (Coastline) ----------
+// A demo link to the site's own /play/ folder opens the game over the case study, in this tab: a history
+// entry (#/project/<id>/play), so Back leaves the game too. The game's own X (added to the portfolio's
+// copy, scripts/sync-coastline.mjs) posts 'coastline:exit' to come back here. The page's music hushes
+// while the game plays its own.
+const gameOf = (p) => (p?.links?.demo?.startsWith('/play/') ? p.links.demo : null)
+const playing = ref(false)
+const gameFrame = ref(null)
+function setPlaying(on) {
+  if (playing.value === on) return
+  playing.value = on
+  hushSound(on)
+  if (on) nextTick(() => gameFrame.value?.focus())
+  else nextTick(() => dlg.value?.querySelector('[data-play]')?.focus({ preventScroll: true }))
+}
+function openGame(e) {
+  if (e && (e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1)) return // a new tab, if asked for
+  e?.preventDefault()
+  if (!gameOf(shown.value) || playing.value) return
+  history.pushState({ inspect: shown.value.id, depth: depth() + 1, play: true }, '', `#/project/${shown.value.id}/play`)
+  setPlaying(true)
+}
+const closeGame = () => (history.state?.play ? history.back() : setPlaying(false))
+function onGameMessage(e) {
+  if (e.origin === location.origin && e.data?.type === 'coastline:exit') closeGame()
+}
+addEventListener('message', onGameMessage)
+watch(phase, (ph) => ph === 'closed' && setPlaying(false))
 
 // ---------- compact: the explorer as a full-screen map ----------
-// Phones have no room beside the case study for the spiral and ring, so the same explorer opens over it
-// on demand: the case study sinks back like a sheet underneath, the orbit comes forward at the scale
-// that fits, and picking a project lets the ring make its swap before the case study rises with it.
+// Phones have no room beside the case study for the tree, so it opens over it on demand: the case study
+// sinks back like a sheet underneath, the tree comes forward, and picking a project lets it swing before
+// the case study rises with it.
 const mapBtn = ref(null)
 let mapTimer = 0
 function openMap() {
@@ -754,9 +467,10 @@ function openMap() {
   clearTimeout(mapTimer)
   map.value = 'on'
   nextTick(() => {
-    measure()
-    kick()
-    stage.value?.querySelector('.o-node.current')?.focus({ preventScroll: true })
+    tree.value?.fit()
+    const cur = stage.value?.querySelector('.pick[aria-current]')
+    cur?.focus({ preventScroll: true })
+    cur?.scrollIntoView({ block: 'center' })
   })
 }
 function closeMap(ms = 0, toTop = false) {
@@ -775,7 +489,7 @@ function closeMap(ms = 0, toTop = false) {
 function pick(p) {
   const same = shown.value?.id === p.id
   showProject(p)
-  if (map.value === 'on') closeMap(same || simple.value ? 0 : 650, !same)
+  if (map.value === 'on') closeMap(same || simple.value ? 0 : 600, !same)
 }
 watch(compact, (c) => !c && ((map.value = 'off'), clearTimeout(mapTimer)))
 watch(phase, (ph) => ph === 'closed' && ((map.value = 'off'), clearTimeout(mapTimer)))
@@ -785,8 +499,9 @@ watch(phase, (ph) => ph === 'closed' && ((map.value = 'off'), clearTimeout(mapTi
   <dialog
     ref="dlg"
     class="inspect"
-    :class="[`is-${phase}`, { simple, mapping: map === 'on', 'map-out': map === 'out' }]"
+    :class="[`is-${phase}`, jump && `jump-${jump} kind-${jumpKind}`, { 'going-back': pulling, simple, mapping: map === 'on', 'map-out': map === 'out' }]"
     aria-labelledby="modal-title"
+    :style="{ '--dir': glideDir }"
     @cancel="onCancel"
     @close="onClose"
     @keydown="onKey"
@@ -795,119 +510,15 @@ watch(phase, (ph) => ph === 'closed' && ((map.value = 'off'), clearTimeout(mapTi
     @touchstart.passive="onTouchStart"
     @touchmove.passive="onTouchMove"
   >
-    <!-- The explorer: branches as labels on an outer spiral, the active branch's projects on a ring around
-         the selected one. Decorative motion; every label and card is a real button. The mouse over the
-         ring, or keyboard focus inside the explorer, holds the ring while it lasts. -->
-    <section
-      ref="stage"
-      class="stage"
-      aria-labelledby="orbit-title"
-      @focusin="onFocusIn"
-      @focusout="onFocusOut"
-      @pointermove="onStageMove"
-      @pointerleave="onStageLeave"
-    >
-      <h2 id="orbit-title" class="sr-only">Explore projects by branch</h2>
-      <!-- the explorer at its design size, scaled down to fit a smaller column (measure()) -->
-      <div ref="world" class="world">
-      <ExplorerGL v-if="glOk && (!compact || map !== 'off')" ref="exGL" :geo="exGeo" @fail="glOk = false" />
-      <!-- the outer spiral: one strand from the roots up, light travelling along it, into the ring -->
-      <svg v-if="spiral" class="spiral" aria-hidden="true">
-        <template v-if="!glOk">
-          <path class="sp-strand" :d="spiral.d" />
-          <path class="sp-strand fine" :d="spiral.d" transform="translate(3 5)" />
-          <path class="sp-flow" :d="spiral.d" />
-        </template>
-        <!-- the active branch's connection, and the previous one while it fades (renderLink) -->
-        <g v-for="s in 2" :key="s" :ref="(el) => (links[s - 1] = el)">
-          <path class="sp-link" pathLength="1" />
-          <path class="sp-flow link" />
-          <path class="sp-edge" pathLength="1" />
-        </g>
-        <circle
-          v-for="(nd, i) in spiral.nodes"
-          :key="i"
-          class="sp-node"
-          :class="{ on: branches[i].name === activeBranch }"
-          :cx="nd.x"
-          :cy="nd.y"
-          r="4.5"
-        />
-      </svg>
-      <!-- the branches, in page order, each at its node on the spiral -->
-      <ul v-if="spiral" class="branches" aria-label="Branches">
-        <li v-for="(b, i) in branches" :key="b.name">
-          <button
-            type="button"
-            class="br"
-            :class="[`side-${spiral.nodes[i].side}`, { on: b.name === activeBranch }]"
-            :style="{ left: `${spiral.nodes[i].x}px`, top: `${spiral.nodes[i].y}px` }"
-            :aria-current="b.name === activeBranch ? 'true' : null"
-            @click="openBranch(b.name)"
-          >
-            {{ b.name }}<span class="br-n" aria-hidden="true">{{ b.items.length }}</span><span class="sr-only">, {{ b.items.length }} {{ b.items.length === 1 ? 'project' : 'projects' }}</span>
-          </button>
-        </li>
-      </ul>
-      <div class="core" aria-hidden="true">
-        <div v-for="(u, i) in wisps" :key="i" class="wisp anim" :class="`cw${i}`" :style="{ backgroundImage: `url(${u})` }"></div>
-        <span class="glow"></span>
-      </div>
-      <!-- The ring's own tree, behind the core and in front of it; its geometry is written per frame. -->
-      <svg v-for="k in ['rear', 'front']" :key="k" :ref="(el) => (boughLayers[k] = el)" class="boughs" :class="k" aria-hidden="true">
-        <path class="strand" />
-        <path class="strand fine" />
-        <!-- a data attribute, not a class: Vue patches these <g> without the SVG namespace -->
-        <g v-for="p in all" :key="p.id" :data-accent="accent === p.id || null">
-          <path class="b-base" pathLength="1" />
-          <path class="b-line" />
-        </g>
-      </svg>
-      <ul class="ring" :aria-label="`${activeBranch} projects`">
-        <li v-for="(p, i) in all" :key="p.id" :ref="(el) => (cards[i] = el)" class="o-card" :class="{ current: shown?.id === p.id || leaving.has(p.id) }">
-          <button
-            type="button"
-            class="o-node"
-            :class="{ current: shown?.id === p.id || leaving.has(p.id) }"
-            :aria-current="shown?.id === p.id ? 'true' : null"
-            :aria-label="`Inspect ${p.title}`"
-            @click="pick(p)"
-          >
-            <ProjectArt :project="p" glyph class="o-sym" />
-            <span class="o-text">
-              <span class="o-title">{{ p.title }}</span>
-              <!-- context only for the selected project at the centre -->
-              <span v-if="shown?.id === p.id || leaving.has(p.id)" class="o-label">{{ labelOf(p) }}</span>
-            </span>
-          </button>
-        </li>
-      </ul>
-      <!-- under it all: paging for a branch larger than the ring, and the motion control -->
-      <div v-if="spiral" class="o-head" :style="{ top: `${spiral.captionY}px` }">
-        <div v-if="ringPage && ringPage.pages > 1" class="pager" role="group" :aria-label="`${activeBranch}: more projects`">
-          <button type="button" class="step" aria-label="Previous group of projects" @click="turnPage(-1)">
-            <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M12.5 4.5L7 10l5.5 5.5" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" /></svg>
-          </button>
-          <span class="pg" aria-live="polite">{{ ringPage.from }}–{{ ringPage.to }} of {{ ringPage.total }}</span>
-          <button type="button" class="step" aria-label="Next group of projects" @click="turnPage(1)">
-            <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M7.5 4.5L13 10l-5.5 5.5" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" /></svg>
-          </button>
-        </div>
-        <!-- the same animation switch as the nav's (orbit icon, slashed when off), so it never reads as audio -->
-        <button type="button" class="o-pause" :class="{ off: !motionOn }" @click="toggleMotion">
-          <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
-            <ellipse cx="10" cy="10" rx="7.5" ry="3.6" transform="rotate(-28 10 10)" fill="none" stroke="currentColor" stroke-width="1.4" />
-            <circle cx="10" cy="10" r="2" fill="currentColor" />
-            <circle v-if="motionOn" cx="16.4" cy="6.6" r="1.6" fill="currentColor" />
-            <path v-else d="M3.5 16.5L16.5 3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
-          </svg>
-          {{ motionOn ? 'Stop the orbit' : 'Start the orbit' }}
-        </button>
-      </div>
-      </div>
+    <!-- the jump through space between places (warp.js); shown only while travelling -->
+    <canvas ref="warpCv" class="warp" aria-hidden="true"></canvas>
+    <!-- The explorer: the portfolio's tree in miniature, every project hanging from its branch (InspectTree). -->
+    <section ref="stage" class="stage" aria-labelledby="tree-title">
+      <h2 id="tree-title" class="sr-only">Explore projects by branch</h2>
+      <InspectTree ref="tree" :current="shown?.id" :branch="activeBranch" :grow="phase === 'enter' && !simple" :delay="1.2" :scroll="compact" @pick="pick" @branch="openBranch" />
     </section>
 
-    <!-- The case study: the visual focus, solid and readable, never under the orbit. -->
+    <!-- The case study: the visual focus, solid and readable, never under the tree. -->
     <!-- compact: the map's own header, over the explorer -->
     <div v-if="compact && map !== 'off'" class="map-bar">
       <p class="map-title">
@@ -995,6 +606,7 @@ watch(phase, (ph) => ph === 'closed' && ((map.value = 'off'), clearTimeout(mapTi
 
           <!-- A project's one featured moment (IGNIS: a claim the record contradicts, withheld). Plain steps;
                the technical account is one click further. -->
+          <RetainSim v-if="shown.sim" />
           <section v-if="shown.demo" class="demo" aria-labelledby="demo-title">
             <p class="demo-eyebrow">Featured demonstration</p>
             <h3 id="demo-title" class="demo-title">{{ shown.demo.title }}</h3>
@@ -1093,6 +705,17 @@ watch(phase, (ph) => ph === 'closed' && ((map.value = 'off'), clearTimeout(mapTi
               </ul>
             </template>
 
+            <!-- an honest self-assessment: what the project shows, and the gaps the author knows about -->
+            <section v-if="shown.ledger" class="ledger" aria-labelledby="ledger-title">
+              <h3 id="ledger-title" class="sub">Skills and known gaps</h3>
+              <ul class="chips" aria-label="Skills it shows">
+                <li v-for="t in shown.ledger.skills" :key="t">{{ t }}</li>
+              </ul>
+              <ul class="gaps" aria-label="Known gaps">
+                <li v-for="g in shown.ledger.gaps" :key="g">{{ g }}</li>
+              </ul>
+            </section>
+
             <section v-if="storyHere" class="story" aria-labelledby="story-title">
               <h3 id="story-title" class="sub">{{ story.title }}</h3>
               <template v-for="[head, text] in story.parts" :key="head">
@@ -1120,8 +743,11 @@ watch(phase, (ph) => ph === 'closed' && ((map.value = 'off'), clearTimeout(mapTi
               <a v-if="caseStudyOf(shown)" class="btn btn--primary" :href="caseStudyOf(shown)" target="_blank" rel="noopener noreferrer">
                 Full case study<svg class="ext" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M5 11L11 5M6 5h5v5" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" /></svg><span class="sr-only"> on the project showcase (opens in a new tab)</span>
               </a>
-              <a v-if="shown.links.demo" class="btn" :href="shown.links.demo" target="_blank" rel="noopener noreferrer">
-                Live demo<svg class="ext" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M5 11L11 5M6 5h5v5" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" /></svg><span class="sr-only"> (opens in a new tab)</span>
+              <a v-if="gameOf(shown)" class="btn" data-play :class="{ 'btn--primary': !caseStudyOf(shown) && shown.links.demoLabel }" :href="`#/project/${shown.id}/play`" @click="openGame">
+                {{ shown.links.demoLabel ?? 'Play' }}<svg class="ext" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M5.5 3.5l7 4.5-7 4.5z" fill="currentColor" /></svg>
+              </a>
+              <a v-else-if="shown.links.demo" class="btn" :class="{ 'btn--primary': !caseStudyOf(shown) && shown.links.demoLabel }" :href="shown.links.demo" target="_blank" rel="noopener noreferrer">
+                {{ shown.links.demoLabel ?? 'Live demo' }}<svg class="ext" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M5 11L11 5M6 5h5v5" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" /></svg><span class="sr-only"> (opens in a new tab)</span>
               </a>
               <a v-if="shown.links.github" class="btn" :href="shown.links.github" target="_blank" rel="noopener noreferrer">
                 Repository<svg class="ext" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M5 11L11 5M6 5h5v5" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" /></svg><span class="sr-only"> on GitHub (opens in a new tab)</span>
@@ -1131,6 +757,11 @@ watch(phase, (ph) => ph === 'closed' && ((map.value = 'off'), clearTimeout(mapTi
         </div>
       </Transition>
     </article>
+
+    <!-- The game, played over the case study (its own X brings you back) -->
+    <div v-if="playing && gameOf(shown)" class="player">
+      <iframe ref="gameFrame" :src="gameOf(shown)" :title="`${shown.title}, playing`" allow="autoplay; fullscreen; gamepad"></iframe>
+    </div>
 
     <!-- Screenshot viewer: Escape or Close returns focus to the screenshot; arrows step through the gallery. -->
     <dialog ref="viewer" class="viewer" aria-labelledby="viewer-caption" @keydown="onViewerKey" @close="onViewerClose">
@@ -1169,7 +800,7 @@ watch(phase, (ph) => ph === 'closed' && ((map.value = 'off'), clearTimeout(mapTi
   color: var(--ink);
   overflow: hidden;
   display: grid;
-  /* the case study never takes more than 56% of the width, so the orbit keeps room for its ring */
+  /* the case study never takes more than 56% of the width, so the tree keeps its column */
   grid-template-columns: minmax(0, 1fr) minmax(0, min(780px, 56%));
   gap: clamp(8px, 2vw, 32px);
   padding: 16px clamp(12px, 2vw, 32px);
@@ -1181,61 +812,7 @@ watch(phase, (ph) => ph === 'closed' && ((map.value = 'off'), clearTimeout(mapTi
   background: transparent;
 }
 
-/* ---------- orbit stage ---------- */
-/* The orbit's tree: restrained strokes in the trunk colour, under the cards they connect. */
-.boughs {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-  pointer-events: none;
-  opacity: 0;
-}
-.boughs.rear {
-  z-index: 9; /* under every card behind the core, and under the core's light */
-}
-.boughs.front {
-  z-index: 29; /* over the core's light, under every card in front of it */
-}
-.boughs path {
-  fill: none;
-  stroke: var(--glow-trunk);
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-/* the orbit's tree: two flowing strands around the ring and a branch out to each card, all quieter
-   than the labels */
-.boughs .strand {
-  stroke-width: 1.5px;
-  opacity: 0.42;
-}
-.boughs .strand.fine {
-  stroke-width: 0.8px;
-  opacity: 0.28;
-}
-.boughs .b-line {
-  stroke: var(--glow-branch);
-  stroke-width: 1.1px;
-  opacity: 0.42;
-}
-.boughs .b-base {
-  stroke: var(--glow-branch);
-  stroke-width: 2.6px;
-  stroke-dasharray: 0.32 1; /* thicker where it leaves the bough: a tapering branch */
-  opacity: 0.3;
-}
-/* a new selection: its branch to the centre lights briefly, then settles */
-.boughs [data-accent] .b-line {
-  animation: accent 1.4s ease-out;
-}
-@keyframes accent {
-  from {
-    stroke: var(--glow-pale);
-    stroke-width: 1.8px;
-    opacity: 0.95;
-  }
-}
+/* ---------- the tree (InspectTree) ---------- */
 .stage {
   position: relative;
   grid-column: 1;
@@ -1243,363 +820,9 @@ watch(phase, (ph) => ph === 'closed' && ((map.value = 'off'), clearTimeout(mapTi
   min-height: 0;
   overflow: clip;
 }
-.world {
-  position: absolute;
-  top: 0;
-  left: 0;
-  transform-origin: 0 0;
-}
-/* ---------- the outer spiral and its branch labels (static; positions from orbit.js) ---------- */
-.spiral {
-  position: absolute;
-  inset: 0;
-  z-index: 5;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-  pointer-events: none;
-}
-.spiral path {
-  fill: none;
-  stroke-linecap: round;
-}
-.sp-strand {
-  stroke: var(--glow-trunk);
-  stroke-width: 1.5px;
-  opacity: 0.45;
-}
-.sp-strand.fine {
-  stroke-width: 0.8px;
-  opacity: 0.28;
-}
-/* light travelling along the strand, from the roots up into the ring: the tree growing */
-.sp-flow {
-  stroke: var(--glow-pale);
-  stroke-width: 1.6px;
-  stroke-dasharray: 3 37;
-  opacity: 0.8;
-  animation: sp-flow 3.6s linear infinite;
-}
-@keyframes sp-flow {
-  to {
-    stroke-dashoffset: -40px;
-  }
-}
-/* the active branch's connection into the ring; drawn as a stroke reveal (dash offset per frame) */
-.sp-link {
-  stroke: var(--glow-branch);
-  stroke-width: 1.4px;
-  stroke-dasharray: 1 2;
-  opacity: 0.7;
-}
-.sp-flow.link {
-  stroke: var(--accent);
-  opacity: 0.85;
-  animation-duration: 2.2s;
-}
-/* the bright leading edge while a new connection draws */
-.sp-edge {
-  stroke: var(--glow-pale);
-  stroke-width: 2px;
-  stroke-dasharray: 0.09 2;
+.is-leave .stage {
   opacity: 0;
-}
-:global(.motion-off) .sp-flow {
-  animation-play-state: paused;
-}
-.sp-node {
-  fill: var(--bg);
-  stroke: var(--glow-trunk);
-  stroke-width: 1.5px;
-  transition:
-    fill 0.2s ease,
-    stroke 0.2s ease;
-}
-.sp-node.on {
-  fill: var(--accent);
-  stroke: var(--accent);
-}
-.branches {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-/* a branch: quiet text beside its node on the spiral; the active one brightens, its count in gold */
-.br {
-  position: absolute;
-  z-index: 48;
-  display: inline-flex;
-  align-items: baseline;
-  gap: 7px;
-  min-height: 32px;
-  padding: 7px 6px;
-  border: 0;
-  border-radius: var(--r-ctl);
-  background: color-mix(in srgb, var(--bg) 70%, transparent);
-  color: var(--ink-2);
-  font: 600 13.5px/1.3 var(--font-body);
-  white-space: nowrap;
-  cursor: pointer;
-  transition: color 0.2s ease;
-}
-.br.side-right {
-  transform: translate(8px, -50%);
-}
-.br.side-left {
-  transform: translate(calc(-100% - 8px), -50%);
-}
-.br.side-top {
-  transform: translate(-50%, calc(-100% - 6px));
-}
-.br-n {
-  color: var(--ink-3);
-  font: 500 12px/1 var(--font-mono);
-}
-@media (hover: hover) and (pointer: fine) {
-  .br:hover {
-    color: var(--ink);
-  }
-}
-.br.on {
-  color: var(--ink);
-}
-.br.on .br-n {
-  color: var(--accent);
-}
-/* under it all: paging for a large branch, and the motion control */
-.o-head {
-  position: absolute;
-  left: 50%;
-  z-index: 50;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  white-space: nowrap;
-  transform: translate(-50%, -50%);
-}
-.pager {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.pager .step {
-  width: 36px;
-  min-width: 36px;
-  height: 36px;
-}
-.pg {
-  min-width: 64px;
-  color: var(--ink-2);
-  font: 500 12.5px/1 var(--font-mono);
-  text-align: center;
-}
-.o-pause {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: 36px;
-  padding: 0 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-ctl);
-  background: color-mix(in srgb, var(--bg) 55%, var(--surface));
-  color: var(--ink-2);
-  font: 500 13px/1 var(--font-body);
-  cursor: pointer;
-  transition:
-    color 0.2s ease,
-    border-color 0.2s ease,
-    transform 0.16s var(--ease);
-}
-@media (hover: hover) and (pointer: fine) {
-  .o-pause:hover {
-    color: var(--ink);
-    border-color: color-mix(in srgb, var(--accent) 60%, transparent);
-  }
-}
-.o-pause:active {
-  transform: scale(0.97);
-}
-.o-pause.off {
-  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
-  color: var(--accent);
-}
-.ring {
-  position: absolute;
-  inset: 0;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  pointer-events: none; /* the list spans the stage; only its cards take the pointer */
-}
-/* Horizontal cards like the page's own: the symbol beside the name, which takes up to two lines.
-   144 × 50 on the ring, as checked by scripts/check-orbit.mjs; the centre card is wider, with its context. */
-.o-card {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 144px;
-  visibility: hidden;
-  pointer-events: auto;
-  will-change: transform, opacity;
-}
-.o-card.current {
-  width: 188px;
-}
-/* narrower below 1366px; the text column keeps 94px, room for the longest single word (CineMagicHub, 92px) */
-@media (max-width: 1365px) {
-  .o-card {
-    width: 136px;
-  }
-  .o-card.current {
-    width: 168px;
-  }
-  .o-node:not(.current) {
-    grid-template-columns: 22px minmax(0, 1fr);
-    gap: 6px;
-    padding: 0 6px;
-  }
-  .o-node:not(.current) .o-sym {
-    width: 22px;
-    height: 22px;
-  }
-  /* the centre card's title column keeps 110px (CineMagicHub at 15px needs 106px) */
-  .o-card .o-node.current {
-    grid-template-columns: 28px minmax(0, 1fr);
-    gap: 8px;
-    padding: 10px;
-  }
-  .o-node.current .o-sym {
-    width: 28px;
-    height: 28px;
-  }
-}
-/* On standard-density screens the hint above makes the browser scale each card's text as a bitmap, so
-   cards shown smaller or larger than 1:1 look soft. Without it the cards stay on their own layers (3D
-   translate) and are re-rasterised at their true scale. High-density screens keep the hint: the bitmap
-   scaling is invisible there and phones need the cheaper path. */
-@media (max-resolution: 1.49dppx) {
-  .o-card {
-    will-change: auto;
-  }
-}
-.o-node {
-  display: grid;
-  grid-template-columns: 26px minmax(0, 1fr);
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  height: 50px;
-  padding: 0 10px 0 8px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-card);
-  background: var(--surface);
-  box-shadow: 0 10px 24px -18px rgba(0, 0, 0, 0.9);
-  color: var(--ink);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: border-color 0.2s ease;
-}
-.o-node:focus-visible {
-  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
-}
-@media (hover: hover) and (pointer: fine) {
-  .o-node:hover {
-    border-color: color-mix(in srgb, var(--accent) 50%, transparent);
-  }
-}
-.o-node.current {
-  /* the selected project: wider, the gold edge with a restrained halo */
-  grid-template-columns: 32px minmax(0, 1fr);
-  gap: 10px;
-  height: auto;
-  min-height: 64px;
-  padding: 10px 12px;
-  border-color: var(--accent);
-  box-shadow:
-    0 10px 24px -18px rgba(0, 0, 0, 0.9),
-    0 0 18px -8px color-mix(in srgb, var(--accent) 45%, transparent);
-  cursor: default;
-}
-.o-sym {
-  width: 26px;
-  height: 26px;
-}
-.current .o-sym {
-  width: 32px;
-  height: 32px;
-}
-.o-text {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-/* up to two lines, broken only between words */
-.o-title {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  font: 600 13px/1.22 var(--font-head);
-  letter-spacing: -0.005em;
-}
-.current .o-title {
-  font-size: 15px;
-}
-.o-label {
-  color: var(--ink-3);
-  font: 500 11px/1.3 var(--font-mono);
-}
-.core {
-  position: absolute;
-  left: 50%;
-  top: var(--cy, 50%); /* the ring's centre */
-  z-index: 20; /* cards behind it (z < 0) pass under the light */
-  width: 0;
-  height: 0;
-  pointer-events: none;
-}
-.core .glow {
-  position: absolute;
-  left: -90px;
-  top: -90px;
-  width: 180px;
-  height: 180px;
-  border-radius: 50%;
-  /* a small bright centre with a wide, soft halo (box shadows, no gradient or blur filter) */
-  background: color-mix(in srgb, var(--glow-pale) 70%, transparent);
-  box-shadow:
-    0 0 24px 10px color-mix(in srgb, var(--glow-pale) 40%, transparent),
-    0 0 70px 34px color-mix(in srgb, var(--glow-trunk) 22%, transparent);
-  transform: scale(0.18);
-  opacity: 0.85;
-}
-/* soft atmosphere around the ring, the same wisps as the page's tree, kept under the labels */
-.core .wisp {
-  position: absolute;
-  opacity: 0.22;
-}
-.cw0 {
-  left: -260px;
-  top: -170px;
-  width: 520px;
-  height: 340px;
-}
-.cw1 {
-  left: -190px;
-  top: -200px;
-  width: 380px;
-  height: 280px;
-  --dx: -6%;
-  --dur: 50s;
-}
-.cw2 {
-  left: -170px;
-  top: -30px;
-  width: 340px;
-  height: 220px;
-  --dx: 5%;
-  --dur: 58s;
+  transition: opacity 0.3s ease;
 }
 
 /* ---------- case study ---------- */
@@ -1689,43 +912,140 @@ h2:focus {
   outline: none;
 }
 
+/* ---------- the game, played in place: full screen over everything, coming forward as it opens ---------- */
+.player {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: #10262c; /* the game's own loading colour, so its cover follows on without a flash */
+  animation: player-in 0.35s var(--ease-out) both;
+}
+.player iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+@keyframes player-in {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .player {
+    animation: fade 0.2s ease both;
+  }
+}
+
 /* ---------- entering / leaving ---------- */
+/* The entrance: the jump through space (0–1.9s, JUMP_IN) arrives at ~1.4s, as the tree starts to grow
+   (InspectTree, at 1.2s) and the case study unfolds, then its sections rise one after another. Skipping
+   it (any click or key) ends .is-enter: the delays below fall to zero and everything finishes at once. */
+.warp {
+  position: fixed;
+  inset: 0;
+  z-index: 0; /* behind the tree and case study: they arrive in front of the destination */
+  display: none;
+  width: 100vw;
+  height: 100dvh;
+  pointer-events: none;
+}
+.is-enter {
+  --sheet-at: 1.35s;
+  --at: 1.5s; /* the sections' first rise */
+}
+/* switching project to another branch: the view climbs the trunk, so the case study is carried off
+   (a strong ease-in-out, on-screen travel) and the next one rises or sinks into place as the climb
+   slows (ease-out) */
+.stage,
+.sheet {
+  z-index: 1;
+}
+.sheet {
+  position: relative;
+}
+.jump-go .stage,
+.jump-go .sheet {
+  animation: climb-off 0.45s cubic-bezier(0.77, 0, 0.175, 1) both;
+}
+.jump-arrive .stage,
+.jump-arrive .sheet {
+  animation: climb-on 0.65s var(--ease-out) both;
+}
+/* along the same branch: the case study slides away the way the view travels, and the next comes in
+   from the side it is headed */
+.kind-glide.jump-go .stage,
+.kind-glide.jump-go .sheet {
+  animation-name: slide-off;
+  animation-duration: 0.4s;
+}
+.kind-glide.jump-arrive .stage,
+.kind-glide.jump-arrive .sheet {
+  animation-name: slide-on;
+  animation-duration: 0.6s;
+}
+@keyframes slide-off {
+  to {
+    opacity: 0;
+    transform: translateX(calc(var(--dir) * -7%));
+    filter: blur(5px);
+  }
+}
+@keyframes slide-on {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--dir) * 7%));
+    filter: blur(5px);
+  }
+}
+/* (the climb's keyframes: to another branch, the view travels the trunk, so the case study is carried
+   off upward (going down the tree) or downward, and the next rises (or sinks) into place) */
+@keyframes climb-off {
+  to {
+    opacity: 0;
+    transform: translateY(calc(var(--dir) * -9%)) scale(0.97);
+    filter: blur(5px);
+  }
+}
+@keyframes climb-on {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--dir) * 9%)) scale(0.97);
+    filter: blur(5px);
+  }
+}
+/* back to the portfolio: the scene dwindles into the distance as the view pulls out */
+.is-leave.going-back .stage,
+.is-leave.going-back .sheet {
+  animation: recede 0.5s cubic-bezier(0.77, 0, 0.175, 1) both;
+}
+@keyframes recede {
+  to {
+    opacity: 0;
+    transform: scale(0.55);
+    filter: blur(4px);
+  }
+}
 .is-enter .sheet {
-  animation: unfold 0.55s 0.3s var(--ease) both;
+  animation: unfold 0.8s var(--ease-out) var(--sheet-at) both;
 }
 .is-leave .sheet {
   animation: fold 0.22s ease-in both;
 }
-.is-enter .core,
-.is-open .core {
-  animation: core-in 0.9s var(--ease) both;
-}
-.is-leave .core {
-  transition: opacity 0.35s ease-in;
-  opacity: 0;
-}
 .simple.is-enter .sheet {
-  animation: fade 0.25s both;
-}
-.simple.is-enter .core {
   animation: fade 0.25s both;
 }
 @keyframes unfold {
   from {
     opacity: 0;
-    transform: translateY(18px) scale(0.985);
+    transform: translateY(28px) scale(0.97);
   }
 }
 @keyframes fold {
   to {
     opacity: 0;
     transform: translateY(10px) scale(0.985);
-  }
-}
-@keyframes core-in {
-  from {
-    opacity: 0;
-    transform: scale(0.6);
   }
 }
 @keyframes fade {
@@ -1741,18 +1061,19 @@ h2:focus {
 .swap-leave-to {
   opacity: 0;
 }
-/* a newly shown project's sections rise in, a beat apart (decorative: never holds up a click) */
+/* a newly shown project's sections rise in, a beat apart (decorative: never holds up a click); on the
+   entrance they wait for the case study to unfold (--at) */
 .inner > *,
 .body > * {
-  animation: rise 0.45s var(--ease-out) both;
+  animation: rise 0.5s var(--ease-out) var(--at, 0s) both;
 }
-.inner > :nth-child(2) { animation-delay: 40ms; }
-.inner > :nth-child(3) { animation-delay: 80ms; }
-.inner > :nth-child(4) { animation-delay: 120ms; }
-.inner > :nth-child(n + 5) { animation-delay: 160ms; }
-.body > :nth-child(2) { animation-delay: 200ms; }
-.body > :nth-child(3) { animation-delay: 240ms; }
-.body > :nth-child(n + 4) { animation-delay: 280ms; }
+.inner > :nth-child(2) { animation-delay: calc(var(--at, 0s) + 50ms); }
+.inner > :nth-child(3) { animation-delay: calc(var(--at, 0s) + 100ms); }
+.inner > :nth-child(4) { animation-delay: calc(var(--at, 0s) + 150ms); }
+.inner > :nth-child(n + 5) { animation-delay: calc(var(--at, 0s) + 200ms); }
+.body > :nth-child(2) { animation-delay: calc(var(--at, 0s) + 250ms); }
+.body > :nth-child(3) { animation-delay: calc(var(--at, 0s) + 300ms); }
+.body > :nth-child(n + 4) { animation-delay: calc(var(--at, 0s) + 350ms); }
 @keyframes rise {
   from {
     opacity: 0;
@@ -1775,7 +1096,7 @@ h2:focus {
 }
 
 /* ---------- compact layout: tablets, phones and short windows (no room for the ring) ----------
-   The orbit gives way to a row of project buttons above the case study, and the scene scrolls as one
+   The tree gives way to a row of project buttons above the case study, and the scene scrolls as one
    page instead of a nested panel. Must match `compact` in the script. */
 .picker {
   border-bottom: 1px solid var(--line);
@@ -1880,7 +1201,7 @@ h2:focus {
     padding: 0 clamp(14px, 3vw, 24px);
     animation: map-bar-in 0.3s var(--ease-out) both;
   }
-  /* everything behind the orbit dims to deep space, so the ring reads on its own */
+  /* everything behind the map dims to deep space, so the tree reads on its own */
   .mapping::before,
   .map-out::before {
     content: '';
@@ -2377,6 +1698,40 @@ dd {
   color: var(--ink);
   font-weight: 600;
 }
+/* Known gaps: hung from the same kind of line as the highlights, in amber (still to grow) */
+.gaps {
+  position: relative;
+  display: grid;
+  gap: 8px;
+  margin: 14px 0 0;
+  padding: 2px 0 2px 26px;
+  list-style: none;
+  color: var(--ink-2);
+  font-size: 14.5px;
+}
+.gaps::before {
+  content: '';
+  position: absolute;
+  left: 7px;
+  top: 10px;
+  bottom: 10px;
+  width: 1px;
+  background: linear-gradient(color-mix(in srgb, var(--accent-muted) 60%, transparent) 50%, transparent 50%) 0 0 / 1px 6px; /* dashed: not grown yet */
+}
+.gaps li {
+  position: relative;
+}
+.gaps li::before {
+  content: '';
+  position: absolute;
+  left: -23px;
+  top: 0.58em;
+  width: 7px;
+  height: 7px;
+  border: 1.5px dashed var(--accent-muted);
+  border-radius: 50%;
+  background: var(--surface);
+}
 /* what the author did, right under the summary: set apart by a gold rule, not a card */
 .contribution {
   margin-top: 18px;
@@ -2510,8 +1865,6 @@ dd {
 }
 @media (prefers-reduced-motion: reduce) {
   .is-enter .sheet,
-  .is-enter .core,
-  .is-open .core,
   .is-leave .sheet {
     animation: fade 0.2s both;
   }

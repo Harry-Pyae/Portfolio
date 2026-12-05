@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="description" content="Coastline: a small driving sandbox. Free driving, traffic, a roundabout, a tunnel, a harbour town and a day-night clock. No build step." />
+  <meta name="theme-color" content="#10262c" />
+  <link rel="stylesheet" href="./css/tokens.css" />
+  <link rel="stylesheet" href="./css/drive.css" />
+  <title>Coastline · driving sandbox</title>
+</head>
+<body>
+  <!-- The whole page is the game. js/main.js imports js/game/game.js, which
+       draws into #driveStage and fills the HUD below. Words: js/game/words.js. -->
+  <main class="drive" id="driveDialog" aria-labelledby="driveTitle">
+    <div class="drive-stage" id="driveStage" tabindex="-1"></div>
+
+    <div class="drive-hud" id="driveHud" hidden>
+      <div class="drive-top">
+        <p class="drive-where"><span id="drivePlace" aria-live="polite"></span></p>
+        <div class="drive-tools">
+          <button class="drive-pill" id="driveAuto" type="button" aria-pressed="false">Autopilot</button>
+          <!-- The view: opens the little menu below (#driveViewMenu); C cycles it. -->
+          <button class="drive-icon" id="driveCam" type="button" data-on="false" aria-haspopup="menu" aria-expanded="false" aria-controls="driveViewMenu" aria-label="View" title="View (C)">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M3 15c2-5 5-7 9-7s7 2 9 7M3 15h18M7 15v3M17 15v3" stroke="currentColor" stroke-width="1.8" fill="none" /></svg>
+          </button>
+          <button class="drive-icon" id="driveTheme" type="button" aria-label="Day or night" title="Day or night">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" fill="currentColor" /></svg>
+          </button>
+          <button class="drive-icon" id="drivePause" type="button" aria-label="Pause" title="Pause">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M8 5v14M16 5v14" stroke="currentColor" stroke-width="2.2" fill="none" /></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- The view menu: game.js places it under the camera icon. -->
+      <div class="drive-view-menu" id="driveViewMenu" role="menu" aria-label="View" hidden>
+        <p class="drive-view-title" aria-hidden="true">View</p>
+        <button type="button" role="menuitemradio" aria-checked="true" data-view="chase">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M5 16V12l2-4h10l2 4v4zM5 12h14M8 16v2M16 16v2M8 13.5h1.5M14.5 13.5H16" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linejoin="round" stroke-linecap="round" /></svg>
+          <span>Chase camera</span>
+        </button>
+        <button type="button" role="menuitemradio" aria-checked="false" data-view="mine">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linejoin="round" /><circle cx="12" cy="12" r="2.6" fill="currentColor" /></svg>
+          <span>First person</span>
+        </button>
+        <button type="button" role="menuitemradio" aria-checked="false" data-view="passenger">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linejoin="round" /><circle cx="12" cy="12" r="2.6" fill="none" stroke="currentColor" stroke-width="1.7" /></svg>
+          <span>Passenger's view</span>
+        </button>
+      </div>
+
+      <!-- Autopilot only: which exit to take at the roundabout (keys 1 and 2). -->
+      <div class="drive-exits" id="driveExits" role="group" aria-label="Which exit" hidden>
+        <button type="button" data-exit="loop" aria-pressed="false"><b>1st</b> <span>Orchard Lane</span></button>
+        <button type="button" data-exit="meadow" aria-pressed="true"><b>2nd</b> <span>Coast &amp; town</span></button>
+      </div>
+
+      <p class="drive-toast" id="driveToast" role="status" aria-live="polite"></p>
+
+      <!-- The lookout: park in a stall on the coast road and walk up. -->
+      <div id="driveOuting" class="drive-outing" role="group" aria-label="Cliff lookout" hidden>
+        <button class="drive-pill" id="drivePark" type="button">Park &amp; get out</button>
+        <div id="driveActivities" hidden>
+          <span id="driveOnFootHint"><span class="foot-move"><span class="foot-keys">WASD or arrows to walk</span><span class="foot-touch">Use the stick to walk</span> · </span>Drag to look<span class="foot-keys"> or use Q / E</span></span>
+          <button class="drive-pill" id="driveOutingAction" type="button" hidden></button>
+          <button class="drive-pill" id="driveDogButton" type="button" aria-expanded="false" aria-controls="driveDogActions">Biscuit</button>
+          <div id="driveDogActions" role="group" aria-label="Ask Biscuit" hidden>
+            <button class="drive-pill" type="button" data-dog="sniff">Sniff about</button>
+            <button class="drive-pill" type="button" data-dog="sit">Sit</button>
+            <button class="drive-pill" type="button" data-dog="paw">Paw</button>
+            <button class="drive-pill" type="button" data-dog="bow">Play bow</button>
+            <button class="drive-pill" type="button" data-dog="lie">Lie down</button>
+            <button class="drive-pill" type="button" data-dog="woof">Speak</button>
+          </div>
+          <button class="drive-pill" id="driveReboard" type="button">Back to the car</button>
+        </div>
+      </div>
+
+      <!-- The joystick: up drives, down reverses, sideways steers. -->
+      <div class="drive-stick" id="driveWheel" aria-hidden="true"><i id="driveWheelKnob"></i></div>
+      <p class="drive-meter" aria-hidden="true"><b id="driveSpeed">0</b><span>km/h</span><em id="driveGear"></em></p>
+      <div class="drive-controls">
+        <button class="drive-horn" id="driveHorn" type="button" aria-label="Honk" title="Honk (H)">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><circle cx="5.5" cy="12" r="3" fill="currentColor" /><path d="M8.5 10.5h3.5l8-4.5v12l-8-4.5H8.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /></svg>
+          <span>Honk</span>
+        </button>
+        <button class="drive-brake" id="driveBrake" type="button">Brake</button>
+        <div class="drive-lever">
+          <span>HI</span>
+          <input type="range" id="driveThrottle" min="0" max="100" step="1" value="0" aria-label="Speed, low to high" />
+          <span>LO</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- The title screen is also the loading screen: an opaque cover until
+         the world is built. The bar fills as it loads (js/main.js); the
+         buttons take its place once it's ready (data-ready). -->
+    <div class="drive-card drive-cover" id="driveStart">
+      <p class="drive-kicker">WebGL · no build step</p>
+      <h2 id="driveTitle">Coastline</h2>
+      <p class="drive-sub">A driving sandbox. Down Pine Ridge, round Willow Roundabout, along Orchard Road, through the Sea Tunnel and the Coast Road, over Tower Bridge into Harbor Town.</p>
+      <div class="drive-ready">
+        <div class="drive-wait">
+          <div class="drive-progress" id="driveProgress" role="progressbar" aria-labelledby="driveLoading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <i class="drive-progress-fill" id="driveProgressFill"></i>
+            <span class="drive-progress-car" id="driveProgressCar"><svg viewBox="0 0 28 14" width="28" height="14" aria-hidden="true" focusable="false"><path d="M1.5 10.5V5.2L3.6 3h12.6l4.6 3.8 4.4.9a1.6 1.6 0 0 1 1.3 1.6v1.2z" fill="currentColor" /><circle cx="7" cy="10.6" r="2.4" /><circle cx="20.6" cy="10.6" r="2.4" /></svg></span>
+          </div>
+          <p class="drive-loading" id="driveLoading">Building the world…</p>
+        </div>
+        <div class="drive-actions">
+          <button class="drive-go" type="button" data-drive-start="you">Drive</button>
+          <button class="drive-alt" type="button" data-drive-start="auto">Autopilot</button>
+        </div>
+      </div>
+      <p class="drive-keys">W A S D or the stick to drive, reverse and steer · the lever (or the mouse wheel) sets the pace · Space brakes · H honks · drag to look around · C changes the view</p>
+    </div>
+    <div class="drive-card" id="drivePaused" hidden>
+      <h2>Paused</h2>
+      <div class="drive-actions">
+        <button class="drive-go" type="button" data-drive-resume>Resume</button>
+        <button class="drive-alt" type="button" data-drive-start="you">Start over</button>
+      </div>
+    </div>
+    <div class="drive-card" id="driveEnd" hidden>
+      <h2>You reached Harbor Town.</h2>
+      <p class="drive-sub">Keep driving, let the autopilot take you back, or start over.</p>
+      <div class="drive-actions">
+        <button class="drive-go" type="button" data-drive-carry>Keep driving</button>
+        <button class="drive-alt" type="button" id="driveReturn">Autopilot back</button>
+        <button class="drive-alt" type="button" data-drive-start="you">Start over</button>
+      </div>
+    </div>
+  </main>
+
+  <script type="module" src="./js/main.js"></script>
+  <script type="module" src="./portfolio.js"></script>
+</body>
+</html>

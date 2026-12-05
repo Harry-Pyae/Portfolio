@@ -8,7 +8,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "check": "node scripts/check-orbit.mjs"
+    "check": "node scripts/check-tree.mjs",
+    "sync:coastline": "node scripts/sync-coastline.mjs"
   },
   "dependencies": {
     "three": "^0.187.0",

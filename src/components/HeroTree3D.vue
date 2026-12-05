@@ -1,7 +1,7 @@
 <script setup>
 import { watch, ref, onMounted, onBeforeUnmount } from 'vue'
 import * as THREE from 'three'
-import { motionOn, prefersReduced } from '../state.js'
+import { motionOn, prefersReduced, openProject } from '../state.js'
 import { glow, dust, taperedTube, renderer as makeRenderer, windowCamera, COLORS } from '../glow3d.js'
 
 /*
@@ -89,7 +89,7 @@ function build() {
   dustGroup.add(md.points)
   scene.add(dustGroup)
 
-  r.setPixelRatio(Math.min(devicePixelRatio, 2))
+  r.setPixelRatio(Math.min(devicePixelRatio, 1.5))
   r.setSize(d.W, d.H, false)
   draw()
 }
@@ -123,7 +123,7 @@ function frame(now) {
   run()
 }
 function run() {
-  if (raf || !props.active || !live() || document.hidden) return
+  if (raf || !props.active || !live() || document.hidden || openProject.value) return // a project open: the page is hidden behind it
   raf = requestAnimationFrame((t) => {
     if (!last) last = t
     frame(t)
@@ -159,7 +159,7 @@ onBeforeUnmount(() => {
 })
 watch(() => props.data, build)
 watch(
-  () => [props.active, motionOn.value, prefersReduced.value],
+  () => [props.active, motionOn.value, prefersReduced.value, openProject.value],
   () => {
     stop()
     draw() // paused: hold the current frame (the canopy rests where it is)
@@ -180,8 +180,9 @@ watch(
   width: 100%;
   height: 100%;
   pointer-events: none;
-  /* fades in at the top only; the bottom flows on into the page trunk */
-  -webkit-mask-image: linear-gradient(transparent, #000 16%);
-  mask-image: linear-gradient(transparent, #000 16%);
+  /* fades in at the top; at the bottom it fades out over the 48px where the page's 3D trunk fades in along
+     the same lines (TreeTrunk OV), so the hand-over has no edge */
+  -webkit-mask-image: linear-gradient(transparent, #000 16%, #000 calc(100% - 48px), transparent);
+  mask-image: linear-gradient(transparent, #000 16%, #000 calc(100% - 48px), transparent);
 }
 </style>

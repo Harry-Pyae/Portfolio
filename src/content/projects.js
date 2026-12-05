@@ -1,7 +1,7 @@
 // Everything about the projects lives in this file: grouping, order, the hero selection and each case study.
 
-// Project groups, in display order. Groups without `section` are branches of the main project tree;
-// `section` places a group in its own part of the page ('explorations' = In development,
+// Project groups, in display order. Groups without `section` grow off the trunk in Projects, each at its
+// own growth ring; `section` places a group in its own part of the page ('explorations' = In development,
 // 'roots' = Where it began, drawn into the footer roots). `lead` gives a group's cards slightly more
 // emphasis; `quiet` draws a smaller, calmer branch. `label` is the default kind of project shown on hero
 // cards, the centre of the project view and its header (a project's own `kind` overrides it).
@@ -10,14 +10,14 @@
 export const categories = [
   { name: 'Recent projects', label: 'Personal project', lead: true },
   { name: 'Hackathon projects', label: 'Hackathon project' },
-  { name: 'More hackathon projects', label: 'Hackathon project', branch: 'Hackathon projects' },
+  { name: 'Beyond the web', label: 'Beyond web apps' },
   { name: 'Earlier work', label: 'Earlier work', quiet: true },
   { name: 'In development', label: 'ClariFile suite', section: 'explorations' },
   { name: 'Where it began', label: 'Earliest work', section: 'roots', quiet: true, branch: 'Roots' },
 ]
 
 // Projects (or suites) shown in the hero spiral, in carousel order. Every project is also on the page.
-export const featured = ['ignis', 'bloodcare', 'internshipjp', 'clarifile', 'flavourwave', 'clickwise', 'astrocare', 'chatledger']
+export const featured = ['ignis', 'bloodcare', 'coastline', 'internshipjp', 'clarifile', 'retainiq', 'flavourwave', 'clickwise', 'astrocare', 'chatledger']
 
 // Fields (paths are relative to /public):
 //   tagline       one sentence for cards; problem / solution: one or two sentences each
@@ -37,6 +37,9 @@ export const featured = ['ignis', 'bloodcare', 'internshipjp', 'clarifile', 'fla
 //   demo          optional featured moment in the details: { title, steps: [[lead, text]], image, alt,
 //                 technical (shown behind a disclosure), cta, href }
 //   suite         id of the suite an app belongs to (see `suites`)
+//   ledger        optional honest self-assessment in the details: { skills: [...], gaps: [...] }
+//   sim           true on RetainIQ: its campaign simulator runs in the details (RetainSim.vue)
+//   links.demoLabel  optional text for the demo button (default 'Live demo')
 const shots = (id, n) => Array.from({ length: n }, (_, i) => `projects/${id}/${i + 1}.jpg`)
 
 export const projects = [
@@ -193,7 +196,7 @@ export const projects = [
     glyph: 'pulse',
     kind: 'Hackathon practice round',
     title: 'AstroCare AI',
-    category: 'More hackathon projects',
+    category: 'Hackathon projects',
     year: 2026,
     icon: 'projects/astrocare/icon.png',
     image: 'projects/astrocare/2.jpg',
@@ -217,7 +220,7 @@ export const projects = [
     id: 'chatledger',
     glyph: 'chat',
     title: 'Chat to Ledger',
-    category: 'More hackathon projects',
+    category: 'Hackathon projects',
     year: 2026,
     icon: null,
     image: 'projects/chatledger/2.jpg',
@@ -232,10 +235,77 @@ export const projects = [
       'Ledger with revenue, money owed, top product, average order value and repeat customers',
       'Burmese payment reminders and business insights drafted by Gemini through Netlify Functions',
     ],
-    contribution: 'Built solo with an AI-assisted workflow: Cursor’s agent for the code, Claude for planning and prompts.',
+    contribution: 'Built solo, directing AI coding assistants for the code and the planning.',
     context: 'Cursor Myanmar AI Hackathon 2026 (uab Bank topic: AI for SMEs & Entrepreneurs), built in about three hours.',
     stack: ['React 19', 'Vite', 'Tailwind CSS 4', 'Supabase', 'Google Gemini', 'Netlify Functions'],
     links: { demo: 'https://chat-ledger.netlify.app', github: 'https://github.com/Harry-Pyae/chat-ledger' },
+  },
+  {
+    id: 'coastline',
+    glyph: 'road',
+    kind: '3D game',
+    title: 'Coastline',
+    category: 'Beyond the web',
+    status: 'In development',
+    year: 2026,
+    icon: null,
+    image: 'projects/coastline/1.jpg',
+    gallery: shots('coastline', 4),
+    videoNote: 'Screenshots of the game running in the browser, on autopilot, by day and by night.',
+    tagline: 'A browser driving game: one road from a pine ridge to a harbour town, with traffic that sees.',
+    problem:
+      'Build a whole small world that runs in a browser tab without a game engine: terrain, water, roads, traffic and people, smooth on an ordinary laptop.',
+    solution:
+      'Plain JavaScript modules on WebGL, with no game engine and no build step. The map is data, roads are sampled curves, the scenery is instanced, and a quality tier lowers draw distance, shadows and pixel density when frames run slow.',
+    highlights: [
+      ['A compact model kit', 'cars, people, a dog, buildings and trees in 1.2 MB, recoloured at load; the driver’s hands close on the wheel and the passenger holds the dog through two-bone IK.'],
+      ['Roads as data', 'Catmull-Rom paths sampled every metre; ribbons, dashes and kerbs are generated from them.'],
+      ['Traffic and autopilot', 'pure-pursuit steering, give-way at the roundabout, overtaking, signalled junctions on a green wave, parking bays and soft collisions.'],
+      ['Shaders and draw calls', 'wind sway, terrain colouring and moving water in custom shaders, all compiled behind the loading cover so nothing stalls at a bend; the town’s life in eight instanced draw calls.'],
+      ['Tested without a browser', 'Node runs the real game against a stub renderer: a layout audit and full autopilot laps.'],
+    ],
+    ledger: {
+      skills: ['3D scene design', 'GLSL shaders', 'Instancing', 'Inverse kinematics', 'Traffic AI', 'Web Audio synthesis', 'Adaptive quality', 'Headless tests'],
+      gaps: [
+        'No physics engine: vehicles are rectangles and scenery sits on a coarse collision grid, so knocks are soft rather than simulated.',
+        'People and the dog are posed in code; the model kit has no rigged animation clips yet.',
+        'Most of the game lives in one 3,700-line file that still needs splitting into systems.',
+        'No build step: the 3D library is vendored whole, with nothing minified or code-split.',
+      ],
+    },
+    context: 'In development: a complete update is planned for early 2027, and this page will follow it. Keyboard or touch, in any modern browser.',
+    stack: ['JavaScript (ES modules)', 'WebGL', 'GLSL', 'Web Audio API', 'Node test harness'],
+    links: { demo: '/play/coastline/index.html', demoLabel: 'Drive it', github: '' },
+  },
+  {
+    id: 'retainiq',
+    glyph: 'chart',
+    kind: 'Data science',
+    title: 'RetainIQ',
+    category: 'Beyond the web',
+    year: 2026,
+    icon: null,
+    image: 'projects/retainiq/1.jpg',
+    gallery: shots('retainiq', 4),
+    videoNote: 'The project’s own interactive site and notebook charts. Financial figures are simulations under stated assumptions.',
+    tagline: 'A churn model turned into a budget decision: contact a customer only when saving them pays.',
+    problem:
+      'A churn model ranks customers by risk, but calling the riskiest first can lose money: many are low-value or unlikely to be saved. Telecom Company A needs to know whom to contact, how, and within what budget.',
+    solution:
+      'Predict churn with LightGBM, corrected to a real-world base rate; contact a customer only when the expected saved contribution beats the cost of contact; give each one matched action, and measure it in a randomised pilot before scaling.',
+    highlights: [
+      ['Hypotheses first', 'eight tested on training data only: five supported, one confounded by usage, two contradicted (care calls do not predict churn here).'],
+      ['A rule before the test', 'three models compared with 5-fold cross-validation; LightGBM chosen by a rule written before the test run. ROC-AUC 0.687 on held-out customers, 1.6× lift in the top 10%.'],
+      ['Fair by design', '24 demographic, credit and location fields left out of the model, at a cost of 0.009 AUC.'],
+      ['Profit, not risk', 'on the same 60k budget, calling the riskiest customers first loses 23,886 per 100,000 customers in simulation; ranking by expected profit earns 5,610.'],
+    ],
+    contribution:
+      'Solo final assignment. I set the business question and the decisions (profit over risk, the excluded fields, the model-selection rule, every assumption); AI coding assistants wrote the notebook, slide builder and docs under my direction, logged in the repository.',
+    context:
+      'Final assignment for GCI World 2026 (University of Tokyo, Matsuo–Iwasawa Lab), on 100,000 customers of Telecom Company A. Model metrics are measured on held-out data; money figures are simulations, and no intervention effect has been causally validated. The company’s data is restricted and not published.',
+    sim: true,
+    stack: ['Python 3.12', 'pandas', 'scikit-learn', 'LightGBM', 'matplotlib', 'Jupyter', 'python-pptx'],
+    links: { demo: '', github: 'https://github.com/Harry-Pyae/RetainIQ' },
   },
   {
     id: 'mymedia',

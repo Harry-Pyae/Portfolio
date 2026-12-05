@@ -67,6 +67,8 @@ export const profile = {
       { name: 'PostgreSQL', note: 'Through Supabase, for accounts, history, saved orders and a row-level-secured catalog.', projects: ['ignis', 'clickwise', 'chatledger'] },
       { name: 'Next.js', note: 'Front ends for two hackathon projects.', projects: ['clickwise', 'flavourwave'] },
       { name: 'Spring Boot', note: 'The REST API and Flyway migrations behind a team project.', projects: ['internshipjp'] },
+      // no `projects`: it shows up in this site itself, which the note says
+      { name: 'Agentic AI workflows', note: 'Planning, directing and reviewing AI coding agents on real projects.' },
     ],
   },
 

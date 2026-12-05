@@ -7,6 +7,7 @@ import SiteNav from './components/SiteNav.vue'
 import HeroIntro from './components/HeroIntro.vue'
 import SpiralShowcase from './components/SpiralShowcase.vue'
 import ProjectTree from './components/ProjectTree.vue'
+import ProjectCrown from './components/ProjectCrown.vue'
 import AboutSection from './components/AboutSection.vue'
 import ContactSection from './components/ContactSection.vue'
 import ExplorationsSection from './components/ExplorationsSection.vue'
@@ -18,6 +19,10 @@ import MusicPill from './components/MusicPill.vue'
 
 // One observer pauses the hero's animation work (carousel loop, trunk light, wisps) while it is off-screen.
 const hero = ref(null)
+// Projects: the turning crown where the window has room for it, the growing tree on phones and short windows
+const crownMq = matchMedia('(min-width: 1000px) and (min-height: 540px)')
+const crown = ref(crownMq.matches)
+crownMq.addEventListener('change', (e) => (crown.value = e.matches))
 let io
 onMounted(() => {
   io = new IntersectionObserver(([e]) => (heroVisible.value = e.isIntersecting), { rootMargin: '80px 0px' })
@@ -41,7 +46,8 @@ onBeforeUnmount(() => io.disconnect())
           <SpiralShowcase />
         </section>
       </div>
-      <ProjectTree />
+      <ProjectCrown v-if="crown" />
+      <ProjectTree v-else />
       <ExplorationsSection />
       <AboutSection />
       <ContactSection />

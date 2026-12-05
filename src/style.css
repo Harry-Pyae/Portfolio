@@ -105,6 +105,13 @@ html.inspecting.inspect-simple .sky {
   }
 }
 
+/* Nothing may widen the page. iPhone Safari counts content inside 3D transforms (the Projects tree's
+   turned-away cards, the hero orbit, folded slides) toward the page width even inside a clipped box, then
+   lets the page be zoomed out to it: so the viewport itself clips too (hidden first for older Safari). */
+html {
+  overflow-x: hidden;
+  overflow-x: clip;
+}
 body {
   margin: 0;
   min-height: 100vh;

@@ -10,13 +10,15 @@ const VERT = /* glsl */ `
 uniform float uTime, uTwist, uAxisX, uY0, uSpan, uSway, uSeed;
 varying vec2 vUv;
 varying float vDepth;
+varying float vY;
 void main() {
   vUv = uv;
   vec3 p = position;
+  vY = p.y;
   // twist: everything above the waist turns about the trunk's axis; below it the turn eases to zero
   if (uTwist != 0.0) {
     float u = clamp((uY0 - p.y) / uSpan, 0.0, 1.0);
-    float a = uTwist * (1.0 - smoothstep(0.42, 0.95, u));
+    float a = uTwist * (1.0 - smoothstep(0.42, 0.88, u)); // still by 0.88: the last stretch hands over to the trunk below
     float c = cos(a);
     float s = sin(a);
     float x = p.x - uAxisX;
@@ -36,15 +38,22 @@ void main() {
 // Light runs along each tube (uv.x = distance along it): dashes 40px apart, like the page trunk's flow.
 const FRAG = /* glsl */ `
 uniform vec3 uColor;
-uniform float uAlpha, uTime, uLen, uFlow, uLit, uFocus, uFade, uRange, uMin, uClip;
+uniform float uAlpha, uTime, uLen, uFlow, uLit, uFocus, uFade, uRange, uMin, uClip, uGrow;
+uniform vec4 uGap, uGap2;
 varying vec2 vUv;
 varying float vDepth;
+varying float vY;
 void main() {
   // uClip: draw only the half behind (1) or in front of (-1) the focus plane, so one scene can sit on
   // both sides of something drawn in between (a glow, a ring of cards)
   if (uClip * (vDepth - uFocus) < 0.0) discard;
+  // uGrow: drawn only up to that share of its length (uv.x), with a bright tip while it grows
+  if (vUv.x > uGrow) discard;
   vec3 c = uColor;
   float a = uAlpha * (1.0 + uLit * 1.4) * uFade;
+  float tip = smoothstep(uGrow - 0.1, uGrow, vUv.x) * step(uGrow, 0.999);
+  c = mix(c, vec3(0.96, 0.77, 0.32), tip);
+  a += tip * 0.9 * uFade;
   if (uFlow != 0.0) {
     float ph = fract(vUv.x * uLen / 40.0 + uTime * uFlow * (1.0 + uLit) / 3.2);
     float spark = smoothstep(0.86, 0.97, ph) * (1.0 - smoothstep(0.97, 1.0, ph));
@@ -52,6 +61,11 @@ void main() {
     a += spark * 0.85 * uFade;
   }
   a *= clamp(1.0 - (vDepth - uFocus) / uRange, uMin, 1.0); // behind the focus plane: dimmer with depth
+  // uGap (page y, down): fades out over [x, y], stays out to z, back in by w, where another scene draws its own trunk
+  // uGap2: a second such gap (the hero hand-over uses uGap, the Projects crown uGap2)
+  float Y = -vY;
+  if (uGap.w > uGap.x) a *= 1.0 - smoothstep(uGap.x, uGap.y, Y) * (1.0 - smoothstep(uGap.z, uGap.w, Y));
+  if (uGap2.w > uGap2.x) a *= 1.0 - smoothstep(uGap2.x, uGap2.y, Y) * (1.0 - smoothstep(uGap2.z, uGap2.w, Y));
   gl_FragColor = vec4(c, a);
 }`
 
@@ -72,12 +86,15 @@ export function glow({ color, alpha, len = 1, flow = 0, range = 1100, min = 0.16
     uRange: { value: range },
     uMin: { value: min },
     uClip: { value: 0 },
+    uGrow: { value: 1 },
     uTwist: { value: 0 },
     uAxisX: { value: 0 },
     uY0: { value: 0 },
     uSpan: { value: 1 },
     uSway: { value: 0 },
     uSeed: { value: 0 },
+    uGap: { value: new THREE.Vector4() },
+    uGap2: { value: new THREE.Vector4() },
   }
   const material = new THREE.ShaderMaterial({ uniforms: u, vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })
   return { material, u }
@@ -171,8 +188,10 @@ export function windowCamera(fov = 30) {
   const cam = new THREE.PerspectiveCamera(fov, 1, 1, 8000)
   return {
     cam,
-    set(W, H, dx = 0, dy = 0) {
-      const P = H / 2 / Math.tan((fov * Math.PI) / 360)
+    // P: the eye's distance (default: the one that gives `fov` over H). A canvas taller than the screen
+    // passes the screen's, so its depth reads as it would through a screen-sized window.
+    set(W, H, dx = 0, dy = 0, P = H / 2 / Math.tan((fov * Math.PI) / 360)) {
+      cam.fov = (2 * Math.atan(H / 2 / P) * 180) / Math.PI
       cam.aspect = W / H
       cam.near = Math.max(1, P - 4000) // clip planes follow the eye: a narrow view sits far back
       cam.far = P + 4000

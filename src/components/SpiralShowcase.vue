@@ -235,7 +235,14 @@ function buildTrunk(W, H, R) {
   const fibres3d = FIBRES.slice(0, n).map((f) => ({
     pts: Array.from({ length: 121 }, (_, j) => {
       const [x, y, , z] = pt(f, j / 120)
-      return [x, y, z]
+      // depth eases to the page plane before the stage's last 48px: there the 3D trunk below (another
+      // canvas, another perspective centre) crossfades in along the same lines, and only points on the
+      // plane land on the same pixel in both
+      const u = j / 120
+      const u1 = 1 - 48 / ySpan
+      const u0 = u1 - 90 / ySpan
+      const flat = u <= u0 ? 1 : u >= u1 ? 0 : 1 - ease((u - u0) / (u1 - u0))
+      return [x, y, z * flat]
     }),
     w: f[3],
     k: f[4],

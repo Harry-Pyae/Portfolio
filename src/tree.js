@@ -36,6 +36,9 @@ mq.addEventListener('change', (e) => (narrow.value = e.matches))
 // Set once the In development section first comes into view (its branches grow in once).
 export const exploreShown = ref(false)
 
+// Projects: indices of the limbs that have grown in (their branches grow out of the trunk once, on scroll).
+export const grown = ref([])
+
 // Opening or leaving a project sends light along its branch back toward the trunk (inbound pulse).
 export const pulseIn = ref(null)
 

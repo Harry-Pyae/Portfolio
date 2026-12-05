@@ -92,7 +92,7 @@ const clusterIndex = groups.map((g) => g.clusters.map(() => n++))
       <li v-for="x in profile.skills.exploring" :key="x.name">
         <span class="x-name"><span class="star" aria-hidden="true"></span>{{ x.name }}</span>
         <span class="x-note">{{ x.note }}</span>
-        <span class="x-links">
+        <span v-if="x.projects?.length" class="x-links">
           <span class="x-in">In</span>
           <button
             v-for="id in x.projects"
@@ -121,6 +121,10 @@ const clusterIndex = groups.map((g) => g.clusters.map(() => n++))
   margin: 0;
   padding: 0;
   list-style: none;
+}
+/* an odd one out at the end spans both columns, so it adds one line rather than a half-empty row */
+.explore-list li:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
 }
 .explore-list li {
   display: grid;

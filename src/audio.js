@@ -198,6 +198,12 @@ export const toggleSound = () => (sound.state === 'playing' ? pauseSound() : pla
 // Silent while the visitor is away (tab hidden, window minimised or another window focused); on return it
 // picks up where it left off. The visitor's own on/off choice is untouched.
 let held = null // set while away: { main } = whether the main track was sounding
+let hushed = false // a game with its own music is playing over the page
+// Quiet under a game that plays its own music (Coastline); back up when it closes.
+export function hushSound(on) {
+  hushed = on
+  if (ctx && !held) fade(master.gain, on ? 0 : 1, on ? 0.4 : 0.8)
+}
 function onPresence() {
   const away = document.hidden || !document.hasFocus()
   if (away && !held && sound.state === 'playing') {
@@ -212,7 +218,7 @@ function onPresence() {
   } else if (!away && held) {
     if (held.main) mainEl.play().catch(() => {})
     held = null
-    ctx.resume().then(() => fade(master.gain, 1, 0.6))
+    ctx.resume().then(() => fade(master.gain, hushed ? 0 : 1, 0.6))
   }
 }
 document.addEventListener('visibilitychange', onPresence)
