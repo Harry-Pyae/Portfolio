@@ -3,6 +3,7 @@ python se_rec.py <frames_dir> <shots_dir>"""
 import os
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 os.environ["QT_SCALE_FACTOR"] = "1.5"
@@ -55,7 +56,7 @@ def make_pdf(path):
     p.insert_text((72, y), "Community Garden Handbook", fontsize=24, fontname="hebo")
     y += 40
     for heading, paras in SECTIONS:
-        if y > 120:
+        if y > 560:
             p, y = d.new_page(), 90
         p.insert_text((72, y), heading, fontsize=16, fontname="hebo")
         y += 26
@@ -68,6 +69,7 @@ def make_pdf(path):
 
 
 def main(frames, shots):
+    from PySide6.QtCore import QSettings
     from summarease.app import MainWindow
     app = QApplication([])
     app.setStyle("Fusion")
@@ -76,63 +78,90 @@ def main(frames, shots):
     tmp = Path(tempfile.mkdtemp())
     doc = tmp / "Community garden handbook.pdf"
     make_pdf(doc)
+    # a throwaway settings file: dark theme, the AI brief on, the owner's own settings untouched
+    settings = QSettings(str(tmp / "SummarEase.ini"), QSettings.IniFormat)
+    for k, v in {"theme": "dark", "brief": True, "extracted": False, "brief_style": "casual"}.items():
+        settings.setValue(k, v)
 
-    w = MainWindow()
+    w = MainWindow(settings=settings)
     w.setAttribute(Qt.WA_DontShowOnScreen)
     w.resize(1280, 720)
-    w.apply_theme("dark")
     w.show()
     r = Rec(w, frames)
 
     def snap(n):
         w.grab().toImage().scaled(1280, 720, Qt.KeepAspectRatio, Qt.SmoothTransformation).save(str(shots / f"{n}.jpg"), "JPG", 84)
 
-    def until(done):
+    calmed = set()
+
+    def calm():
+        """The local model takes every core while it writes: at idle priority it still writes, and the window keeps
+        drawing frames for the recording."""
+        proc = w.engine.proc
+        if proc is not None and proc.pid and proc.pid not in calmed:
+            import ctypes
+            k = ctypes.windll.kernel32
+            h = k.OpenProcess(0x0200 | 0x0400, False, proc.pid)
+            if h:
+                k.SetPriorityClass(h, 0x40)     # IDLE_PRIORITY_CLASS
+                k.CloseHandle(h)
+                calmed.add(proc.pid)
+
+    def until(done, limit=900):
+        end = time.monotonic() + limit
         while not done():
+            calm()
+            if time.monotonic() > end:
+                raise TimeoutError("SummarEase did not finish in time")
             QTest.qWait(50)
 
-    def level(name):
-        w.level.setCurrentIndex(["brief", "key", "detailed", "comprehensive"].index(name))
+    settled = lambda: w.read_job is None and w.page_job is None and w.sum_job is None
+    writing = lambda: bool(w.summary and w.summary.brief_text)
+    written = lambda: settled() and w.brief_rid is None and not w._streaming()
 
-    def summarize(name, caption, after=2.0):
-        level(name)
-        r.mark(caption)
-        r.wait(0.8)
-        QTest.mouseClick(w.summarize_button, Qt.LeftButton)
-        r.wait(0.4)
-        r.hold(lambda: until(lambda: w.sum_job is None))
+    def brief(caption, stream=2.6, after=1.6):
+        """Off the record until the brief's first words, then its writing, then the rest off the record."""
+        r.hold(lambda: until(lambda: writing() or written()))
+        calm()
+        if caption:
+            r.mark(caption)
+        r.wait(stream)
+        r.hold(lambda: until(written))
         r.wait(after)
 
     r.start()
-    r.mark("Two panes: the source document and its summary")
+    r.mark("Open a document, paste text or drop in a photo")
     r.wait(1.0)
-    r.hold(lambda: (w.open_file(doc), until(lambda: w.read_job is None)))
-    r.wait(1.2)
-    bar = w.source_view.verticalScrollBar()
-    r.scroll(bar, bar.maximum() // 2, 1.6)
-    r.wait(0.5)
-    r.scroll(bar, 0, 1.0)
-    snap(4)                                      # the document read, no summary yet
-    summarize("brief", "Brief: the shortest level")
-    summarize("key", "Key points: every line copied from the document, never rewritten", 2.2)
-    snap(1)                                      # key points, each line linked to its page
-    late = [l.unit for l in getattr(w.summary, "lines", []) if getattr(l, "unit", None) is not None]
-    print("summary lines:", len(late))
-    r.mark("Following a line's page link scrolls the source to that page")
-    w.follow(QUrl(f"#u{late[-2] if len(late) > 1 else 0}"), "summary")   # what a click on a line's page link runs
-    r.wait(2.4)
-    snap(2)
-    summarize("detailed", "Detailed: more of the document, still source-linked", 1.4)
+    r.hold(lambda: (w.open_file(doc), until(settled)))
+    r.mark("Key points: every line copied from the document and linked to its page")
+    r.wait(1.6)
+    brief("An AI brief, written offline only from the document's own lines", 2.4, 1.2)
+    snap(1)                                      # key points under their AI brief
+    lines = list(getattr(w.summary, "lines", []))
+    print("summary lines:", len(lines))
+    if lines:
+        r.mark("Following a line's link shows its place in the original")
+        w.follow(QUrl(f"#l{lines[-1].id}"), "summary")   # what a click on a line's page link runs
+        r.wait(2.0)
+        snap(2)
+    r.mark("Detailed: more of the document, at the level you choose")
+    w.level.setCurrentIndex(["brief", "key", "detailed", "comprehensive"].index("detailed"))
+    r.wait(0.8)
+    QTest.mouseClick(w.summarize_button, Qt.LeftButton)
+    brief(None, 1.4, 0.8)
+    r.mark("Exam: every point as revision notes, close to the document's wording")
+    w.set_brief_style("exam")
+    r.wait(0.8)
+    QTest.mouseClick(w.summarize_button, Qt.LeftButton)
+    brief(None, 1.2, 1.4)
     sbar = w.summary_view.verticalScrollBar()
     if sbar.maximum():
-        r.scroll(sbar, sbar.maximum(), 1.8)
-    r.wait(0.6)
-    summarize("comprehensive", "Comprehensive: the fullest level", 1.6)
+        r.scroll(sbar, sbar.maximum() // 2, 1.2)
+    snap(3)
     r.mark("Export to PDF or Word; an export never overwrites a file")
-    final = w.export_to(str(tmp / "Community garden handbook - Comprehensive summary.pdf"))
-    print("exported:", Path(final).name if final else None, Path(final).stat().st_size if final else 0)
-    r.wait(2.4)
-    snap(3)                                      # comprehensive summary, export notice
+    w.export_to(str(tmp / "Community garden handbook - Detailed summary.pdf"))   # checked in a worker, then saved
+    r.wait(1.8)
+    snap(4)
     r.done()
     w.close()
 
