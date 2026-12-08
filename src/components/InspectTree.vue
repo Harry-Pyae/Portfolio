@@ -9,7 +9,7 @@ import { hangLayout, BUD } from '../hang.js'
 
 // The project view's explorer: the portfolio's tree in miniature, drawn in the same light as the page's
 // tree (WebGL; an SVG outline without it). One limb per branch, each project a bud hanging from its limb.
-// Only the shown project's branch names its projects; elsewhere a bud names itself on hover or focus.
+// Only the shown project's branch names its projects; elsewhere a bud names itself on hover, focus or a held touch.
 // Geometry in hang.js; this scales it to its column (two-sided when there is room) or, on phones
 // (`scroll`), fits the width and scrolls.
 // `grow`: the tree grows in (the entrance): the trunk rises, limbs reach out as it passes them, and each
@@ -217,6 +217,35 @@ watch(
     nudgeTimer = setTimeout(() => (nudged.value = null), 1000)
   },
 )
+
+// Touch has no hover: holding a bud shows its name (the tap that would open it is let go of without opening),
+// and the name stays a moment after the finger lifts so it can be read.
+const held = ref(null)
+let holdTimer = 0
+let hideTimer = 0
+let swallow = false
+function press(e, id) {
+  if (e.pointerType === 'mouse') return
+  clearTimeout(holdTimer)
+  swallow = false
+  holdTimer = setTimeout(() => {
+    clearTimeout(hideTimer)
+    held.value = id
+    swallow = true
+  }, 380)
+}
+function release() {
+  clearTimeout(holdTimer)
+  if (held.value) hideTimer = setTimeout(() => (held.value = null), 1400)
+}
+function choose(e, p) {
+  if (swallow) {
+    swallow = false
+    return e.preventDefault()
+  }
+  emit('pick', p)
+}
+onBeforeUnmount(() => (clearTimeout(holdTimer), clearTimeout(hideTimer)))
 </script>
 
 <template>
@@ -246,12 +275,22 @@ watch(
                 v-for="o in l.items"
                 :key="o.p.id"
                 class="hang"
-                :class="{ current: o.p.id === current, nudge: nudged === o.p.id }"
+                :class="{ current: o.p.id === current, nudge: nudged === o.p.id, held: held === o.p.id }"
                 :style="{ left: `${o.x}px`, top: `${o.ay}px`, '--len': `${o.oy - BUD / 2 - o.ay}px`, '--d': s(hangAt(l, o)) }"
               >
                 <div class="sway">
                   <span class="thread" aria-hidden="true"></span>
-                  <button type="button" class="pick" :aria-current="o.p.id === current ? 'true' : null" :aria-label="`Inspect ${o.p.title}`" @click="emit('pick', o.p)">
+                  <button
+                    type="button"
+                    class="pick"
+                    :aria-current="o.p.id === current ? 'true' : null"
+                    :aria-label="`Inspect ${o.p.title}`"
+                    @click="choose($event, o.p)"
+                    @pointerdown="press($event, o.p.id)"
+                    @pointerup="release"
+                    @pointercancel="release"
+                    @contextmenu.prevent
+                  >
                     <span class="bud" aria-hidden="true"></span>
                     <span class="name">{{ o.p.short ?? o.p.title }}</span>
                   </button>
@@ -398,6 +437,8 @@ ul {
   font: 500 13px/1 var(--font-head);
   white-space: nowrap;
   cursor: pointer;
+  -webkit-touch-callout: none; /* a held bud shows its name, not the browser's menu */
+  user-select: none;
   transition: transform 0.16s var(--ease-out);
 }
 .left .pick {
@@ -461,6 +502,31 @@ ul {
     width: 10px;
     height: 10px;
   }
+  .hang:hover {
+    z-index: 2;
+  }
+}
+/* a name called up off the shown branch (hover, a held bud, keyboard focus) reads as a small label of its
+   own, above the wood and its neighbours */
+li:not(.here) > .fruit .pick:is(:hover, :focus-visible) .name,
+.held .name {
+  padding: 4px 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  box-shadow: 0 6px 18px -6px rgba(0, 0, 0, 0.7);
+  color: var(--ink);
+}
+.held {
+  z-index: 2;
+}
+.held .name {
+  opacity: 1;
+  transform: none;
+}
+.held .bud::before {
+  width: 10px;
+  height: 10px;
 }
 .here .bud::before {
   width: 10px;
