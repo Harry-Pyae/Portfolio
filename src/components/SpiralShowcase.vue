@@ -351,7 +351,7 @@ function onMove(e) {
   drag.v = drag.v * 0.6 + (d / dt) * 0.4 // px per ms, smoothed
   drag.lx = e.clientX
   drag.lt = e.timeStamp
-  offset = mod(offset - (d / DRAG_PX) * spacing, P)
+  offset = mod(offset + (d / DRAG_PX) * spacing, P) // the cards go the way the hand goes
   render()
 }
 function onUp(e) {
@@ -363,7 +363,7 @@ function onUp(e) {
   dragging.value = false
   // a flick carries on (a quick one about a card further); released at rest, it stays where it was put
   if (!prefersReduced.value && e.timeStamp - d.lt < 80) {
-    nudge = -(Math.max(-3, Math.min(3, d.v)) * 180 / DRAG_PX) * spacing
+    nudge = (Math.max(-3, Math.min(3, d.v)) * 180 / DRAG_PX) * spacing
     kick()
   }
 }
@@ -379,10 +379,10 @@ function onWheel(e) {
   e.preventDefault() // sideways: no browser back/forward swipe
   const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? WHEEL_PX : 1
   if (prefersReduced.value) {
-    offset = mod(offset + ((dx * k) / WHEEL_PX) * spacing, P)
+    offset = mod(offset - ((dx * k) / WHEEL_PX) * spacing, P)
     render()
   } else {
-    nudge += ((dx * k) / WHEEL_PX) * spacing
+    nudge -= ((dx * k) / WHEEL_PX) * spacing
     kick()
   }
 }
