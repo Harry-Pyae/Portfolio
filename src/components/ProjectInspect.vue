@@ -458,7 +458,7 @@ watch(phase, (ph) => ph === 'closed' && setPlaying(false))
 
 // ---------- compact: the explorer as a full-screen map ----------
 // Phones have no room beside the case study for the tree, so it opens over it on demand: the case study
-// sinks back like a sheet underneath, the tree comes forward, and picking a project lets it swing before
+// sinks back like a sheet underneath, the tree comes forward, and picking a project clears it away for the jump before
 // the case study rises with it.
 const mapBtn = ref(null)
 let mapTimer = 0
@@ -489,7 +489,8 @@ function closeMap(ms = 0, toTop = false) {
 function pick(p) {
   const same = shown.value?.id === p.id
   showProject(p)
-  if (map.value === 'on') closeMap(same || simple.value ? 0 : 600, !same)
+  // the jump starts now, behind the map: the map steps aside at once so the travel is seen, not hidden under it
+  if (map.value === 'on') closeMap(0, !same)
 }
 watch(compact, (c) => !c && ((map.value = 'off'), clearTimeout(mapTimer)))
 watch(phase, (ph) => ph === 'closed' && ((map.value = 'off'), clearTimeout(mapTimer)))
@@ -1650,14 +1651,6 @@ dd {
   display: flex;
   align-items: center;
   gap: 10px;
-}
-.body .sub::before {
-  content: '';
-  flex: none;
-  width: 14px;
-  height: 1px;
-  background: var(--accent);
-  opacity: 0.8;
 }
 .highlights {
   position: relative;
