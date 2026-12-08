@@ -67,7 +67,8 @@ const boost = projects.map(() => 0) // 0 → 1 while a card is hovered/focused (
 const written = projects.map(() => ({}))
 const writtenDim = projects.map(() => ({}))
 
-const running = () => motionOn.value && activeId.value == null && !openProject.value
+const dragging = ref(false)
+const running = () => motionOn.value && activeId.value == null && !openProject.value && !dragging.value
 
 function frame(now) {
   raf = 0
@@ -322,22 +323,48 @@ const onLeave = (id) => hoverId.value === id && (hoverId.value = null)
 const onFocusIn = (e, id) => e.target.matches(':focus-visible') && (focusId.value = id)
 const onFocusOut = () => (focusId.value = null)
 
-// Horizontal swipe = previous/next. touch-action: pan-y leaves vertical scrolling to the browser.
-let sx = 0
-let sy = 0
+// Scrolling sideways moves the cards along the spiral: drag (mouse or finger) follows the pointer and a
+// flick carries on; a trackpad's sideways scroll (or Shift + wheel) glides there. Vertical scrolling stays
+// the page's (touch-action: pan-y), and a drag never opens the card it started on.
+const DRAG_PX = 140 // px of sideways drag per card
+const WHEEL_PX = 160 // px of sideways scroll per card
+let drag = null
 let swiped = false
 function onDown(e) {
-  sx = e.clientX
-  sy = e.clientY
+  if (e.button > 0) return
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, lt: e.timeStamp, v: 0, on: false }
   swiped = false
 }
+function onMove(e) {
+  if (!drag || e.pointerId !== drag.id) return
+  const dx = e.clientX - drag.x
+  if (!drag.on) {
+    if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(e.clientY - drag.y) * 1.2) return
+    drag.on = true
+    dragging.value = true
+    hoverId.value = null // the card under the pointer lets go of its zoom while the cards move
+    stage.value.setPointerCapture(e.pointerId)
+    nudge = 0
+  }
+  const d = e.clientX - drag.lx
+  const dt = Math.max(1, e.timeStamp - drag.lt)
+  drag.v = drag.v * 0.6 + (d / dt) * 0.4 // px per ms, smoothed
+  drag.lx = e.clientX
+  drag.lt = e.timeStamp
+  offset = mod(offset - (d / DRAG_PX) * spacing, P)
+  render()
+}
 function onUp(e) {
-  if (e.pointerType === 'mouse') return
-  const dx = e.clientX - sx
-  const dy = e.clientY - sy
-  if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.4) {
-    swiped = true
-    step(dx < 0 ? 1 : -1)
+  if (!drag || e.pointerId !== drag.id) return
+  const d = drag
+  drag = null
+  if (!d.on) return
+  swiped = true
+  dragging.value = false
+  // a flick carries on (a quick one about a card further); released at rest, it stays where it was put
+  if (!prefersReduced.value && e.timeStamp - d.lt < 80) {
+    nudge = -(Math.max(-3, Math.min(3, d.v)) * 180 / DRAG_PX) * spacing
+    kick()
   }
 }
 function onClickCapture(e) {
@@ -346,12 +373,26 @@ function onClickCapture(e) {
   e.preventDefault()
   e.stopPropagation()
 }
+function onWheel(e) {
+  const dx = e.deltaX || (e.shiftKey ? e.deltaY : 0)
+  if (!dx || (!e.shiftKey && Math.abs(e.deltaX) <= Math.abs(e.deltaY))) return // vertical: the page scrolls
+  e.preventDefault() // sideways: no browser back/forward swipe
+  const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? WHEEL_PX : 1
+  if (prefersReduced.value) {
+    offset = mod(offset + ((dx * k) / WHEEL_PX) * spacing, P)
+    render()
+  } else {
+    nudge += ((dx * k) / WHEEL_PX) * spacing
+    kick()
+  }
+}
 
 const onVisibility = () => (document.hidden ? stop() : kick())
 let ro
 onMounted(() => {
   ro = new ResizeObserver(measure)
   ro.observe(stage.value)
+  stage.value.addEventListener('wheel', onWheel, { passive: false })
   cards.forEach((c) => c && ro.observe(c)) // card heights change when fonts load or text wraps
   document.addEventListener('visibilitychange', onVisibility)
   kick()
@@ -359,10 +400,11 @@ onMounted(() => {
 onBeforeUnmount(() => {
   stop()
   ro.disconnect()
+  stage.value?.removeEventListener('wheel', onWheel)
   document.removeEventListener('visibilitychange', onVisibility)
 })
 watch(heroVisible, (v) => (v ? kick() : stop()))
-watch([activeId, motionOn, openProject], kick)
+watch([activeId, motionOn, openProject, dragging], kick)
 </script>
 
 <template>
@@ -372,8 +414,12 @@ watch([activeId, motionOn, openProject], kick)
       ref="stage"
       class="stage"
       :style="{ '--glow': cfg.glowIntensity, '--node-zoom': cfg.hoverScale }"
+      :class="{ dragging }"
       @pointerdown="onDown"
+      @pointermove="onMove"
       @pointerup="onUp"
+      @pointercancel="onUp"
+      @dragstart.prevent
       @click.capture="onClickCapture"
     >
       <!-- Atmosphere: textured wisps and floating particles. Decorative, never interactive. -->
@@ -491,6 +537,10 @@ watch([activeId, motionOn, openProject], kick)
   height: clamp(540px, calc(100svh - 100px), 800px);
   isolation: isolate;
   touch-action: pan-y;
+}
+.stage.dragging {
+  cursor: grabbing;
+  user-select: none;
 }
 
 /* ---------- atmosphere + light trunk (decorative, never intercepts pointers) ---------- */
