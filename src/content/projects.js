@@ -162,7 +162,7 @@ export const projects = [
     contribution: 'Hand-wrote the API routes for the whole project, joining the storefront to the Laravel back office. This was 2023, before AI coding agents.',
     context: 'Built with team Axionix for the JICA hackathon held by the Myanmar-Japan Centre (MJC), December 2023.',
     stack: ['Next.js 14', 'TypeScript', 'Tailwind CSS', 'Clerk', 'Stripe', 'Laravel 10', 'Backpack', 'MySQL'],
-    links: { demo: '', github: 'https://github.com/linhtutkyawdev/Axionix_FlavourWave' },
+    links: { demo: '', github: '' },
   },
   {
     id: 'clickwise',
@@ -189,7 +189,7 @@ export const projects = [
     contribution: 'Designed the app and built its features; a teammate built the backend, including the leaderboard and the AI API.',
     context: 'UNESCO Youth Hackathon 2026 project.',
     stack: ['Next.js 16', 'React 19', 'Tailwind CSS 4', 'Supabase', 'Groq (Qwen, Whisper)', 'Recharts'],
-    links: { demo: 'https://ai-detection-project-nine.vercel.app', github: 'https://github.com/Harry-Pyae/ai-detection-project' },
+    links: { demo: 'https://ai-detection-project-nine.vercel.app', github: '' },
   },
   {
     id: 'astrocare',
@@ -214,7 +214,7 @@ export const projects = [
     contribution: 'Made the base design, then kept improving it with new features and consistency fixes alongside my teammates.',
     context: 'NASA hackathon practice round: a five-member student team, working with synthetic data.',
     stack: ['React 18', 'TypeScript', 'Vite', 'Tailwind CSS 4', 'Recharts', 'NASA DONKI API'],
-    links: { demo: 'https://astro-care-ai.vercel.app', github: 'https://github.com/Harry-Pyae/AstroCareAI' },
+    links: { demo: 'https://astro-care-ai.vercel.app', github: '' },
   },
   {
     id: 'chatledger',
@@ -238,7 +238,7 @@ export const projects = [
     contribution: 'Built solo, directing AI coding assistants for the code and the planning.',
     context: 'Cursor Myanmar AI Hackathon 2026 (uab Bank topic: AI for SMEs & Entrepreneurs), built in about three hours.',
     stack: ['React 19', 'Vite', 'Tailwind CSS 4', 'Supabase', 'Google Gemini', 'Netlify Functions'],
-    links: { demo: 'https://chat-ledger.netlify.app', github: 'https://github.com/Harry-Pyae/chat-ledger' },
+    links: { demo: 'https://chat-ledger.netlify.app', github: '' },
   },
   {
     id: 'coastline',
@@ -305,7 +305,7 @@ export const projects = [
       'Final assignment for GCI World 2026 (University of Tokyo, Matsuo–Iwasawa Lab), on 100,000 customers of Telecom Company A. Model metrics are measured on held-out data; money figures are simulations, and no intervention effect has been causally validated. The company’s data is restricted and not published.',
     sim: true,
     stack: ['Python 3.12', 'pandas', 'scikit-learn', 'LightGBM', 'matplotlib', 'Jupyter', 'python-pptx'],
-    links: { demo: '', github: 'https://github.com/Harry-Pyae/RetainIQ' },
+    links: { demo: '', github: '' },
   },
   {
     id: 'mymedia',
@@ -330,7 +330,7 @@ export const projects = [
     contribution: 'My own app from 2022: where I first split the editors’ dashboard from the reader’s side, and where I met my longest-running bug.',
     context: 'Earlier work: a Laravel admin plus a JSON API for a separate Vue client, a step toward the Vue + Laravel API apps that followed. The repository holds a later Laravel 10 upgrade.',
     stack: ['Laravel 10', 'Jetstream', 'Livewire', 'MySQL', 'AdminLTE'],
-    links: { demo: '', github: 'https://github.com/Harry-Pyae/MyMediaProject' },
+    links: { demo: '', github: '' },
   },
   {
     id: 'pizza',
@@ -354,7 +354,7 @@ export const projects = [
     contribution: 'My own build from 2022: my first app with two kinds of users to serve, the customers ordering and the admins running the shop.',
     context: 'Earlier work: server-rendered Laravel with Blade and jQuery AJAX, the groundwork for the API-driven apps that followed.',
     stack: ['Laravel 9', 'Jetstream', 'Blade', 'jQuery (AJAX)', 'MySQL'],
-    links: { demo: '', github: 'https://github.com/Harry-Pyae/PizzaOrderSystem' },
+    links: { demo: '', github: '' },
   },
   {
     id: 'classifile',
@@ -378,12 +378,13 @@ export const projects = [
       'Confidence-gated filing (Strict by default), only into categories with at least three confirmed documents',
       'Learns from your decisions and existing folders; matching updates every 10 decisions and keeps the previous version if the new one would make more mistakes',
       'Originals are never changed, moved or deleted: it works on hash-verified copies and never overwrites',
+      'A per-user Windows installer with OCR included: no administrator prompt, and the app itself makes no network connection',
     ],
     contribution:
       'My own project, from idea to release candidate: deciding when it should file and when it should ask, an offline classifier on Python’s standard library, and the copy-only rules that keep originals untouched.',
-    context: 'Release candidate 1.0.0-rc.2, under active development, for a small pilot on Windows; English only for now. Part of the ClariFile suite.',
+    context: 'Release candidate 1.0.0-rc.10, after three outside reviews, for a small pilot on Windows; English only for now. Part of the ClariFile suite.',
     stack: ['Python 3.12', 'PySide6', 'PyMuPDF', 'Tesseract OCR', 'SQLite', 'PyInstaller'],
-    links: { demo: '', github: 'https://github.com/ClariFile/ClassiFile' },
+    links: { demo: '', github: '' },
   },
   {
     id: 'summarease',
@@ -397,21 +398,24 @@ export const projects = [
     image: 'projects/summarease/1.jpg',
     gallery: shots('summarease', 4),
     video: 'projects/summarease/reel.mp4',
-    tagline: 'Summarizes a document at the level of detail you choose, with every line linked to its source.',
+    tagline: 'Summarizes documents, pasted text and photos offline, at the level of detail you choose, with every line linked to its source.',
     problem: 'A long document needs a quick read you can trust, so every line of a summary should lead back to where it came from.',
     solution:
-      'An offline desktop app with a two-pane reading workspace. Summaries are extractive: every line is taken word for word from the document and links to its page, slide or section.',
+      'An offline Windows app with the original beside its summary. Every summary line is taken word for word from the document and links to its page, slide or section; an optional AI brief from a local model turns those lines into prose without anything leaving the computer.',
     highlights: [
-      'Four nested detail levels: Brief, Key points, Detailed and Comprehensive',
-      'Source references: following a summary line scrolls the source pane to that page',
+      ['Four nested levels', 'Brief, Key points, Detailed and Comprehensive; each level holds the one below it'],
+      ['Offline AI brief', 'a local model writes from the summary’s own lines only, and the brief is marked as AI-written next to the lines it came from'],
+      ['Exam notes', 'every point of the document as short revision notes; a note that drops or invents a name, number or “not” is replaced by the document’s own line'],
+      'Reads PDF, Word, PowerPoint and ODT files, pasted text, and photos or scans through offline OCR',
+      'Following a summary line marks its place on the original page',
       'Copy, or export to searchable PDF or Word; an export is checked and never overwrites a file',
-      'Open, paste or drag in documents; OCR text and gaps are marked',
+      'A per-user Windows installer with the AI and OCR models included; each model is hash-checked when it loads',
     ],
     contribution:
       'My own project, built around one rule I set for it: every line of a summary must lead back to where it came from.',
     context:
-      'In development: reading, summaries and export work; evaluation on real documents has not been run yet. Part of the ClariFile suite.',
-    stack: ['Python 3.12', 'PySide6', 'PyMuPDF'],
+      'In development, close to release: reading, summaries, the AI brief, export and a tested Windows installer all work; blind scoring of summary quality has not been run yet. Part of the ClariFile suite.',
+    stack: ['Python 3.12', 'PySide6', 'PyMuPDF', 'ONNX Runtime', 'RapidOCR', 'PyInstaller'],
     links: { demo: '', github: 'https://github.com/ClariFile/SummarEase' },
   },
   {
@@ -434,7 +438,7 @@ export const projects = [
     context:
       'Where it began: my first project using only HTML and CSS, built and pushed to GitHub in May 2022. Its buttons, links and sign-up form are layout only.',
     stack: ['HTML5', 'CSS3', 'MDB UI Kit (CSS)', 'Font Awesome', 'Boxicons'],
-    links: { demo: '', github: 'https://github.com/Harry-Pyae/FHCP' },
+    links: { demo: '', github: '' },
   },
   {
     id: 'cinemagichub',
@@ -456,7 +460,7 @@ export const projects = [
     context:
       'Where it began: built in 2023 while learning HTML, CSS and Bootstrap, and uploaded to GitHub later. Search, log-in, watch and download are layout only.',
     stack: ['HTML5', 'CSS3', 'Bootstrap 4', 'Font Awesome'],
-    links: { demo: '', github: 'https://github.com/Harry-Pyae/CineMagicHub-2023' },
+    links: { demo: '', github: '' },
   },
 ]
 
