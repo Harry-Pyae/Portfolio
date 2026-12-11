@@ -262,14 +262,15 @@ export const projects = [
       ['Roads as data', 'Catmull-Rom paths sampled every metre; ribbons, dashes and kerbs are generated from them.'],
       ['Traffic and autopilot', 'pure-pursuit steering, give-way at the roundabout, overtaking, signalled junctions on a green wave, parking bays and soft collisions.'],
       ['Shaders and draw calls', 'wind sway, terrain colouring and moving water in custom shaders, all compiled behind the loading cover so nothing stalls at a bend; the town’s life in eight instanced draw calls.'],
+      ['A harbour that reflects', 'a second camera under the water, clipped by an oblique near plane, mirrors the quay, boats and strings of bulbs into the basin; it renders only when the basin is near and in view, and never at the lowest quality tier.'],
       ['Tested without a browser', 'Node runs the real game against a stub renderer: a layout audit and full autopilot laps.'],
     ],
     ledger: {
-      skills: ['3D scene design', 'GLSL shaders', 'Instancing', 'Inverse kinematics', 'Traffic AI', 'Web Audio synthesis', 'Adaptive quality', 'Headless tests'],
+      skills: ['3D scene design', 'GLSL shaders', 'Planar reflections', 'Instancing', 'Inverse kinematics', 'Traffic AI', 'Web Audio synthesis', 'Adaptive quality', 'Headless tests'],
       gaps: [
         'No physics engine: vehicles are rectangles and scenery sits on a coarse collision grid, so knocks are soft rather than simulated.',
         'People and the dog are posed in code; the model kit has no rigged animation clips yet.',
-        'Most of the game lives in one 3,700-line file that still needs splitting into systems.',
+        'Most of the game lives in one 3,900-line file that still needs splitting into systems.',
         'No build step: the 3D library is vendored whole, with nothing minified or code-split.',
       ],
     },

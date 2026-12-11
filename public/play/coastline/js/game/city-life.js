@@ -65,6 +65,53 @@ export function createCityLife({world, path, poolTexture, onMainRoad, spot, obst
     return im;
   }
 
+  // Short out-and-back walks along the shop side of Quay and Orchard streets.
+  const commuters = Array.from({length: 12}, (_, i) => {
+    const quay = i % 2 === 0, road = street(quay ? "Quay Street" : "Orchard Street");
+    const start = road.x0 + 12, length = quay ? 36 : 62;
+    return { start, length, z: road.z0 + road.r + (i % 3 === 0 ? .75 : 1.62),
+      distance: (i * 13.7) % (length * 2), speed: 1.03 + .08 * (i % 4) };
+  });
+  const coatShape = merge([new T.CylinderGeometry(.18,.22,.65,7).translate(0,1.02,0),
+    box(.16,.33,.25,.2,.85,-.03)]);
+  const slots = commuters.map(() => new T.Matrix4());
+  const coats = instanced(coatShape, new T.MeshLambertMaterial(), slots, "Town coats");
+  const faces = instanced(new T.SphereGeometry(.16,7,5), new T.MeshLambertMaterial(), slots, "Town faces");
+  const boots = instanced(box(.12,.66,.17,0,-.31,.025), new T.MeshLambertMaterial({color: "#39434a"}),
+    [...slots,...slots], "Town boots");
+  const outfit = ["#a9604f","#466879","#c29a67","#67745c"];
+  commuters.forEach((p,i) => {
+    coats.setColorAt(i,new T.Color(outfit[i % 4]));
+    faces.setColorAt(i,new T.Color(["#ba8162","#d2a27a","#9d6f56"][i % 3]));
+  });
+  // These instance transforms travel well beyond their initial identity matrices.
+  for (const mesh of [coats, faces, boots]) mesh.frustumCulled = false;
+  const walkerPose = new T.Object3D();
+  function updateCommuters(dt, mix, still) {
+    const visible = Math.round(commuters.length * (1 - .75 * mix));
+    coats.count = faces.count = visible;
+    boots.count = visible * 2;
+    for (let i = 0; i < visible; i++) {
+      const p = commuters[i];
+      const browsing = i === 4 || i === 7;
+      if (!browsing) p.distance = (p.distance + dt * p.speed) % (2 * p.length);
+      const outward = p.distance < p.length, x = p.start + (outward ? p.distance : 2 * p.length - p.distance);
+      const yaw = browsing ? 0 : outward ? Math.PI / 2 : -Math.PI / 2;
+      const stride = still || browsing ? 0 : Math.sin(4.4 * p.distance);
+      walkerPose.rotation.set(0,yaw,0,"YXZ");
+      walkerPose.position.set(x,.08 + .025 * Math.abs(stride),p.z);
+      walkerPose.updateMatrix(); coats.setMatrixAt(i,walkerPose.matrix);
+      walkerPose.position.y += 1.49; walkerPose.updateMatrix(); faces.setMatrixAt(i,walkerPose.matrix);
+      for (let leg = 0; leg < 2; leg++) {
+        const side = leg ? 1 : -1;
+        walkerPose.position.set(x,.77,p.z + side * .092);
+        walkerPose.rotation.x = side * stride * .41;
+        walkerPose.updateMatrix(); boots.setMatrixAt(i * 2 + leg,walkerPose.matrix);
+      }
+    }
+    for (const mesh of [coats, faces, boots]) mesh.instanceMatrix.needsUpdate = true;
+  }
+
   /* ---- lamps along the side streets ---- */
   const lamps = [];
   for (const s of CITY_STREETS) {
@@ -258,6 +305,7 @@ export function createCityLife({world, path, poolTexture, onMainRoad, spot, obst
     if (!awake) return;
     clock += dt;
     paintBulbs(clock);
+    updateCommuters(dt, state.mix, still);
     const others = bodies();
     for (const c of cars) {
       c.wait = Math.max(0, c.wait - dt);

@@ -258,6 +258,9 @@ export function parapet(road, s0, s1, d) {
     const rail = new T.BoxGeometry(.3, .24, len + .1); rail.translate(0, .86, len / 2); rail.rotateY(yaw); rail.translate(p.x, 0, p.z); geos.push(rail);
     posts.push([p.x, p.z]);
   }
+  // The last rail ends on a post of its own, not in mid-air.
+  const e = road.point(s1, d), b = road.point(s1 - .5, d), end = new T.BoxGeometry(.34, .95, .34);
+  end.rotateY(Math.atan2(e.x - b.x, e.z - b.z)); end.translate(e.x, .475, e.z); geos.push(end); posts.push([e.x, e.z]);
   return { geos, posts };
 }
 
@@ -274,7 +277,9 @@ export function touchesFootprint(x, z, radius, box) {
   says a footprint of that half-diagonal may stand. UVs are in metres / 4 m
   bays and 3.4 m floors, so the window texture tiles at a real size.
 */
-export function cityBlocks(polys, ok, tall) {
+// keep(lot): a last say on each finished lot, after every random draw, so
+// the lots it keeps are exactly the ones there would have been.
+export function cityBlocks(polys, ok, tall, keep = () => true) {
   let seed = 21; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const boxes = [];
   for (const poly of polys) {
@@ -288,7 +293,7 @@ export function cityBlocks(polys, ok, tall) {
       const lot = streetLot({ x: cx, z: cz, w, d, h, yaw, half, style: styleAt(cx, cz) });
       if (lot) {
         if (lot.front != null && cz < 1400) lot.h = 3.4 * (2 + lot.style % 3);
-        boxes.push(lot);
+        if (keep(lot)) boxes.push(lot);
       }
     }
   }

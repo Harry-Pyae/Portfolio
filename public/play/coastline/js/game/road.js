@@ -219,6 +219,38 @@ export function merge(geos) {
   return out;
 }
 
+export function spatialTiles(geometry, size) {
+  const position = geometry.getAttribute("position");
+  const index = geometry.index;
+  const count = index ? index.count : position.count;
+  const tiles = new Map(), vertex = new T.Vector3();
+  for (let i = 0; i < count; i += 3) {
+    const a = index ? index.getX(i) : i;
+    const b = index ? index.getX(i + 1) : i + 1;
+    const c = index ? index.getX(i + 2) : i + 2;
+    const key = Math.floor(position.getX(a) / size) + "," + Math.floor(position.getZ(a) / size);
+    let tile = tiles.get(key);
+    if (!tile) {
+      tile = { indices: [], bounds: new T.Box3() };
+      tiles.set(key, tile);
+    }
+    tile.indices.push(a, b, c);
+    tile.bounds.expandByPoint(vertex.fromBufferAttribute(position, a));
+    tile.bounds.expandByPoint(vertex.fromBufferAttribute(position, b));
+    tile.bounds.expandByPoint(vertex.fromBufferAttribute(position, c));
+  }
+  const result = [];
+  for (const {indices, bounds} of tiles.values()) {
+    const tile = new T.BufferGeometry();
+    for (const [name, attribute] of Object.entries(geometry.attributes)) tile.setAttribute(name, attribute);
+    tile.setIndex(indices);
+    tile.boundingBox = bounds;
+    tile.boundingSphere = bounds.getBoundingSphere(new T.Sphere());
+    result.push(tile);
+  }
+  return result;
+}
+
 /** A flat polygon on the ground from map points. */
 // Cut a flat sheet until no edge is longer than `most`. Triangles kilometres
 // long get wrong depths near the horizon on some GPUs with antialiasing on, and

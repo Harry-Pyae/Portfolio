@@ -92,9 +92,14 @@ function companion(name, kitPart, joint, mesh, box, limb) {
     hips.position.y = walking ? .855 + (1 - Math.cos(phase * 2)) * .012 + bounce : seat / k;
     for (let i = 0; i < 2; i++) {
       const stride = Math.sin(phase + i * Math.PI), {hip, knee, ankle} = legs[i];
-      if (walking) {
-        hip.rotation.x = -.38 * stride; knee.rotation.x = .48 * Math.max(0, -stride) + bounce * 6 * (i ? 1 : -1);
-        if (bounce) hip.rotation.x -= bounce * 3 * (i ? 1 : -1);
+      if (walking && (phase || !bounce)) {
+        hip.rotation.x = -.38 * stride; knee.rotation.x = .48 * Math.max(0, -stride);
+      } else if (walking) {
+        // Standing with a bob: both knees bend together, the hips sink, the soles stay where they are
+        // (one leg forward and one back read as feet rubbing on the ground).
+        hips.position.y = .855 - bounce;
+        knee.rotation.x = Math.acos(clamp(((.78 - bounce) ** 2 - .40 ** 2 - .38 ** 2) / (2 * .40 * .38), -1, 1));
+        hip.rotation.x = -Math.atan2(.38 * Math.sin(knee.rotation.x), .40 + .38 * Math.cos(knee.rotation.x));
       } else {
         // Plant each sole on its surface with two-bone IK.
         const drop = (seat - foot) / k, r = Math.min(reach[i] / k, Math.sqrt(Math.max(0, .775 ** 2 - drop * drop)));
@@ -147,7 +152,7 @@ function gesture(p, act, mode, s, toPartner, toDog, dogSide, still) {
     case "shy":
       g.arms = [[-.32, -.22, -1.38], [-.32, -.22, -1.38]];
       turn(toPartner, .35 + .15 * sin(.9)); g.head.x = .2; g.head.z = side * .2;
-      g.lean.x = .06; g.jiggle = .03 * w; g.bounce = .006 * Math.abs(sin(9)) * w;
+      g.lean.x = .06; g.jiggle = .03 * w; g.lean.z += .025 * sin(1.3);   // a slow sway from foot to foot
       break;
     case "laugh":
       g.arms[1] = [-.95, -.18, -2.0];
@@ -160,7 +165,7 @@ function gesture(p, act, mode, s, toPartner, toDog, dogSide, still) {
       break;
     case "excited":
       turn(toPartner, .8); g.head.x = -.04 + .04 * sin(7); g.jiggle = .045 * w;
-      g.bounce = .014 * Math.abs(sin(8)); g.arms = [[rest[0] - .2 + .12 * sin(8), .12, rest[2] - .3], [rest[0] - .2 + .12 * sin(8, 1), .12, rest[2] - .3]];
+      g.bounce = .02 * Math.abs(sin(4)); g.arms = [[rest[0] - .2 + .12 * sin(8), .12, rest[2] - .3], [rest[0] - .2 + .12 * sin(8, 1), .12, rest[2] - .3]];
       break;
     case "pet": {
       const hand = dogSide > 0 ? 0 : 1;
@@ -352,14 +357,14 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0)
     if (tr.d > width) { px = tr.x + (x - tr.x) * width / tr.d; pz = tr.z + (z - tr.z) * width / tr.d; }
     const useTrail = Math.hypot(px - x, pz - z) < Math.hypot(cx - x, cz - z);
     x = useTrail ? px : cx; z = useTrail ? pz : cz;
-    // Round the bench.
+    // Round the bench, with a body's room.
     const along = Math.cos(BENCH.yaw), across = Math.sin(BENCH.yaw);
     const u = (x - BENCH.x) * along - (z - BENCH.z) * across, v = (x - BENCH.x) * across + (z - BENCH.z) * along;
-    if (Math.abs(u) < 1.13 && Math.abs(v) < .55) {
-      if (1.13 - Math.abs(u) < .55 - Math.abs(v)) {
-        const shift = (Math.sign(u) || 1) * 1.13 - u; x += along * shift; z -= across * shift;
+    if (Math.abs(u) < 1.2 && Math.abs(v) < .62) {
+      if (1.2 - Math.abs(u) < .62 - Math.abs(v)) {
+        const shift = (Math.sign(u) || 1) * 1.2 - u; x += along * shift; z -= across * shift;
       } else {
-        const shift = (Math.sign(v) || 1) * .55 - v; x += across * shift; z += along * shift;
+        const shift = (Math.sign(v) || 1) * .62 - v; x += across * shift; z += along * shift;
       }
     }
     return out.set(x, localGround(x, z), z);
@@ -529,7 +534,9 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0)
       d.tx = seats[1].x + Math.sin(seats[1].yaw) * .9; d.tz = seats[1].z + Math.cos(seats[1].yaw) * .9;
       within(destination, d.tx, d.tz); d.tx = destination.x; d.tz = destination.z;
     }
-    const ddx = d.tx - d.x, ddz = d.tz - d.z, gap = Math.hypot(ddx, ddz);
+    // Where it heads now: its target, or first the step round something in the way.
+    if (d.via && (still || (d.viaT += dt) > 2.5 || Math.hypot(d.via[0] - d.x, d.via[1] - d.z) < .25)) d.via = null;
+    const [aimX, aimZ] = d.via || [d.tx, d.tz], ddx = aimX - d.x, ddz = aimZ - d.z, gap = Math.hypot(ddx, ddz);
     // Its own legs: it gains and loses speed, turns at a dog's rate and goes
     // the way it faces, so it curves instead of sliding.
     const top = d.act === "heel" ? 3.9 : d.act === "sniff" ? 1.1 : 1.9;
@@ -561,7 +568,15 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0)
       const moved = Math.hypot(d.x - fromX, d.z - fromZ);
       d.phase += moved * (14 - 4.5 * clamp(d.spd - 1, 0, 1));
       d.stuck = go && moved < d.spd * dt * .3 ? d.stuck + dt : 0;
-      if (d.stuck > .5 && d.act !== "heel") { d.tx = d.x; d.tz = d.z; d.stuck = 0; }
+      // On the way to one of them: round what is in the way (a step to whichever side is open), then on.
+      if (d.stuck > .4 && d.act === "nuzzle") {
+        const a = Math.atan2(d.tx - d.x, d.tz - d.z); let best = null;
+        for (const sd of [1, -1]) {
+          const px = d.x + Math.sin(a + sd * 1.3) * 1.1, pz = d.z + Math.cos(a + sd * 1.3) * 1.1; within(destination, px, pz);
+          const m = Math.hypot(destination.x - px, destination.z - pz); if (!best || m < best.m) best = {m, x: destination.x, z: destination.z};
+        }
+        d.via = [best.x, best.z]; d.viaT = 0; d.stuck = 0;
+      } else if (d.stuck > .5 && d.act !== "heel") { d.tx = d.x; d.tz = d.z; d.stuck = 0; }
     }
     const trotting = d.spd > .12;
     if (!go && !still) {
@@ -572,7 +587,7 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0)
       if (d.act === "sniff" && d.t > 1.4 && rnd() < dt * .6) { d.tx += (rnd() - .5) * 1.6; d.tz += (rnd() - .5) * 1.6; within(destination, d.tx, d.tz); d.tx = destination.x; d.tz = destination.z; }
     }
     if (dt > 0) d.turn += (clamp(wrapA(d.yaw - yawWas) / dt, -6, 6) - d.turn) * (1 - Math.exp(-8 * dt));
-    const arrived = gap < .25;
+    const arrived = gap < .25 && !d.via;
     // Their gestures. Each picks a new one every few seconds; a dog leaning
     // on someone gets a pat; one talks while the other listens.
     for (const [i, p] of people.entries()) {
@@ -625,13 +640,13 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0)
     paws.forEach(({leg, shin, foot}, i) => {
       const fore = i < 2, givePaw = cue === "paw" && i === 0 && arrived;
       if (lying) {
-        leg.rotation.x += ((fore ? -1.48 : -1.32) - leg.rotation.x) * dogBlend;
+        leg.rotation.x += ((fore ? -1.48 : 1.3) - leg.rotation.x) * dogBlend;
         const length = fore ? .15 : .11;
         shin.position.y = -length / 2; shin.scale.y = length; foot.position.y = -length;
         return;
       }
       const beat = d.phase + BEAT[i] * Math.PI * 2;
-      const swing = givePaw ? -1.42 : bow && fore ? -.90 : sitting && !fore ? -.78 : stride * Math.sin(beat);
+      const swing = givePaw ? -1.42 : bow && fore ? -.90 : sitting && !fore ? -.3 : stride * Math.sin(beat);
       leg.rotation.x += (swing - tilt - leg.rotation.x) * (gait > .2 ? 1 - Math.exp(-dt * 40) : dogBlend);
       const footAngle = leg.rotation.x + tilt;
       const jointHeight = (dog.position.y - localGround(d.x, d.z)) / 1.05 + .19 * Math.cos(tilt) - leg.position.z * Math.sin(tilt);
@@ -680,6 +695,7 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0)
     get watching() { return mode === "bench" && !!visit?.resting; },
     get mode() { return mode; }, get seated() { return !!visit?.resting; },
     get dogLabel() { return dogLabels[visit?.dogAction] || "Biscuit"; },
+    get dogDur() { return visit?.dog?.dur || 0; },
     heights: () => people && people.map(p => +new T.Box3().setFromObject(p.root).getSize(new T.Vector3()).y.toFixed(3)),
     snapshot: () => mode && {mode, ...visit, dog: {...visit.dog}}};
 }

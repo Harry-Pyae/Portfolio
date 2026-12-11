@@ -12,6 +12,7 @@
   timer, no game over.
 */
 import * as T from "../vendor/three-0.186.1/three.module.js";
+import { mergeGeometries } from "../vendor/three-0.186.1/addons/utils/BufferGeometryUtils.js";
 import { GLTFLoader } from "../vendor/three-0.186.1/addons/loaders/GLTFLoader.js";
 import { ROUTE } from "./route.js";
 import { roundaboutMouth } from "./roundabout.js";
@@ -19,16 +20,19 @@ import { createOverlook, overlookBay, overlookStation, overlookGround, overlookC
 import { returnRoads } from "./return-road.js";
 import { createWater, flowOf } from "./water.js";
 import { createCityLife } from "./city-life.js";
-import { buildCityStreets, cityEdgeRanges, onCityStreet, onParkingBay, parking } from "./city-streets.js";
+import { buildCityStreets, cityEdgeRanges, cityStation, onCityStreet, onParkingBay, parking } from "./city-streets.js";
 import { tunnelLining, refugeWidth } from "./tunnel.js";
 import { tunnelEquipment } from "./tunnel-equipment.js";
 import { poseDog } from "./dog-pose.js";
 import { wheelRig } from "./wheels.js";
 import { beaconSkerry, fallenBlossom, groundTile, roadsideProp, shoreReef, vergeFlowers } from "./roadside.js";
 import { fieldLife } from "./field-life.js";
-import { Path, Route, ribbon, dashes, merge, flat, finely, circle, ringPoint } from "./road.js";
+import { Path, Route, ribbon, dashes, merge, spatialTiles, flat, finely, circle, ringPoint } from "./road.js";
 import { seaOutline, waterOutline, groundWithHole, waterWalls, makeHeadland, parapet, cityBlocks, facadeTextures, touchesFootprint, CITY_STYLES } from "./land.js";
 import { WORDS } from "./words.js";
+import { createHarbour, onRow, clearOfRow } from "./harbour.js";
+// The harbour is drawn in plan coordinates mirrored onto this map (x -> -x).
+const onQuay = (x, z, m = 0) => onRow(-x, z, m);
 
 // Every word on screen comes from words.js; an empty string means "say nothing".
 const say = (k, fallback) => (typeof WORDS[k] === "string" && WORDS[k]) || fallback;
@@ -205,6 +209,16 @@ export async function mount(dialog, progress = () => {}) {
   // `solid` (metres, or a function of the scale), each copy is something
   // the car bumps into; `shake` lets it wobble when hit.
   const placed = [];   // every instanced piece of scenery, for window.__drive.audit()
+  function patches(list, size = 240, matrixOf = item => item) {
+    const cells = new Map();
+    for (const item of list) {
+      const { elements } = matrixOf(item);
+      const key = Math.floor(elements[12] / size) + "," + Math.floor(elements[14] / size);
+      if (!cells.has(key)) cells.set(key, []);
+      cells.get(key).push(item);
+    }
+    return cells.values();
+  }
   const instances = (name, list, cast = false, solid = 0, shake = true) => {
     const src = list.length && (vergeModels.get(name) || kitPart(name, cast));
     if (!src) return false;
@@ -233,6 +247,7 @@ export async function mount(dialog, progress = () => {}) {
   // the car is three circles along its length. A knock makes the thing
   // wobble (a post leans and rocks back), and the car stops with a thud.
   const OB = new Map(), CELL = 20, cell = (x, z) => Math.floor(x / CELL) * 100000 + Math.floor(z / CELL);
+  let harbour = null, lighthouseObj = null;
   function obstacle(x, z, r, wob = null) {
     const k = cell(x, z);
     if (!OB.has(k)) OB.set(k, []);
@@ -358,7 +373,8 @@ export async function mount(dialog, progress = () => {}) {
   // Ground (with a hole for the water), the sea and the river below it
   // behind stone banks, the meadow, the city's ground.
   mats.ground.map = mats.meadow.map = groundTile(false);
-  add(finely(groundWithHole(water, [-4100, -2100, 1900, 3900], -.05)), mats.ground);
+  const ground = finely(groundWithHole(water, [-4100, -2100, 1900, 3900], -.05));
+  for (const tile of spatialTiles(ground, 800)) add(tile, mats.ground);
   add(finely(flat(water, -WATER)), mats.sea);
   const bankMat = new T.MeshLambertMaterial({ color: PALETTES.day.rock, side: T.DoubleSide });
   add(waterWalls(water, WATER), bankMat);
@@ -397,7 +413,10 @@ export async function mount(dialog, progress = () => {}) {
       const runs = p === meadow ? cityEdgeRanges(p,side,start,end) : [[start,end]];
       for (const [a,b] of runs) paint.push(ribbon(p,a,b,side*3.625-.075,side*3.625+.075,.1,.5));
     }
-    add(merge(paint),mats.mark);
+    const markings = merge(paint);
+    if (p === meadow) {
+      for (const tile of spatialTiles(markings, 270)) add(tile, mats.mark);
+    } else add(markings, mats.mark);
   }
   add(ribbon(ring,0,ring.length,-4.2,4.2,.085,.5),mats.road);
   add(ribbon(ring,0,ring.length,4.2,5.9,.055,.5),mats.verge);
@@ -453,7 +472,7 @@ export async function mount(dialog, progress = () => {}) {
         float layer = (1.0 - smoothstep(.025, .115, vein)) * fade * vBedding.y;
         vec4 diffuseColor = vec4(diffuse * vHill * mix(vec3(1.0), vec3(.79,.82,.83), layer), opacity);`);
     };
-    add(headland.geometry, hillMat, true);
+    for (const tile of spatialTiles(headland.geometry, 240)) add(tile, hillMat, true);
     add(mergeBoxes(headland.lids), lidMat);
     // A concrete portal at each mouth (outward is the kit's +z), or the old
     // rock face with the arch cut through it.
@@ -536,7 +555,9 @@ export async function mount(dialog, progress = () => {}) {
         }
       }
     }
-    instances("TreePine", pines); instances("Rock", stones); instances("Bush", hillsideShrubs);
+    for (const [name,list] of [["TreePine",pines],["Rock",stones],["Bush",hillsideShrubs]]) {
+      for (const patch of patches(list)) instances(name,patch);
+    }
   }
   // Day and night for the land: the hill's two colours, the banks, the
   // city's windows (lit at night).
@@ -666,17 +687,21 @@ export async function mount(dialog, progress = () => {}) {
     const ok = (x, z, half) => roadGap(x, z) - half > 4 && river.nearest(x, z).dist > R.terrain.riverWidth / 2 + half + 9 &&
       dry(x, z, half + 8) && hillAt(x, z) < .05 && Math.hypot(x - tx, z - tz) > 22 + half;
     const tall = (x, z) => Math.max(0, 1 - Math.hypot(x - tx, z - tz) / 260);
-    const blocks = cityBlocks(R.terrain.city, ok, tall);
+    // In plan coordinates (x mirrored); a lot clearOfRow steps back keeps its new footprint.
+    const blocks = cityBlocks(R.terrain.city, ok, tall, (b) => { const p = { ...b, x: -b.x }; if (!clearOfRow(p)) return false; Object.assign(b, p, { x: b.x, yaw: p.yaw === 0 ? 0 : b.yaw }); return true; });
     cityBoxes = blocks.boxes;
     // Each facade style its own material (CITY_STYLES, land.js); the trims
     // (street bands, parapets, roof tanks) one vertex-coloured material.
     blocks.styles.forEach((g, i) => { if (g) add(g, styleMats[i], true); });
     if (blocks.trims.length) {
-      const trim = new T.InstancedMesh(new T.BoxGeometry(), trimMat, blocks.trims.length);
+      const trimBox = new T.BoxGeometry();
       const colour = new T.Color();
-      blocks.trims.forEach((p, i) => { trim.setMatrixAt(i, p.matrix); trim.setColorAt(i, colour.set(p.colour)); });
-      trim.castShadow = trim.receiveShadow = true;
-      world.add(trim);
+      for (const patch of patches(blocks.trims, 150, piece => piece.matrix)) {
+        const trim = new T.InstancedMesh(trimBox, trimMat, patch.length);
+        patch.forEach((p, i) => { trim.setMatrixAt(i, p.matrix); trim.setColorAt(i, colour.set(p.colour)); });
+        trim.castShadow = trim.receiveShadow = true;
+        world.add(trim);
+      }
     }
     for (const b of blocks.boxes) buildingObstacle(b);
     const tower = kitPart("Tower");
@@ -808,6 +833,29 @@ export async function mount(dialog, progress = () => {}) {
           }
         }
       }
+      // Nothing growing out of the quay's setts.
+      for (const list of [tufts, meadowBlooms, ridgeBlooms, kinds.Bush, kinds.Rock]) {
+        const keep = list.filter((m) => !onQuay(m.elements[12], m.elements[14], 2)); list.length = 0; list.push(...keep);
+      }
+      // The wool a little lighter on top and darker underneath (+3% / -5%, the
+      // light parts only, so the face stays as it was).
+      const fleece = kitPart("Sheep", true);
+      if (fleece) {
+        fleece.updateMatrixWorld(true);
+        const fb = new T.Box3().setFromObject(fleece), v = new T.Vector3();
+        fleece.traverse((part) => {
+          const c = part.material?.color;
+          if (!part.isMesh || !c || c.r + c.g + c.b <= 1.8) return;
+          const g = part.geometry = part.geometry.clone(), pos = g.attributes.position, k = [];
+          for (let i = 0; i < pos.count; i++) {
+            v.fromBufferAttribute(pos, i).applyMatrix4(part.matrixWorld);
+            const t = .95 + .08 * clamp((v.y - fb.min.y) / (fb.max.y - fb.min.y || 1), 0, 1); k.push(t, t, t);
+          }
+          g.setAttribute("color", new T.Float32BufferAttribute(k, 3));
+          part.material = Object.assign(part.material.clone(), { vertexColors: true });
+        });
+        vergeModels.set("Sheep", fleece);
+      }
       fields.register("Sheep", sheep, instances("Sheep", sheep, true));
       fields.register("Cow", cows, instances("Cow", cows, true));
       instances("HayBale", bales, true, 1.1, false);
@@ -846,13 +894,8 @@ export async function mount(dialog, progress = () => {}) {
       for (const [list, poppies] of [[meadowBlooms, true], [ridgeBlooms, false]]) {
         // A single bounds around the entire route submits every petal even
         // from the city. Each patch shares the same flower geometry.
-        const geometry = vergeFlowers(poppies), patches = new Map();
-        for (const matrix of list) {
-          const key = Math.floor(matrix.elements[12] / 240) + "," + Math.floor(matrix.elements[14] / 240);
-          if (!patches.has(key)) patches.set(key, []);
-          patches.get(key).push(matrix);
-        }
-        for (const patch of patches.values()) {
+        const geometry = vergeFlowers(poppies);
+        for (const patch of patches(list)) {
           const bed = new T.InstancedMesh(geometry, flowerMat, patch.length);
           patch.forEach((matrix, i) => { bed.setMatrixAt(i, matrix); placed.push({ name: "Wildflowers", M: matrix }); });
           bed.receiveShadow = true;
@@ -874,11 +917,13 @@ export async function mount(dialog, progress = () => {}) {
         }
       }
       for (const [name, list] of Object.entries(kinds)) {
-        if (name === "Bush") fields.register(name, list, instances(name, list));
-        else if (name === "Rock") instances(name, list, false, (s) => 1.1 * s, false);
-        else instances(name, list, false, (s) => .45 * s);        // the trunk; the crown shakes
+        for (const patch of patches(list)) {
+          if (name === "Bush") fields.register(name, patch, instances(name, patch));
+          else if (name === "Rock") instances(name, patch, false, (s) => 1.1 * s, false);
+          else instances(name, patch, false, (s) => .45 * s);
+        }
       }
-      instances("Tuft", tufts);
+      for (const patch of patches(tufts)) instances("Tuft", patch);
       // A fence is a row of circles along its rails, and the whole length
       // of rail rocks when knocked.
       const rails = instances("Fence", fence);
@@ -989,15 +1034,18 @@ export async function mount(dialog, progress = () => {}) {
   // a soft glow round the sun. It follows the camera and draws behind all.
   const sky = new T.Mesh(new T.SphereGeometry(2500, 32, 16), new T.ShaderMaterial({
     side: T.BackSide, depthWrite: false, fog: false,
-    uniforms: { top: { value: new T.Color() }, horizon: { value: new T.Color() }, sun: { value: SUN.clone().normalize() }, glow: { value: 1 }, sunset: { value: 0 } },
+    uniforms: { top: { value: new T.Color() }, horizon: { value: new T.Color() }, sun: { value: SUN.clone().normalize() }, glow: { value: 1 }, sunset: { value: 0 }, haze: { value: 0 } },
     vertexShader: "varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-    fragmentShader: `uniform vec3 top; uniform vec3 horizon; uniform vec3 sun; uniform float glow; uniform float sunset; varying vec3 vDir;
+    fragmentShader: `uniform vec3 top; uniform vec3 horizon; uniform vec3 sun; uniform float glow; uniform float sunset; uniform float haze; varying vec3 vDir;
       void main() {
         float h = clamp(vDir.y, 0.0, 1.0);
         vec3 c = mix(horizon, top, smoothstep(0.0, 0.6, pow(h, 0.8)));
         float s = max(dot(mix(vDir,normalize(vDir),sunset),sun),0.0);
         c += glow * (vec3(1.0, 0.93, 0.78) * pow(s, 24.0) * 0.35 + vec3(1.0, 0.98, 0.9) * pow(s, 900.0) * 1.2);
         c = mix(c,vec3(1.0,.86,.55),sunset*smoothstep(.99976,.99985,dot(normalize(vDir),sun)));
+        // A faint warm haze low on the horizon, on the sun's side.
+        float toSun = max(dot(normalize(vDir.xz + 1e-4), normalize(sun.xz + 1e-4)), 0.0);
+        c = mix(c, c * vec3(1.06, 1.0, 0.9) + vec3(0.02, 0.012, 0.0), haze * pow(1.0 - h, 5.0) * toSun * toSun);
         gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>
       }`
@@ -1051,7 +1099,7 @@ export async function mount(dialog, progress = () => {}) {
   if (kit) {
     // The coast: a lighthouse past the tunnel, its beam turning at night,
     // and sailboats out on the water.
-    const lh = kitPart("Lighthouse");
+    const lh = kitPart("Lighthouse"); lighthouseObj = lh;
     if (lh) {
       // On the dry crown of the offshore skerry.
       const L = lighthouseAt;
@@ -1097,6 +1145,13 @@ export async function mount(dialog, progress = () => {}) {
       const b = kitPart("Balloon", false); if (!b) return;
       b.position.set(x, y, z); b.scale.setScalar(1.4 - i * .15); world.add(b); life.balloons.push(b);
     });
+  }
+  if (kit) {
+    // The cove lies on the road's sea side: whichever side is water here.
+    const sL = meadow.nearest(lighthouseAt.x, lighthouseAt.z).s, probe = meadow.point(sL, 16), side = wet(probe.x, probe.z) ? 1 : -1;
+    harbour = createHarbour({ world, scene, kitPart, obstacle, water: WATER, sky, lights: [hemi, sun], name: say("harborGrill", "Harbor Grill"), skerry, lighthouse: lighthouseObj, lighthouseAt,
+      roadPoint: (s, d) => meadow.point(s, side * d), sLighthouse: sL,
+      road: mats.road, junction: ((p) => ({ x: -p.x, z: p.z }))(meadow.sample(cityStation(meadow, 1623))) });   // in plan coordinates
   }
   // A flock of birds wheeling overhead, and butterflies near the road by day.
   {
@@ -1390,6 +1445,7 @@ export async function mount(dialog, progress = () => {}) {
       g.add(top);
     }
     g.scale.set(...shape.s);
+    g.userData.paint = paintHex;
     g.userData.len = 4.4 * shape.s[2]; g.userData.wid = 1.9 * shape.s[0];
     ownTail(g);
     return g;
@@ -1440,10 +1496,11 @@ export async function mount(dialog, progress = () => {}) {
     }
   }
   // The nearest spot to (x, z) where a post stands clear of every road, bay, building and other post.
+  // A free spot near (x, z) for a junction post (.12 m round): its edge CLEARANCE off any road.
   const spot = (x, z) => {
     for (let r = 0; r < 12; r += .4) for (let a = 0, n = r ? 24 : 1; a < n; a++) {
       const px = x + Math.cos(a / n * Math.PI * 2) * r, pz = z + Math.sin(a / n * Math.PI * 2) * r, m = meadow.nearest(px, pz), q = meadow.sample(m.s);
-      if (roadGap(px, pz) < .8 || onCityStreet(px, pz, .7) || onParkingBay(parkingBays, m.s, (px - q.x) * -q.tz + (pz - q.z) * q.tx) || cityBoxes.some((b) => touchesFootprint(px, pz, .4, b))) continue;
+      if (roadGap(px, pz) < CLEARANCE + .12 || onCityStreet(px, pz, .7) || onParkingBay(parkingBays, m.s, (px - q.x) * -q.tz + (pz - q.z) * q.tx) || cityBoxes.some((b) => touchesFootprint(px, pz, .4, b))) continue;
       let taken = false;
       for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of OB.get(cell(px + i * CELL, pz + j * CELL)) || []) if (!o.box && Math.hypot(o.x - px, o.z - pz) < o.r + .7) taken = true;
       if (!taken) return { x: px, z: pz };
@@ -1461,9 +1518,33 @@ export async function mount(dialog, progress = () => {}) {
   // Submit repeated parts together per bank. Keep each car's own rear
   // lamps and collision pivot so its lights and bump response stay local.
   function batchParked(cars) {
+    if (!cars.length) return;
+    const lod = new T.LOD(), close = new T.Group(), farParts = [];
+    lod.name = "Parked bank";
+    const centre = new T.Vector3();
+    for (const car of cars) centre.add(car.position);
+    centre.divideScalar(cars.length);
+    lod.position.copy(centre);
+    close.position.copy(centre).negate();
+    let radius = 0;
     const batches = new Map(), painted = new T.MeshPhongMaterial({ specular: "#383838", shininess: 36 });
     for (const car of cars) {
       car.updateMatrixWorld(true);
+      radius = Math.max(radius, centre.distanceTo(car.position));
+      // At street distance the paint, glass, tyres and profile read as one silhouette.
+      const part = (geometry, colour) => {
+        geometry.applyMatrix4(car.matrixWorld).translate(-centre.x, -centre.y, -centre.z);
+        const rgb = new T.Color(colour), colours = new Float32Array(geometry.attributes.position.count * 3);
+        for (let i = 0; i < colours.length; i += 3) rgb.toArray(colours, i);
+        geometry.setAttribute("color", new T.BufferAttribute(colours, 3));
+        farParts.push(geometry);
+      };
+      part(new T.BoxGeometry(1.82,.64,4.13).translate(0,.59,0), car.userData.paint);
+      part(new T.BoxGeometry(1.53,.58,2.14).translate(0,1.17,-.15), "#313a41");
+      part(new T.BoxGeometry(1.56,.10,2.16).translate(0,1.50,-.15), car.userData.paint);
+      for (const x of [-.84,.84]) for (const z of [-1.31,1.31]) {
+        part(new T.CylinderGeometry(.32,.32,.21,8).rotateZ(Math.PI/2).translate(x,.33,z), "#242329");
+      }
       const inverse = car.matrixWorld.clone().invert(), slots = [], lamps = [];
       car.traverse(part => {
         if (!part.isMesh) return;
@@ -1495,8 +1576,14 @@ export async function mount(dialog, progress = () => {}) {
         if (colour) mesh.setColorAt(i, colour);
       }
       mesh.name = "Parked"; mesh.castShadow = mesh.receiveShadow = true;
-      world.add(mesh);
+      close.add(mesh);
     }
+    const far = new T.Mesh(mergeGeometries(farParts), new T.MeshLambertMaterial({ vertexColors: true }));
+    for (const part of farParts) part.dispose();
+    far.castShadow = far.receiveShadow = true;
+    lod.addLevel(close, 0);
+    lod.addLevel(far, radius + 55, .1);
+    world.add(lod);
   }
   world.add(tractor.mesh);
   // The ducks cross from the river side (the right, +d) to the left (-d).
@@ -1605,7 +1692,7 @@ export async function mount(dialog, progress = () => {}) {
     updateLight();
     const previousTractorS = tractor.s;
     updateOthers(dt);
-    const c = state.auto ? autopilot(dt) : manual();
+    const c = state.auto ? autopilot(dt) : manual(dt);
     drive(dt, c, previousTractorS);
     collide();
     car.spin(state.v * dt);
@@ -1624,6 +1711,7 @@ export async function mount(dialog, progress = () => {}) {
   }
   // What carries on whether the player is driving or out walking.
   function living(dt) {
+    harbour?.frame(dt, { mix: state.mix, car: { x: state.x, z: state.z, v: state.v }, still: reduced() });
     if (!reduced()) for (const cl of clouds) { cl.position.x -= dt * 3; if (cl.position.x < -2600) cl.position.x = 200; }
     // Sitting on the terrace bench by day, time runs on to the golden hour.
     const lapse = overlook?.watching && state.clock > .02 && state.clock < .47 ? 24 : 1;
@@ -1650,9 +1738,25 @@ export async function mount(dialog, progress = () => {}) {
 
   /* ---- controls ------------------------------------------------------ */
 
-  function manual() {
-    return { steer: clamp((input.right - input.left) + input.wheel, -1, 1) };
+  // Steering: the keys ramp the wheel in over .25 s and back over .18 s
+  // (reversing passes through the centre); the stick has an 8% dead zone and
+  // an expo of 1.6, so small corrections stay small. Measured on a slalom
+  // bench: peak yaw at 14 m/s 1.36 -> 0.82 rad/s on the keys.
+  // Let go of the stick and its wheel comes back over .18 s, as the keys do;
+  // pushed further it follows at once. Brake held: gentle for .4 s, then firm.
+  let keyWheel = 0, stickWheel = 0, brakeT = 0;
+  function manual(dt = 0) {
+    const want = input.right - input.left;
+    const out = want !== 0 && (keyWheel === 0 || Math.sign(want) === Math.sign(keyWheel)) && Math.abs(want) > Math.abs(keyWheel);
+    const r = dt / (out ? .25 : .18);
+    keyWheel += clamp(want - keyWheel, -r, r);
+    const a = Math.abs(input.wheel), stick = a < .08 ? 0 : Math.sign(input.wheel) * ((a - .08) / .92) ** 1.6;
+    const back = Math.abs(stick) < Math.abs(stickWheel) || stick * stickWheel < 0;
+    stickWheel = back ? stickWheel + clamp(stick - stickWheel, -dt / .18, dt / .18) : stick;
+    return { steer: clamp(keyWheel + stickWheel, -1, 1) };
   }
+  // Full lock shrinks with speed above 15 km/h, to 45% at the top.
+  const lockAt = (v) => 1 - .55 * clamp((Math.abs(v) - 15 / 3.6) / (18 - 15 / 3.6), 0, 1);
 
   function autopilot(dt) {
     // Speed: easy on bends, slow on the ring, and stop for whatever is ahead.
@@ -1841,13 +1945,15 @@ export async function mount(dialog, progress = () => {}) {
     // Braking, or the stick pulled the other way while moving: firm.
     // Speeding up: eases off near the top. Let go: a gentle roll to a stop.
     const against = state.v * want < 0 || (want === 0 && (input.brake || c.want != null));
-    const rate = against || state.ended ? 4.5 : Math.abs(want) > Math.abs(state.v) ? 1 + 2.6 * (1 - Math.abs(state.v) / top) : c.want != null ? 3.6 : 1.6;   // the autopilot brakes as hard as a driver would
+    brakeT = input.brake ? brakeT + dt : 0;
+    const rate = against || state.ended ? (input.brake && !state.ended ? (brakeT < .4 ? 3 : 7) : 4.5) : Math.abs(want) > Math.abs(state.v) ? 1 + 2.6 * (1 - Math.abs(state.v) / top) : c.want != null ? 3.6 : 1.6;   // the autopilot brakes as hard as a driver would
     state.v += clamp(dv, -rate * dt, rate * dt);
     // Wheel angle at full lock. The autopilot's pursuit is tuned to the first rule;
     // the player's turns tighter at low and middle speeds and the same at the top
     // (0 / 5 / 10 / 18 m/s: .58 / .51 / .36 / .20 rad, was .55 / .37 / .28 / .20).
     const delta = state.auto ? state.steer * .55 / (1 + Math.abs(state.v) / 10)
-      : state.steer * .58 / (1 + (state.v / 13) ** 2);
+      : state.steer * .58 / (1 + (state.v / 13) ** 2) * lockAt(state.v);
+    const yaw0 = state.yaw;
     state.yaw -= state.v / 2.84 * Math.tan(delta) * dt;
     state.vd = 0;
     const nx = state.x + Math.sin(state.yaw) * state.v * dt, nz = state.z + Math.cos(state.yaw) * state.v * dt;
@@ -1859,6 +1965,7 @@ export async function mount(dialog, progress = () => {}) {
     const ob = obstacleAt(nx, nz, state.yaw);
     state.wall = !!(ob || solid(nx, nz));
     if (state.wall) {
+      state.yaw = yaw0;   // blocked, so it doesn't turn either: turning on the spot swung its nose into a post and wedged it
       // A real knock: it thuds, the view jolts and the post rocks. A gentle
       // touch just stops the car.
       if (Math.abs(state.v) > 1.5 && state.cooldown === 0) {
@@ -1926,7 +2033,7 @@ export async function mount(dialog, progress = () => {}) {
     if (best.p !== state.path) enter(best.p, s); else state.s = s;
     const off = Math.abs(state.d) > edgeFor(state.path, state.s, state.d) + .6 && !onCityStreet(state.x, state.z) &&
       !(Math.hypot(state.x-rc[0],state.z-rc[1]) < rr+55 && mouthOutlines.some(poly=>inPoly(poly,state.x,state.z))) &&
-      !(state.path === meadow && onParkingBay(parkingBays,s,state.d));
+      !(state.path === meadow && onParkingBay(parkingBays,s,state.d)) && !onQuay(state.x, state.z, 1);
     if (off && !state.offroad) toast("verge", say("verge", "The verge, gently."));
     state.offroad = off;
   }
@@ -2424,6 +2531,7 @@ export async function mount(dialog, progress = () => {}) {
     hornAt = now; stats.honks++;
     hornSound = hornNoise(370, 466, .09, 1.5);
     honkReact();
+    harbour?.honk(state);
   }
   function hornUp() {
     const h = hornSound; hornSound = null;
@@ -2563,12 +2671,41 @@ export async function mount(dialog, progress = () => {}) {
   const goldTop = new T.Color("#626e99"), goldHaze = new T.Color("#ffc190"), goldSun = new T.Color("#ffc88e"),
     goldSky = new T.Color("#ffe9d3"), goldGround = new T.Color("#ac997e");
   let camReady = false, camYaw = 0, tubeK = 0;
+  // The chase camera looks a little into bends (at most 3 degrees), lags more
+  // at speed and widens by up to 4 degrees; none of it under reduced motion.
+  const BEND = 3 * Math.PI / 180, WIDEN = 4;
+  let camTurn = 0, camLean = 0, camFast = 0, camYawWas = null;
   const tubeAt = new T.Vector3();
+  // The body's springs (k 110, critically damped: it settles without swinging
+  // back): it rolls in corners (at most 1.8 degrees, reached at 9 m/s/s across,
+  // so a small correction stays small), pitches under braking and acceleration
+  // (1.5), and bobs once over a kerb or a knock.
+  // The body only, never the camera; nothing under reduced motion or on foot.
+  const BODY = { k: 110, c: 2 * Math.sqrt(110), roll: 1.8 * Math.PI / 180, pitch: 1.5 * Math.PI / 180 };
+  const body = { r: 0, rv: 0, p: 0, pv: 0, y: 0, yv: 0, v: 0, yaw: 0, off: false, knock: 0 };
+  function bodyStep(dt) {
+    const b = body, still = !dt || reduced() || !!overlook?.mode;
+    if (still) { b.r = b.rv = b.p = b.pv = b.y = b.yv = 0; }
+    else {
+      const h = Math.min(dt, .05), yr = Math.atan2(Math.sin(state.yaw - b.yaw), Math.cos(state.yaw - b.yaw)) / h, acc = (state.v - b.v) / h;
+      const tr = clamp(state.v * yr / 9, -1, 1) * BODY.roll, tp = clamp(-acc / 4.5, -1, 1) * BODY.pitch;
+      if ((state.offroad !== b.off || state.rollT > b.knock) && Math.abs(state.v) > 2) b.yv -= .7 * Math.min(Math.abs(state.v) / 10, 1);
+      for (let n = Math.ceil(h / (1 / 120)), i = 0; i < n; i++) {
+        const k = h / n;
+        b.rv += (BODY.k * (tr - b.r) - BODY.c * b.rv) * k; b.r += b.rv * k;
+        b.pv += (BODY.k * (tp - b.p) - BODY.c * b.pv) * k; b.p += b.pv * k;
+        b.yv += (-BODY.k * b.y - BODY.c * b.yv) * k; b.y += b.yv * k;
+      }
+    }
+    b.v = state.v; b.yaw = state.yaw; b.off = state.offroad; b.knock = state.rollT || 0;
+    car.body(clamp(b.r, -BODY.roll, BODY.roll), clamp(b.p, -BODY.pitch, BODY.pitch), clamp(b.y, -.05, .05));
+  }
   function draw(dt = 0) {
     const p = { x: state.x, z: state.z }, yaw = state.yaw;
     car.group.position.set(p.x, 0, p.z);
     car.group.rotation.y = yaw;
     car.group.rotation.z = roll(state.rollT);
+    if (car.body) bodyStep(dt);
     car.steer?.(state.steer, state.auto);
     car.dog(state, dt);
     // The sun by day and the moon by night light the world; near the
@@ -2596,11 +2733,17 @@ export async function mount(dialog, progress = () => {}) {
       // Behind the car, turned by however far the view has been turned. The
       // car's own heading is followed gently; the look is not smoothed.
       let dy = yaw - camYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-      camYaw += dy * (camReady && !reduced() ? ease(dt, .2) : 1);
+      const calm = !camReady || reduced() || !dt;
+      camFast = calm ? 0 : clamp(Math.abs(state.v) / 18, 0, 1);
+      camYaw += dy * (calm ? 1 : ease(dt, .14 + .12 * camFast));
+      const turn = calm || camYawWas == null ? 0 : Math.atan2(Math.sin(yaw - camYawWas), Math.cos(yaw - camYawWas)) / dt;
+      camYawWas = yaw;
+      camTurn += (turn - camTurn) * (calm ? 1 : ease(dt, .35));
+      camLean = calm ? 0 : clamp(camTurn * .3, -BEND, BEND) * Math.min(1, Math.abs(state.v) / 6);
       const ang = camYaw + state.look, el = clamp(.25 + state.pitch, .06, .8), r = 9.3;
       const fx = Math.sin(ang), fz = Math.cos(ang);
       camPos.set(p.x - fx * r * Math.cos(el), 1.3 + r * Math.sin(el), p.z - fz * r * Math.cos(el));
-      camLook.set(p.x + fx * 7, 1.3, p.z + fz * 7);
+      camLook.set(p.x + Math.sin(ang + camLean) * 7, 1.3, p.z + Math.cos(ang + camLean) * 7);
       if (state.path === meadow && state.s >= sCity) keepCameraInStreet();
       // In the tunnel: low, close behind, inside the tube (above it the hill
       // is an empty shell). Blends in from 8 m before the portal and out
@@ -2623,6 +2766,8 @@ export async function mount(dialog, progress = () => {}) {
       camLook.copy(overlook.focus);
     }
     camera.position.copy(camPos);
+    const fov = 62 + (state.cam === "chase" && !overlook?.mode ? Math.round(WIDEN * camFast * camFast * 4) / 4 : 0);
+    if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
     if (state.bump > 0 && !reduced()) {
       const a = (state.bump / .35) * (.04 + .14 * (state.shake || 0));
       camera.position.y += Math.sin(state.bump * 70) * a; camera.position.x += Math.sin(state.bump * 53) * a * .6;
@@ -2636,6 +2781,7 @@ export async function mount(dialog, progress = () => {}) {
     if (lightsOn !== (overlook?.mode ? 0 : 1)) { lightsOn = overlook?.mode ? 0 : 1; car.lights(state.mix, lightsOn); }
 
     paintTheme();
+    harbour?.reflect(renderer, camera, tier > 0);
     renderer.render(scene, camera);
     hud();
   }
@@ -2679,6 +2825,9 @@ export async function mount(dialog, progress = () => {}) {
     sky.material.uniforms.top.value.set(SKY.day[0]).lerp(new T.Color(SKY.night[0]), m);
     sky.material.uniforms.horizon.value.copy(c("fog"));
     sky.material.uniforms.glow.value = 1 - m;
+    // By day the zenith a touch deeper, and the haze toward the sun.
+    sky.material.uniforms.top.value.multiplyScalar(1 - .04 * (1 - m));
+    sky.material.uniforms.haze.value = 1 - m;
     scene.fog.color.copy(c("fog"));
     hemi.color.copy(c("hemiSky")); hemi.groundColor.copy(c("hemiGround"));
     sun.color.set(m > .5 ? "#9fb4dc" : "#fff3dc");
@@ -2755,17 +2904,29 @@ export async function mount(dialog, progress = () => {}) {
   // Parking is forgiving: the car's middle inside the painted bays (0.8 m of
   // grace at the ends, 0.7 m either side of the stall band), within about
   // 35 degrees of the road, and all but stopped.
+  // Out of the car only once it has stopped, inside the bay's lines, square to them.
   function canPark() {
-    if (!overlook || !state.started || state.ended || state.auto || state.path!==meadow || Math.abs(state.v)>.8) return false;
+    if (!overlook || !state.started || state.ended || state.auto || state.path!==meadow || Math.abs(state.v)>.15) return false;
     const off = overlookBay.side*state.d, q = meadow.sample(state.s);
     const along = Math.abs(Math.sin(state.yaw)*q.tx + Math.cos(state.yaw)*q.tz);
-    return state.s>overlookBay.start-.8 && state.s<overlookBay.end+.8 && off>parking.inner-.7 && off<parking.outer+.7 && along>.82;
+    return state.s>overlookBay.start+.6 && state.s<overlookBay.end-.6 && off>parking.inner+.35 && off<parking.outer-.35 && along>.94;
   }
   function dogMenu(open) {
     dogActions.hidden=!open;dogButton.setAttribute("aria-expanded",String(open));
   }
   function showControl(button,visible) {
     if (button.hidden!==!visible) button.hidden=!visible;
+  }
+  // The dog's pill while it does what was asked: its name stays, small, over what it is doing,
+  // and a hairline under it runs down for as long as it keeps doing it.
+  function doingPill(btn, name, label, dur) {
+    const acting = !!label && label !== name, text = acting ? label : name;
+    if (btn.textContent === text) return;
+    btn.textContent = text;
+    btn.classList.remove("is-doing");
+    if (acting) { btn.dataset.who = name; btn.style.setProperty("--dur", `${Math.max(1, dur || 3).toFixed(2)}s`); void btn.offsetWidth; btn.classList.add("is-doing"); }
+    else delete btn.dataset.who;
+    btn.animate?.(reduced() ? [{ opacity: .6 }, { opacity: 1 }] : [{ filter: "blur(2px)", opacity: .6 }, { filter: "blur(0px)", opacity: 1 }], { duration: 200, easing: "cubic-bezier(.23, 1, .32, 1)" });
   }
   function syncOuting() {
     const mode=overlook.mode;
@@ -2784,7 +2945,7 @@ export async function mount(dialog, progress = () => {}) {
     showControl(outingAction,!!label);
     if (outingAction.textContent!==label) outingAction.textContent=label;
     showControl(dogButton,true);
-    if (dogButton.textContent!==overlook.dogLabel) dogButton.textContent=overlook.dogLabel;
+    doingPill(dogButton, "Biscuit", overlook.dogLabel, overlook.dogDur);
     showControl(reboard,overlook.canReturn());
   }
   function endOuting() {
@@ -3499,6 +3660,43 @@ function kitWagon(g) {
   // the inside view, and lights that come on at night.
   if (!g) return null;
   const rig = wheelRig(g);
+  // Tyre sidewalls a shade lighter than the tread, rims a faint metallic
+  // grey: a colour on each tyre's own vertices (the axle is x, so a
+  // sidewall's normal points along x). No new geometry or draw calls.
+  {
+    let tyre = null, rim = null;
+    g.traverse((o) => {
+      let p = o; while (p && p !== g && !/^Wheel(FL|FR|RL|RR)\d*$/.test(p.name)) p = p.parent;
+      if (!o.isMesh || !p || p === g) return;
+      const n = o.material.name;
+      if (n === "Tyre") {
+        tyre ||= Object.assign(o.material.clone(), { vertexColors: true });
+        const nrm = o.geometry.attributes.normal;
+        if (nrm && !o.geometry.attributes.color) {
+          const col = new Float32Array(nrm.count * 3);
+          for (let i = 0; i < nrm.count; i++) {
+            const side = clamp((Math.abs(nrm.getX(i)) - .55) / .35, 0, 1), k = .94 + .66 * side;
+            col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = k;
+          }
+          o.geometry.setAttribute("color", new T.BufferAttribute(col, 3));
+        }
+        o.material = tyre;
+      } else if (n === "Alloy") {
+        // The face between the spokes is shaded dark by how deep it sits, so the
+        // five spokes read and are seen to turn (its face stands at .13 of the
+        // alloy's .09 to .153, the spoke tops at .153).
+        const p = o.geometry.attributes.position;
+        if (p && !o.geometry.userData.spokes) {
+          o.geometry.userData.spokes = true; o.geometry.computeBoundingBox(); const { min, max } = o.geometry.boundingBox, out = max.x > -min.x, col = new Float32Array(p.count * 3);
+          for (let i = 0; i < p.count; i++) { const k = .3 + .7 * clamp(((out ? p.getX(i) - min.x : max.x - p.getX(i)) / (max.x - min.x) - .64) / .36, 0, 1); col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = k; }
+          o.geometry.setAttribute("color", new T.BufferAttribute(col, 3));
+        }
+        rim ||= Object.assign(o.material.clone(), { shininess: 54, vertexColors: true });
+        if (rim.specular) rim.specular.set("#585c62");
+        o.material = rim;
+      }
+    });
+  }
   const lowerWindow = wagonWindows(g);
   const get = (n) => g.getObjectByName(n);
   const dog = get("Dog"), neck = get("DogNeck"), fill = get("DogNeckFill");
@@ -3564,8 +3762,18 @@ function kitWagon(g) {
     wristQ.slerpQuaternions(from.q, to.q, k).slerp(third.q, k2).premultiply(dog.quaternion);
     palm.quaternion.copy(sh.quaternion).multiply(el.quaternion).invert().multiply(wristQ);
   }
+  // The body on its springs: everything but the wheels hangs from a pivot at
+  // axle height, so the body can roll and pitch over wheels that stay put.
+  const H = .45, shell = new T.Group(), inner = new T.Group();
+  shell.name = "BodyPivot"; shell.position.y = H; inner.position.y = -H; shell.add(inner);
+  const isWheel = (o) => { let hit = false; o.traverse((c) => { if (/^Wheel(FL|FR|RL|RR)\d*$/.test(c.name)) hit = true; }); return hit; };
+  for (const o of [...g.children]) if (!isWheel(o)) inner.add(o);
+  g.add(shell);
   return {
     group: g,
+    inner,
+    // Roll (z), pitch (x, + is nose down) and a bob, in radians and metres.
+    body(roll, pitch, bob) { shell.rotation.set(pitch, 0, roll); shell.position.y = H + bob; },
     spin(distance) { rig.spin(distance); },
     steer(s, auto) {
       rig.steer(-s * .4);
@@ -3578,8 +3786,8 @@ function kitWagon(g) {
       const c = crew[auto ? "BuddyDrive" : "PlayerDrive"];
       if (!c || !c.el || !c.er) return;
       g.updateMatrixWorld(true);
-      reach(c.sl, c.el, g.worldToLocal(wheel.localToWorld(grip.copy(RIM_L))), 1);
-      reach(c.sr, c.er, g.worldToLocal(wheel.localToWorld(grip.copy(RIM_R))), -1);
+      reach(c.sl, c.el, inner.worldToLocal(wheel.localToWorld(grip.copy(RIM_L))), 1);
+      reach(c.sr, c.er, inner.worldToLocal(wheel.localToWorld(grip.copy(RIM_R))), -1);
     },
     // Biscuit leans out of the window on the open road; whoever holds the
     // dog holds on while it does, and now and then strokes its back.

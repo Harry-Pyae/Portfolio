@@ -29,8 +29,15 @@ export function roundaboutMouth(path, end, opposite, ring, centre, radius) {
   const mid = angle(last.centre);
   const angleSide = side => Math.sign(Math.sin(angle(rowPoint(last,side,0))-mid));
   const polar = (a,r) => new Vector2(origin.x+Math.cos(a)*r,origin.y-Math.sin(a)*r);
-  const spread = 24*Math.PI/180;
-  const endAngle = side => mid + angleSide(side)*spread;
+  // The flare reaches 24 deg round the ring each way, or further where a road meets the ring
+  // further round, so its lanes never run off onto the verge.
+  const turn = v => { const d = angle(v)-mid; return Math.atan2(Math.sin(d),Math.cos(d)); };
+  const tips = [path, opposite].filter(Boolean).map(p => {
+    const near = p === path ? station(0) : (end ? 0 : p.length);
+    return turn(xy(p.sample(near)));
+  });
+  const spreadAt = sign => Math.max(24*Math.PI/180, ...tips.filter(t => Math.sign(t) === sign).map(t => Math.abs(t)+6*Math.PI/180));
+  const endAngle = side => mid + angleSide(side)*spreadAt(angleSide(side));
 
   function edge(side, margin) {
     const trunk = rows.map(row => rowPoint(row,side,margin));
@@ -91,5 +98,5 @@ export function roundaboutMouth(path, end, opposite, ring, centre, radius) {
   const midStation = (mid+Math.PI*2)%(Math.PI*2)/(Math.PI*2)*ring.length;
   const pavement = outline(0);
   return {pavement,road:flat(pavement,.08),verge:flat(outline(1.7),.06),paint:merge(edges),station:station(seam),
-    giveStation, from:midStation-ring.length*spread/(2*Math.PI),to:midStation+ring.length*spread/(2*Math.PI)};
+    giveStation, from:midStation-ring.length*spreadAt(-1)/(2*Math.PI),to:midStation+ring.length*spreadAt(1)/(2*Math.PI)};
 }

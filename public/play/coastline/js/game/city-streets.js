@@ -21,6 +21,24 @@ street("Station Lane", -564, 1495, -564, 1623, 6);
 street("West Lane", -708, 1495, -708, 1623, 5.6);
 
 export const CITY_STREETS = streets;
+// Rounded inside corners where two streets meet: a quarter of asphalt, CORNER_R round, over the
+// pavement's corner. It reaches .41 R in from the corner (2.1 m at 5 m), inside the 2.1 m
+// pavement, so the buildings keep their lots.
+const CORNER_R = 5;
+export const CITY_CORNERS = [];
+for (const h of streets.filter((s) => s.horizontal)) for (const v of streets.filter((s) => !s.horizontal)) {
+  if (v.x0 < h.x0 - .01 || v.x0 > h.x1 + .01 || h.z0 < v.z0 - .01 || h.z0 > v.z1 + .01) continue;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    if (sx > 0 ? v.x0 >= h.x1 - .01 : v.x0 <= h.x0 + .01) continue;   // the cross street goes on that way
+    if (sz > 0 ? h.z0 >= v.z1 - .01 : h.z0 <= v.z0 + .01) continue;   // and so does the lane
+    const cx = v.x0 + sx * v.r, cz = h.z0 + sz * h.r;
+    CITY_CORNERS.push({ cx, cz, sx, sz, ox: cx + sx * CORNER_R, oz: cz + sz * CORNER_R });
+  }
+}
+const inCorner = (x, z) => CITY_CORNERS.some((c) => {
+  const u = (x - c.cx) * c.sx, w = (z - c.cz) * c.sz;
+  return u >= 0 && w >= 0 && u <= CORNER_R && w <= CORNER_R && Math.hypot(x - c.ox, z - c.oz) >= CORNER_R;
+});
 const crossStreets = streets.filter(s => s.horizontal);
 const streetBounds = {
   left: Math.min(...streets.map(s => s.left)), right: Math.max(...streets.map(s => s.right)),
@@ -32,7 +50,7 @@ function gap(s, x, z) {
 }
 export function onCityStreet(x, z, margin = 0) {
   if (gap(streetBounds, x, z) > margin) return false;
-  return streets.some(s => gap(s, x, z) <= margin);
+  return streets.some(s => gap(s, x, z) <= margin) || inCorner(x, z);
 }
 
 export const parking = { stall: 6, inner: 3.85, outer: 6.45, walk: 1.1 };
@@ -73,7 +91,7 @@ export function streetLot(b) {
 }
 
 // The city part of the bridge road runs south (increasing map z).
-function cityStation(path, z, lateral = 0, start = path.nearest(...ROUTE.terrain.cityGate).s) {
+export function cityStation(path, z, lateral = 0, start = path.nearest(...ROUTE.terrain.cityGate).s) {
   let lo = start, hi = path.length;
   for (let i = 0; i < 20; i++) {
     const mid = (lo + hi) / 2;
@@ -193,6 +211,20 @@ export function buildCityStreets(add, mats, path, obstacle, buildings, parkingBa
   for (const s of streets) {
     paving(walk, s.left-2.1, s.top-2.1, s.right+2.1, s.bottom+2.1, .068);
     paving(surface, s.left, s.top, s.right, s.bottom, .078);
+  }
+  // The rounded corners: a fan from the corner to the arc, facing up.
+  for (const c of CITY_CORNERS) {
+    const arc = [];
+    for (let i = 0; i <= 8; i++) {
+      const a = i / 16 * Math.PI;   // from the cross street's edge round to the lane's
+      arc.push([c.ox - c.sx * CORNER_R * Math.sin(a), .078, c.oz - c.sz * CORNER_R * Math.cos(a)]);
+    }
+    for (let i = 0; i < 8; i++) {
+      const base = surface.pos.length / 3, a = arc[i], b = arc[i + 1];
+      surface.pos.push(c.cx, .078, c.cz, ...a, ...b);
+      const up = (a[0] - c.cx) * (b[2] - c.cz) - (a[2] - c.cz) * (b[0] - c.cx) < 0;   // counter-clockwise seen from above
+      surface.ix.push(base, up ? base + 1 : base + 2, up ? base + 2 : base + 1);
+    }
   }
 
   const art = streetAtlas();
