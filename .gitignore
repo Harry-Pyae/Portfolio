@@ -11,3 +11,8 @@ dist
 
 # agent tooling lock file: local only, never published
 skills-lock.json
+
+# AI tooling notes and the separate profile README repo: never part of the site
+CLAUDE.md
+AGENTS.md
+/Harry-Pyae/

@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { projects, categories } from '../content/projects.js'
 import { showProject, motionOn, prefersReduced, openProject } from '../state.js'
 import { litProject, lightOn, lightOff, focusLight, blurLight, FIBRES, TAU, heroExit, ease } from '../tree.js'
@@ -35,6 +36,45 @@ const groupOf = (id) => groups.findIndex((g) => g.items.some((p) => p.id === id)
 const TILT = Math.asin(0.42) // the crown's ring seen from above: its depth shrinks to 42% on screen
 const REST = 0.42 // the front branch rests turned a little to the right: pointing straight at the viewer it would hide behind the trunk
 
+// Each group's branch, grown once (seeded, so it is the same tree every visit), in crown units (R = 1):
+// a limb climbs out of the trunk and forks into boughs, a side bough leaves it halfway, and every bough
+// splits into twigs. Twig ends carry the leaves (motes) and the project buds.
+const rng = (seed) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646
+const heading = (h, e) => new THREE.Vector3(Math.sin(h) * Math.cos(e), Math.sin(e), Math.cos(h) * Math.cos(e))
+const shapes = groups.map((g, i) => {
+  const rnd = rng(101 + i * 7919)
+  const parts = [[], [], []] // per depth (limb, boughs, twigs): the four points of each curve
+  const ends = []
+  const grow = (p0, h, e, len, depth) => {
+    const p3 = p0.clone().addScaledVector(heading(h, e), len)
+    const pts = [
+      p0,
+      p0.clone().addScaledVector(heading(h, e + 0.45), len * 0.38), // leaves its parent steeper
+      p3.clone().addScaledVector(heading(h + (rnd() - 0.5) * 0.6, e - 0.3), -len * 0.36), // then bends out and settles
+      p3,
+    ]
+    parts[depth].push(pts)
+    if (depth === 2) return ends.push(p3)
+    const curve = new THREE.CubicBezierCurve3(...pts)
+    const kids = depth === 0 ? 3 : 2 + (rnd() < 0.55 ? 1 : 0)
+    const spread = depth === 0 ? 0.95 : 0.8
+    for (let c = 0; c < kids; c++) {
+      const s = c / (kids - 1) - 0.5
+      grow(p3, h + s * spread + (rnd() - 0.5) * 0.2, e * 0.55 + (rnd() - 0.3) * 0.25, len * (0.55 + 0.15 * rnd()), depth + 1)
+    }
+    // a side bough from the limb's middle, to the side the forks leave most open
+    if (depth === 0) grow(curve.getPoint(0.55), h + (i % 2 ? 0.75 : -0.75), e * 0.7, len * 0.5, 1)
+  }
+  const a = (i / n) * TAU
+  grow(heading(a, 0).multiplyScalar(0.03).setY(0.05 - i * 0.025), a, 0.5 + (i % 2) * 0.12, 0.5, 0)
+  // the name sits past the twig end reaching furthest out along the branch
+  const out = heading(a, 0)
+  const tip = ends.reduce((b, p) => (p.dot(out) > b.dot(out) ? p : b))
+  // the buds: one per project, on twig ends spread across the branch
+  const buds = g.items.map((_, j) => ends[Math.floor(((j + 0.5) * ends.length) / g.items.length)])
+  return { parts, ends, tip, buds }
+})
+
 const stage = ref(null)
 const canvas = ref(null)
 const labelEls = []
@@ -60,6 +100,7 @@ let litNow = []
 let allU = []
 let growU = [] // [uniforms, delay, duration]
 let dustU = null
+let leavesU = null
 let disposables = []
 let raf = 0
 let last = 0
@@ -120,61 +161,64 @@ function build() {
   crownSpin = new THREE.Group()
   tilt.add(crownSpin)
   tips = []
-  groups.forEach((g, i) => {
-    const a = (i / n) * TAU
-    const dir = new THREE.Vector3(Math.sin(a), 0, Math.cos(a))
-    const lift = (y) => new THREE.Vector3(0, y, 0)
-    const y0 = 14 - i * 6 // the branches leave the trunk a little apart, in a spiral
-    const rise = 46 + (i % 2) * 26
-    const reach = R * (0.92 + 0.08 * ((i * 7) % 3) / 2)
-    const curve = new THREE.CubicBezierCurve3(
-      lift(y0),
-      dir.clone().multiplyScalar(reach * 0.3).add(lift(y0 + 4)),
-      dir.clone().multiplyScalar(reach * 0.68).add(lift(rise * 0.75)),
-      dir.clone().multiplyScalar(reach).add(lift(rise)),
-    )
-    const len = curve.getLength()
-    const us = [
-      add(taperedTube(curve, 48, 6, (t) => 3.4 - 2.6 * t), { color: COLORS.branch, alpha: 0.85, len, flow: -1 }, crownSpin),
-      add(taperedTube(curve, 48, 6, (t) => 9 - 6 * t), { color: COLORS.branch, alpha: 0.045 }, crownSpin),
-    ]
-    growU.push([us, 0.15 + i * 0.09, 0.85])
-    // twigs near the tip, reaching sideways and up
-    const side = new THREE.Vector3(Math.cos(a), 0, -Math.sin(a))
-    for (const [at, s, l] of [[0.72, 1, 0.16], [0.84, -1, 0.13], [0.94, 1, 0.08]]) {
-      const p = curve.getPointAt(at)
-      const tc = new THREE.QuadraticBezierCurve3(
-        p,
-        p.clone().add(dir.clone().multiplyScalar(reach * l * 0.5)).add(side.clone().multiplyScalar(s * reach * l * 0.4)).add(lift(10)),
-        p.clone().add(dir.clone().multiplyScalar(reach * l)).add(side.clone().multiplyScalar(s * reach * l * 0.8)).add(lift(26)),
-      )
-      const tu = add(taperedTube(tc, 12, 4, (t) => 2.2 - 1.8 * t), { color: COLORS.branch, alpha: 0.45 }, crownSpin)
-      tu.uSway.value = 3
-      tu.uSeed.value = i * 3.1 + at * 10
-      us.push(tu)
-      growU.push([[tu], 0.15 + i * 0.09 + 0.6, 0.45])
-    }
-    // one bud of light per project, along the outer part of the branch
-    g.items.forEach((_, j) => {
-      const at = 0.5 + (0.48 * (j + 1)) / g.items.length
-      const p = curve.getPointAt(at).add(side.clone().multiplyScalar((j % 2 ? -1 : 1) * 7)).add(lift(5))
-      const bu = add(new THREE.SphereGeometry(3.6, 12, 8).translate(p.x, p.y, p.z), { color: COLORS.gold, alpha: 0.55 }, crownSpin)
-      us.push(bu)
-      growU.push([[bu], 0.15 + i * 0.09 + 0.5 + j * 0.06, 0.3])
+  // per depth: tube detail, radius at the base and at the end (px), brightness, flow, and when it grows
+  const DEPTHS = [
+    { segs: 32, radial: 6, w: [3.8, 2.2], alpha: 0.85, flow: 1, at: 0, dur: 0.7 },
+    { segs: 20, radial: 5, w: [2.3, 1.1], alpha: 0.7, flow: 1, at: 0.55, dur: 0.5 },
+    { segs: 10, radial: 4, w: [1.2, 0.45], alpha: 0.5, flow: 0, at: 0.95, dur: 0.4 },
+  ]
+  const leaves = []
+  shapes.forEach((s, i) => {
+    const us = []
+    const t0 = 0.15 + i * 0.09
+    // each depth of a branch is one mesh: its tubes merged, each keeping its own 0 … 1 along it (growth, flow)
+    s.parts.forEach((list, d) => {
+      const D = DEPTHS[d]
+      const curves = list.map((pts) => new THREE.CubicBezierCurve3(...pts.map((p) => p.clone().multiplyScalar(R))))
+      const len = curves.reduce((sum, c) => sum + c.getLength(), 0) / curves.length
+      const merged = (wf) => {
+        const geos = curves.map((c) => taperedTube(c, D.segs, D.radial, wf))
+        const geo = mergeGeometries(geos)
+        for (const g of geos) g.dispose()
+        return geo
+      }
+      const u = add(merged((t) => D.w[0] + (D.w[1] - D.w[0]) * t), { color: COLORS.branch, alpha: D.alpha, len, flow: D.flow }, crownSpin)
+      if (d === 2) {
+        u.uSway.value = 2.5 // the twigs stir; the limb and boughs hold still
+        u.uSeed.value = i * 3.1
+      }
+      const grown = [u]
+      if (d === 0) grown.push(add(merged((t) => 9 - 5 * t), { color: COLORS.branch, alpha: 0.045 }, crownSpin)) // the limb's halo
+      us.push(...grown)
+      growU.push([grown, t0 + D.at, D.dur])
     })
-    const tip = curve.getPointAt(1)
+    // a bud of light per project, at the end of a twig, opening once the twigs are out
+    const bud = mergeGeometries(s.buds.map((p) => new THREE.SphereGeometry(3.4, 12, 8).translate(p.x * R, p.y * R + 2, p.z * R)))
+    const bu = add(bud, { color: COLORS.gold, alpha: 0.6 }, crownSpin)
+    us.push(bu)
+    growU.push([[bu], t0 + 1.25, 0.3])
     branchU[i] = us
-    tips.push(tip)
+    tips.push(s.tip.clone().multiplyScalar(R))
+    leaves.push(...s.ends)
   })
-  // a gold growth ring where the crown leaves the trunk, like the rings on the smaller screens' tree
-  const ring = (tube, o) => {
-    const geo = new THREE.TorusGeometry(46, tube, 6, 96).rotateX(Math.PI / 2)
-    const u = add(geo, { color: COLORS.gold, ...o }, crownSpin)
-    growU.push([[u], 0, 0.6])
-    return u
-  }
-  ring(1.1, { alpha: 0.7, len: TAU * 46, flow: 0.6 })
-  ring(5, { alpha: 0.05 })
+  // the canopy: a small cloud of leaves (motes) round every twig end, twinkling
+  const per = 14
+  let li = 0
+  const lv = dust({
+    count: leaves.length * per,
+    place: (rnd) => {
+      const p = leaves[Math.floor(li++ / per)]
+      const r = R * 0.075 * Math.cbrt(rnd())
+      const v = heading(rnd() * TAU, Math.asin(rnd() * 2 - 1)).multiplyScalar(r)
+      return [p.x * R + v.x, p.y * R + v.y * 0.7 + R * 0.02, p.z * R + v.z]
+    },
+    size: [1.6, 4.4],
+    alpha: 0.7,
+    seed: 23,
+  })
+  disposables.push({ dispose: lv.dispose })
+  leavesU = lv.u
+  crownSpin.add(lv.points)
   // motes drifting up through the crown
   const d = dust({
     count: 70,
@@ -202,8 +246,10 @@ function setGrow() {
     const g = still.value || !gl ? 1 : t < 0 ? 0 : ease(Math.min(1, Math.max(0, (t - delay) / dur)))
     for (const u of us) u.uGrow.value = g
   }
+  // the leaves come out last
+  if (leavesU) leavesU.uAlpha.value = 0.7 * (still.value || !gl ? 1 : t < 0 ? 0 : ease(Math.min(1, Math.max(0, (t - 1.35) / 0.6))))
 }
-const growing = () => grewAt >= 0 && time - grewAt < 2
+const growing = () => grewAt >= 0 && time - grewAt < 2.1
 
 // ---------- size and scroll ----------
 function measure() {
@@ -223,15 +269,14 @@ function measure() {
   stage.value.style.setProperty('--band-h', `${setH}px`)
   view.set(W, H)
   // as wide as fits, then sized and placed (in perspective) so the turning crown fills its band
-  R = Math.min(W * 0.3, 460)
+  // (perspective makes one step overshoot, so it settles over a few, growing back as well as shrinking)
+  const Rmax = Math.min(W * 0.3, 460)
+  R = Rmax
   cy = crownH / 2
-  for (let it = 0; it < 3; it++) {
+  for (let it = 0; it < 5; it++) {
     let [lo, hi] = extent()
-    const want = crownH - 44
-    if (hi - lo > want) {
-      R *= want / (hi - lo)
-      ;[lo, hi] = extent()
-    }
+    R = Math.min(Rmax, R * ((crownH - 44) / (hi - lo)))
+    ;[lo, hi] = extent()
     cy += 28 - lo
   }
   cy = Math.round(cy)
@@ -240,8 +285,9 @@ function measure() {
   dirty = true
   kick()
 }
-// the crown's top and bottom on screen, at any turn: its tips (and their twigs) all the way round
+// the crown's top and bottom on screen, at any turn: every twig end (with its leaves) all the way round
 const tiltM = new THREE.Matrix4()
+const reach = shapes.flatMap((s) => s.ends.map((p) => [Math.hypot(p.x, p.z) + 0.08, p.y + 0.08]))
 function extent() {
   tiltM.compose(v3.set(cx, -cy, 0), new THREE.Quaternion().setFromEuler(new THREE.Euler(TILT, 0, 0)), new THREE.Vector3(1, 1, 1))
   let lo = Infinity
@@ -249,8 +295,8 @@ function extent() {
   const p = new THREE.Vector3()
   for (let j = 0; j < 24; j++) {
     const a = (j / 24) * TAU
-    for (const [r, y] of [[R * 1.1, 100], [R, 46]]) {
-      p.set(Math.sin(a) * r, y, Math.cos(a) * r).applyMatrix4(tiltM).project(view.cam)
+    for (const [r, y] of reach) {
+      p.set(Math.sin(a) * r * R, y * R, Math.cos(a) * r * R).applyMatrix4(tiltM).project(view.cam)
       const sy = (-p.y * 0.5 + 0.5) * H
       lo = Math.min(lo, sy)
       hi = Math.max(hi, sy)
@@ -360,9 +406,10 @@ function frame(t) {
   // drawn at 30 fps at most; while still, only when something changed
   if (gl && (dirty || moving) && t - lastDraw >= 1000 / 30 - 2) {
     for (const u of allU) u.uTime.value = time
-    if (dustU) {
-      dustU.uTime.value = time
-      dustU.uScale.value = (gl.getPixelRatio() * H) / 2 / Math.tan((view.cam.fov * Math.PI) / 360)
+    for (const du of [dustU, leavesU]) {
+      if (!du) continue
+      du.uTime.value = time
+      du.uScale.value = (gl.getPixelRatio() * H) / 2 / Math.tan((view.cam.fov * Math.PI) / 360)
     }
     gl.render(scene, view.cam)
     lastDraw = t
