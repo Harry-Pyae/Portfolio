@@ -80,6 +80,8 @@ const canvas = ref(null)
 const labelEls = []
 const active = ref(0)
 const bloomed = ref(false) // cards wait for the crown to grow in, the first time it is seen
+const touched = ref(false) // once the visitor has turned the crown, the drag hint goes
+let peeked = false // the crown shows once that it turns, if nobody has turned it yet
 const still = computed(() => prefersReduced.value)
 
 // ---------- per-frame state (plain JS) ----------
@@ -263,9 +265,12 @@ function measure() {
   const setH = Math.max(...[...stage.value.querySelectorAll('.set-in')].map((el) => el.offsetHeight))
   // the crown above them, compact: its far branches' tips near the top, the front one's just over the cards
   const crownH = Math.round(Math.min(340, Math.max(230, innerHeight * 0.45)))
-  H = crownH + setH + 24
+  // the turn control sits between the crown and the cards
+  const TURN = 50
+  H = crownH + TURN + setH + 24
   stage.value.style.height = `${H}px`
-  stage.value.style.setProperty('--band-top', `${crownH}px`)
+  stage.value.style.setProperty('--turn-top', `${crownH + 2}px`)
+  stage.value.style.setProperty('--band-top', `${crownH + TURN}px`)
   stage.value.style.setProperty('--band-h', `${setH}px`)
   view.set(W, H)
   // as wide as fits, then sized and placed (in perspective) so the turning crown fills its band
@@ -318,12 +323,29 @@ function goTo(i) {
   if (d > n / 2) d -= n
   turnTo(at + d)
 }
+// the visitor's own turns (names, turn buttons, dots, arrow keys, a drag): the hint has done its job
+function pick(i) {
+  touched.value = true
+  goTo(i)
+}
+const step = (d) => pick(wrap(active.value + d))
+// A one-time peek: once the crown has grown, it turns a third of a branch and settles back, so it is
+// seen to turn. Not under reduced or paused motion, and not once the visitor has turned it.
+function peek() {
+  peeked = true
+  const at = Math.round(kTo)
+  kTo = at + 0.35
+  setTimeout(() => {
+    if (!touched.value && !drag) kTo = at
+    kick()
+  }, 700)
+}
 // the names' arrow keys step round the crown
 function onNamesKey(e) {
   const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
   if (!d) return
   e.preventDefault()
-  goTo(wrap(active.value + d))
+  step(d)
   nextTick(() => labelEls[active.value]?.focus())
 }
 
@@ -339,6 +361,7 @@ function onMove(e) {
   if (!drag.moved && Math.abs(dx) < 5) return
   if (!drag.moved) stage.value.setPointerCapture(e.pointerId)
   drag.moved = true
+  touched.value = true
   const dt = Math.max(1, e.timeStamp - drag.lt)
   drag.vx = 0.8 * ((e.clientX - drag.lx) / dt) + 0.2 * drag.vx
   drag.lx = e.clientX
@@ -379,6 +402,7 @@ function frame(t) {
     busy = dirty = true
   }
   if (grewAt < 0 && !still.value && gl) grewAt = time
+  if (!peeked && !touched.value && moving && grewAt >= 0 && time - grewAt > 2.6) peek()
   if (growing()) {
     setGrow()
     busy = dirty = true
@@ -477,7 +501,7 @@ watch(openProject, (p) => !p && kick())
     <div class="section-head">
       <p class="eyebrow">Work</p>
       <h2 id="projects-title">Projects</h2>
-      <p class="section-lede">Each branch holds one body of work, newest first. Choose a branch, or drag the crown round.</p>
+      <p class="section-lede">Each branch holds one body of work, newest first. Turn the tree to reach the others: drag it, choose a branch by name, or use the turn buttons below it.</p>
     </div>
 
     <div ref="stage" class="stage" data-crown @pointerdown="onDown" @pointermove="onMove" @pointerup="onUp" @pointercancel="onUp">
@@ -493,11 +517,34 @@ watch(openProject, (p) => !p && kick())
             class="name"
             :class="{ on: i === active }"
             :aria-current="i === active ? 'true' : null"
-            @click="goTo(i)"
+            @click="pick(i)"
           >
             {{ g.name }}
           </button>
         </nav>
+
+        <!-- turning the tree: a step either way, or straight to a branch by its dot -->
+        <div class="turn glass" :class="{ touched }" role="group" aria-label="Turn the tree">
+          <button type="button" class="turn-btn" aria-label="Turn to the previous branch" @click="step(-1)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5" /><path d="M3.5 3.5v5h5" /></svg>
+          </button>
+          <span class="dots">
+            <button
+              v-for="(g, i) in groups"
+              :key="g.name"
+              type="button"
+              class="dot"
+              :class="{ on: i === active }"
+              :aria-label="g.name"
+              :aria-current="i === active ? 'true' : null"
+              @click="pick(i)"
+            ></button>
+          </span>
+          <button type="button" class="turn-btn" aria-label="Turn to the next branch" @click="step(1)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 12a8.5 8.5 0 1 1-2.6-6.1l2.6 2.6" /><path d="M20.5 3.5v5h-5" /></svg>
+          </button>
+          <span class="hint" aria-hidden="true">or drag the tree to turn it</span>
+        </div>
 
         <!-- the front branch's projects (each set fades in as its branch comes round) -->
         <div class="sets" :class="{ bloomed }">
@@ -574,17 +621,19 @@ watch(openProject, (p) => !p && kick())
   position: absolute;
   top: 0;
   left: 0;
-  padding: 6px 8px;
-  border: 0;
+  padding: 6px 9px;
+  border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); /* reads as a button */
   border-radius: var(--r-ctl);
-  background: none;
+  background: color-mix(in srgb, var(--surface) 45%, transparent);
   color: var(--ink-2);
   font: 500 12.5px/1 var(--font-mono);
   letter-spacing: 0.04em;
   white-space: nowrap;
   cursor: pointer;
   pointer-events: auto;
-  transition: color 0.2s ease;
+  transition:
+    color 0.2s ease,
+    border-color 0.2s ease;
 }
 .name.on {
   color: var(--accent);
@@ -592,7 +641,110 @@ watch(openProject, (p) => !p && kick())
 @media (hover: hover) and (pointer: fine) {
   .name:hover {
     color: var(--ink);
+    border-color: color-mix(in srgb, var(--accent) 45%, transparent);
   }
+}
+
+/* ---------- the turn control ---------- */
+.turn {
+  position: absolute;
+  top: var(--turn-top);
+  left: 50%;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  transform: translateX(-50%);
+}
+.turn-btn {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--ink-2);
+  cursor: pointer;
+  transition:
+    color 0.2s ease,
+    background-color 0.2s ease,
+    transform 0.16s var(--ease-out);
+}
+.turn-btn svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.turn-btn:active {
+  transform: scale(0.92);
+}
+.dots {
+  display: flex;
+  padding: 0 4px;
+}
+/* each dot a 22px target round an 8px mark */
+.dot {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.dot::before {
+  content: '';
+  display: block;
+  width: 8px;
+  height: 8px;
+  margin: auto;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ink) 28%, transparent);
+  transition:
+    background-color 0.2s ease,
+    transform 0.25s var(--ease-out);
+}
+.dot.on::before {
+  background: var(--accent);
+  transform: scale(1.25);
+}
+@media (hover: hover) and (pointer: fine) {
+  .turn-btn:hover {
+    color: var(--ink);
+    background: color-mix(in srgb, var(--ink) 8%, transparent);
+  }
+  .dot:not(.on):hover::before {
+    background: color-mix(in srgb, var(--ink) 60%, transparent);
+  }
+}
+.turn-btn:focus-visible,
+.dot:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: 50%;
+}
+/* the drag hint, beside the control until the visitor has turned the tree once */
+.hint {
+  position: absolute;
+  top: 50%;
+  left: calc(100% + 12px);
+  color: var(--ink-3);
+  font: 500 12px/1 var(--font-mono);
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  transform: translateY(-50%);
+  pointer-events: none;
+  transition: opacity 0.4s ease;
+}
+.touched .hint {
+  opacity: 0;
 }
 
 /* ---------- the front branch's projects ---------- */
