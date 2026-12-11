@@ -163,10 +163,10 @@ function build() {
   crownSpin = new THREE.Group()
   tilt.add(crownSpin)
   tips = []
-  // per depth: tube detail, radius at the base and at the end (px), brightness, flow, and when it grows
+  // per depth: tube detail, radius at the base and at the end (px), brightness, flow (-1: out from the trunk), and when it grows
   const DEPTHS = [
-    { segs: 32, radial: 6, w: [3.8, 2.2], alpha: 0.85, flow: 1, at: 0, dur: 0.7 },
-    { segs: 20, radial: 5, w: [2.3, 1.1], alpha: 0.7, flow: 1, at: 0.55, dur: 0.5 },
+    { segs: 32, radial: 6, w: [3.8, 2.2], alpha: 0.85, flow: -1, at: 0, dur: 0.7 },
+    { segs: 20, radial: 5, w: [2.3, 1.1], alpha: 0.7, flow: -1, at: 0.55, dur: 0.5 },
     { segs: 10, radial: 4, w: [1.2, 0.45], alpha: 0.5, flow: 0, at: 0.95, dur: 0.4 },
   ]
   const leaves = []
