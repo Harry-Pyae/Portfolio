@@ -22,13 +22,58 @@ function progress(p) {
 root.addEventListener("pointerdown", () => { root.dataset.input = "pointer"; }, { capture: true });
 root.addEventListener("keydown", () => { root.dataset.input = "keyboard"; }, { capture: true });
 
+const recovery = document.getElementById("driveRecovery");
+const retry = document.getElementById("retryDrive");
+const detail = document.getElementById("recoveryDetail");
+const headline = document.getElementById("recoveryTitle");
+let game, lost = false;
+function showRecovery(title, message) {
+  headline.textContent = title;
+  detail.textContent = message;
+  if (!recovery.open) recovery.showModal();
+  retry.focus();
+}
+retry.addEventListener("click", () => location.reload());
+recovery.addEventListener("cancel", e => e.preventDefault());
+// Context events don't bubble. The renderer restores its own GPU resources.
+// Keep the simulation paused until the player explicitly resumes.
+root.addEventListener("webglcontextlost", e => {
+  e.preventDefault();
+  lost = true;
+  game?.pause("graphics");
+  showRecovery("The graphics paused", "Waiting for the browser to restore the scene. Reloading starts a new drive.");
+}, true);
+root.addEventListener("webglcontextrestored", () => {
+  if (!lost || "failed" in root.dataset) return;
+  lost = false;
+  recovery.close();
+  game?.open();
+}, true);
+const slow = setTimeout(() => {
+  if (lost) return;
+  status.textContent = "Still loading the island…";
+  showRecovery("This is taking longer than usual", "You can wait here while the download finishes, or reload to try again.");
+}, 60000);
+status.textContent = "Building the world…";
 progress(.04);
 import("./game/game.js")
-  .then((m) => { progress(.15); return m.mount(root, progress); })
+  .then((m) => {
+    progress(.15);
+    const inspect = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)
+      && new URLSearchParams(location.search).has("inspect");
+    return m.mount(root, progress, inspect);
+  })
+  .then(instance => {
+    game = instance;
+    if (recovery.open && !lost) recovery.close();
+  })
   .catch((error) => {
     root.dataset.failed = "";
-    status.textContent = location.protocol === "file:"
-      ? "Open this through a local web server (ES modules don't load from file://)."
-      : "The world couldn't be built on this device (WebGL is needed).";
+    status.textContent = "Loading stopped.";
+    const graphics = /WebGL|context creation/i.test(error?.message || "");
+    showRecovery("The drive couldn’t start", graphics
+      ? "Coastline needs WebGL 2. Check that hardware acceleration is enabled or try another browser."
+      : "Some game files couldn’t load. Check your connection and reload the game.");
     console.error("[coastline] could not start:", error);
-  });
+  })
+  .finally(() => clearTimeout(slow));

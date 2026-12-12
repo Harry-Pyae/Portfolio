@@ -23,15 +23,20 @@ game.append(x)
 const css = document.createElement('style')
 css.textContent = `
 .drive-exit { position: fixed; z-index: 60; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); }
-.drive-top { right: calc(max(12px, env(safe-area-inset-right)) + 52px); }`
+.drive-top { right: calc(max(12px, env(safe-area-inset-right)) + 52px); }
+/* on phones the title's centred kicker runs under the X: keep it clear */
+@media (max-width: 640px) { .drive-cover .drive-kicker { padding-inline: 44px; letter-spacing: .04em; font-size: .6875rem; white-space: nowrap; } }`
 document.head.append(css)
 
 // ---- the music ----
 const TRACKS = { morning: 'music/morning.mp3', coast: 'music/coast.mp3', harbor: 'music/harbor.mp3' }
 const LEVEL = 0.7 // under the engine and the horn
 const FADE = 4 // s, about a bar and a half at the tracks' 90 BPM
-const zoneOf = (place) =>
-  !place || /ridge|roundabout|orchard/i.test(place) ? 'morning' : /tunnel|coast/i.test(place) ? 'coast' : 'harbor'
+const zoneOf = (place) => {
+  if (/harbo[u]?r|pier|bridge|quay|tower|café|observation deck/i.test(place)) return 'harbor'
+  if (/sound|tunnel|coast|cove|cliff|sunset|starlit|picnic lawn/i.test(place)) return 'coast'
+  return 'morning'
+}
 
 let ctx = null
 let now = null

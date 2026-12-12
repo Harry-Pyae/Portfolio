@@ -449,6 +449,9 @@ html, body { margin: 0; height: 100%; background: var(--base); overflow: hidden;
 
 .drive .drive-cover .drive-go { background: var(--chip); color: var(--chip-ink); }
 .drive .drive-cover .drive-alt { border-color: rgb(233 241 240 / 35%); color: var(--ink); }
+.drive select[data-walk-start] { margin: 14px auto 0; width: min(100%, 18rem); font: inherit; cursor: pointer; }
+.drive select[data-walk-start] option { background: #102c33; color: #f6f2e6; }
+.drive:not([data-ready]) select[data-walk-start] { visibility: hidden; }
 @media (hover: hover) and (pointer: fine) {
   .drive .drive-cover .drive-go:hover { background: var(--chip-hover); }
   .drive .drive-cover .drive-alt:hover { background: rgb(233 241 240 / 8%); }
@@ -573,4 +576,87 @@ html, body { margin: 0; height: 100%; background: var(--base); overflow: hidden;
 @media (pointer: coarse) {
   .foot-keys { display: none; }
   .foot-touch { display: inline; }
+}
+
+/* The printed circuit chart and the live position dial use the same survey. */
+.drive-cover {
+  background: radial-gradient(ellipse at 70% 48%,#1f5050,#0c3035 60%,#082328);
+  flex-direction:row; justify-content:center; gap:5vw;
+  padding:5vmin; text-align:left;
+}
+.drive-cover > .trip {max-width:26rem; width:40%; margin:auto 0;}
+.drive-cover > .route-print {width:47%;max-width:43rem;margin:auto 0;}
+.route-print canvas {display:block;width:100%;border-radius:49% 49% 5px 5px / 13% 13% 5px 5px;box-shadow:0 14px 50px #03242855;outline:1px solid #9fd0c755;}
+.route-print figcaption {display:flex;justify-content:space-between;gap:.5rem;color:#9fc9bd;font:600 .76rem/1.4 var(--mono);text-transform:uppercase;letter-spacing:.06em;padding-top:1rem;}
+.drive-cover h2 {font:italic bold clamp(3.5rem,7.1vw,6.7rem)/1 Georgia,serif;letter-spacing:-.065em;color:#fff0ce;}
+.drive-cover .drive-sub {font-size:1.07rem;line-height:1.55;max-width:23rem;}
+.drive-cover .drive-kicker {color:#ffba72;letter-spacing:.14em;}
+.drive-cover .drive-keys {margin:22px 0 0;font-size:.81rem;}
+.drive-cover .drive-actions {justify-content:stretch;}
+.drive-cover .drive-actions>* {flex:1;}
+.drive .drive-cover select[data-walk-start]{width:100%;margin:12px 0 0;}
+.drive-cover .drive-ready {margin-top:22px;}
+.seasons {display:flex;padding:4px;gap:2px;border:1px solid #81a9a650;border-radius:10px;margin-top:24px;}
+.seasons button {padding:10px 2px;border:none;background:transparent;flex:1;border-radius:6px;font-weight:650;font-size:.92rem;}
+.seasons button:hover {background:#79bdae30;}
+.seasons button[aria-pressed=true] {background:#e9f0d9;color:#133838;}
+#drivePaused .seasons button[aria-pressed=true] {background:#11494a;color:#fff3dc;}
+.event-label {color:#f7cd81;font:italic 1.08rem Georgia,serif;margin:12px 0;}
+#miniChart {position:absolute;left:max(12px,env(safe-area-inset-left));top:70px;padding:0;overflow:hidden;
+  background:#10393f;border:1px solid #fff6;border-radius:12px;box-shadow:0 5px 18px #0002;width:132px;}
+#miniChart canvas {display:block;width:100%;}
+#miniChart span {font:600 .74rem/1.72 var(--mono);display:block;color:#fbe5b1;}
+#miniChart[aria-expanded=true] {width:min(378px,72vw,65dvh);z-index:5;}
+.drive[data-outing] #miniChart {display:none;}
+#drivePipButton[aria-expanded=true]{color:var(--chip-ink);background:var(--chip);}
+@media(max-width:760px) {
+ .drive-cover {flex-direction:column;justify-content:flex-start;text-align:center;gap:30px;padding:32px 20px;}
+ .drive-cover>.trip,.drive-cover>.route-print{width:100%;max-width:26rem;margin:0;}
+ .drive-cover .drive-sub{margin:10px auto 0;font-size:1rem;}
+ .drive-cover .drive-keys {display:none;}
+ .drive-cover .seasons{margin-top:18px;}
+ .route-print figcaption{font-size:.65rem;}
+ #miniChart {width:94px;top:calc(max(12px, env(safe-area-inset-top)) + 64px);}
+}
+@media(max-height:510px) and (min-width:761px) {
+ .drive-cover {align-items:flex-start;padding:22px;}
+ .drive-cover .drive-sub,.drive-cover .drive-keys {display:none;}
+ .drive-cover h2{font-size:3rem;}
+ .drive-cover .seasons,.drive-cover .drive-ready{margin-top:12px;}
+ #miniChart {width:78px;}
+}
+
+.trip-conditions {
+  display: grid; grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 12px; margin-top: 16px; text-align: left;
+}
+.trip-conditions label { font: 600 .8rem/1.4 var(--sans); }
+.trip-conditions select {
+  display: block; width: 100%; min-height: 44px; margin-top: 4px;
+  padding: 7px 8px; border: 1px solid currentColor; border-radius: 6px;
+  font: inherit; color: inherit; background: transparent;
+}
+.trip-conditions option { color: #f6f2e6; background: #102c33; }
+.forecast-note { font-size: .85rem; line-height: 1.45; margin: 8px 0 0; }
+.drive-cover .forecast-note { color: #bdd5cf; }
+#driveConditions { display: block; font: 500 .72rem/1.3 var(--mono); }
+
+/* Recovery is outside the WebGL canvas so it also works after context loss. */
+#driveRecovery,.no-script {
+  box-sizing:border-box; width:min(26rem,calc(100vw - 36px)); padding:26px;
+  border:1px solid #8fafa5; border-radius:14px; background:#10383e; color:#fff3d7;
+  font:1rem/1.55 var(--sans); text-align:center;
+}
+#driveRecovery::backdrop {background:#051d22dc;}
+#driveRecovery h2 {margin:0; font:italic bold 1.8rem Georgia,serif;}
+#driveRecovery button {
+  border:0; border-radius:7px; padding:12px 22px; cursor:pointer;
+  background:var(--chip); color:var(--chip-ink); font:700 1rem var(--sans);
+}
+.no-script {position:fixed; inset:0; margin:auto; height:fit-content;}
+.drive-cover :is(button,select):focus-visible {outline:3px solid #fae7a8;outline-offset:3px;}
+.drive:not([data-ready]) .drive-cover :is(.seasons,.trip-conditions,.forecast-note,.event-label) {visibility:hidden;}
+@media(max-height:520px) {
+  .drive[data-outing] #driveDogActions {max-height:32dvh;overflow:auto;}
+  .drive[data-outing] #driveOnFootHint {display:none;}
 }

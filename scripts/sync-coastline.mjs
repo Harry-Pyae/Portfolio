@@ -7,7 +7,7 @@ import { join } from 'node:path'
 
 const from = '../drive-portfolio'
 const to = 'public/play/coastline'
-for (const d of ['index.html', 'css', 'js']) cpSync(join(from, d), join(to, d), { recursive: true })
+for (const d of ['index.html', 'coastline.svg', 'css', 'js']) cpSync(join(from, d), join(to, d), { recursive: true })
 
 // the start screen and page title name the 3D library: the portfolio copy names the platform instead
 const page = join(to, 'index.html')

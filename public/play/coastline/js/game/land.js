@@ -280,7 +280,7 @@ export function touchesFootprint(x, z, radius, box) {
 // keep(lot): a last say on each finished lot, after every random draw, so
 // the lots it keeps are exactly the ones there would have been.
 export function cityBlocks(polys, ok, tall, keep = () => true) {
-  let seed = 21; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  let seed = 61; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const boxes = [];
   for (const poly of polys) {
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
@@ -289,7 +289,7 @@ export function cityBlocks(polys, ok, tall, keep = () => true) {
       const cx = x + (rnd() - .5) * 8, cz = z + (rnd() - .5) * 8, w = 12 + rnd() * 9, d = 11 + rnd() * 9;
       const yaw = (rnd() - .5) * .3, half = Math.hypot(w, d) / 2;
       if (!inPoly(poly, cx, cz) || !ok(cx, cz, half)) continue;
-      const h = 9 + rnd() * 16 + tall(cx, cz) * (10 + rnd() * 26);
+      const h = 6.8 + rnd() * 9 + tall(cx, cz) ** 2 * (6 + rnd() * 22);
       const lot = streetLot({ x: cx, z: cz, w, d, h, yaw, half, style: styleAt(cx, cz) });
       if (lot) {
         if (lot.front != null && cz < 1400) lot.h = 3.4 * (2 + lot.style % 3);
@@ -373,10 +373,10 @@ export function cityBlocks(polys, ok, tall, keep = () => true) {
   palette's "city" for all of them (game.js paintTheme).
 */
 export const CITY_STYLES = [
-  { name: "grid", tint: "#f2c3a4", accent: "#2f6f6a", parapet: "#c98f6e", plaster: "#d9b49a" },
-  { name: "tall", tint: "#b9c2c9", accent: "#c8553d", parapet: "#8d98a3", plaster: "#a7afb6" },
-  { name: "balcony", tint: "#ecd2a8", accent: "#3d4a57", parapet: "#c6a77a", plaster: "#d8c3a0" },
-  { name: "glass", tint: "#a9bccb", accent: "#d9a441", parapet: "#7f93a4", plaster: "#a3b0b8" }
+  { name: "grid", tint: "#eb987b", accent: "#2f6f6a", parapet: "#c98f6e", plaster: "#d9b49a" },
+  { name: "tall", tint: "#a2d0bc", accent: "#c8553d", parapet: "#8d98a3", plaster: "#a7afb6" },
+  { name: "balcony", tint: "#f1cc78", accent: "#3d4a57", parapet: "#c6a77a", plaster: "#d8c3a0" },
+  { name: "glass", tint: "#a3c4d1", accent: "#d9a441", parapet: "#7f93a4", plaster: "#a3b0b8" }
 ];
 const styleAt = (x, z) => Math.floor(Math.abs(Math.sin(x * .0131 + z * .0217) * 1000)) % CITY_STYLES.length;
 

@@ -34,6 +34,12 @@ export class Path {
     this.x = new Float32Array(n + 1); this.z = new Float32Array(n + 1);
     this.tx = new Float32Array(n + 1); this.tz = new Float32Array(n + 1); this.k = new Float32Array(n + 1);
     for (let i = 0; i <= n; i++) { this.x[i] = pts[i].x; this.z[i] = pts[i].z; }
+    // Exact nearest-sample search, skipping 32 m blocks outside the best radius.
+    this.bounds = [];
+    for (let i=0;i<=n;i+=64) {
+      const x=this.x.subarray(i,i+64), z=this.z.subarray(i,i+64);
+      this.bounds.push({i, end:i+x.length, left:Math.min(...x), right:Math.max(...x), top:Math.min(...z), bottom:Math.max(...z)});
+    }
     const idx = (i) => closed ? (i + n) % n : Math.max(0, Math.min(n, i));
     for (let i = 0; i <= n; i++) {
       const a = idx(i - 1), b = idx(i + 1);
@@ -71,12 +77,16 @@ export class Path {
     return out;
   }
 
-  /** The s nearest to a map point (brute force; build time only). */
+  /** The s nearest to a map point (block bounds skip distant samples). */
   nearest(x, z) {
     let best = 0, bd = Infinity;
-    for (let i = 0; i <= this.n; i++) {
-      const d = (this.x[i] - x) ** 2 + (this.z[i] - z) ** 2;
-      if (d < bd) { bd = d; best = i; }
+    for (const b of this.bounds) {
+      const dx=Math.max(b.left-x,0,x-b.right), dz=Math.max(b.top-z,0,z-b.bottom);
+      if (dx*dx+dz*dz >= bd) continue;
+      for (let i=b.i; i<b.end; i++) {
+        const d = (this.x[i] - x) ** 2 + (this.z[i] - z) ** 2;
+        if (d < bd) { bd = d; best = i; }
+      }
     }
     return { s: best * this.step, dist: Math.sqrt(bd) };
   }
@@ -155,7 +165,8 @@ export function ribbon(path, s0, s1, lo, hi, y, step = 1) {
     const q = Math.min(s, s1);
     path.sample(q, p);
     const rx = -p.tz, rz = p.tx;
-    pos.push(p.x + rx * lo, y, p.z + rz * lo, p.x + rx * hi, y, p.z + rz * hi);
+    const h = y + (path.elevation?.(q) ?? 0);
+    pos.push(p.x + rx * lo, h, p.z + rz * lo, p.x + rx * hi, h, p.z + rz * hi);
     if (row > 0) { const a = (row - 1) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
     row++;
     if (q >= s1) break;
@@ -163,7 +174,8 @@ export function ribbon(path, s0, s1, lo, hi, y, step = 1) {
   const g = new T.BufferGeometry();
   g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
   g.setIndex(idx);
-  // Every vertex is on one horizontal plane, including on bends.
+  if (path.elevation) { g.computeVertexNormals(); return g; }
+  // Flat routes share a compressed vertical normal.
   const normals = new Int8Array(pos.length);
   for (let i=1; i<normals.length; i+=3) normals[i]=127;
   g.setAttribute("normal",new T.BufferAttribute(normals,3,true));

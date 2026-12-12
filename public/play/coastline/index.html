@@ -3,21 +3,26 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="description" content="Coastline: a small driving sandbox. Free driving, traffic, a roundabout, a tunnel, a harbour town and a day-night clock. No build step." />
+  <meta name="description" content="Explore the Caldera Circuit with Biscuit and Pip. Drive a mountain pass, cross a tidal sound and walk to four seasonal events." />
   <meta name="theme-color" content="#10262c" />
+  <link rel="icon" href="./coastline.svg" type="image/svg+xml" />
+  <link rel="modulepreload" href="./js/game/game.js" />
+  <link rel="modulepreload" href="./js/vendor/three-0.186.1/three.module.js" />
+  <link rel="modulepreload" href="./js/vendor/three-0.186.1/three.core.js" />
   <link rel="stylesheet" href="./css/tokens.css" />
   <link rel="stylesheet" href="./css/drive.css" />
-  <title>Coastline · driving sandbox</title>
+  <title>Coastline · Caldera Circuit</title>
 </head>
 <body>
   <!-- The whole page is the game. js/main.js imports js/game/game.js, which
        draws into #driveStage and fills the HUD below. Words: js/game/words.js. -->
   <main class="drive" id="driveDialog" aria-labelledby="driveTitle">
-    <div class="drive-stage" id="driveStage" tabindex="-1"></div>
+    <div class="drive-stage" id="driveStage" tabindex="-1" role="region" aria-label="Driving and walking view"></div>
 
     <div class="drive-hud" id="driveHud" hidden>
+      <button id="miniChart" type="button" aria-label="Expand route chart" aria-expanded="false"><canvas id="routeDial"></canvas><span id="altitude"></span></button>
       <div class="drive-top">
-        <p class="drive-where"><span id="drivePlace" aria-live="polite"></span></p>
+        <p class="drive-where"><span id="drivePlace" aria-live="polite"></span><small id="driveConditions"></small></p>
         <div class="drive-tools">
           <button class="drive-pill" id="driveAuto" type="button" aria-pressed="false">Autopilot</button>
           <!-- The view: opens the little menu below (#driveViewMenu); C cycles it. -->
@@ -52,20 +57,22 @@
 
       <!-- Autopilot only: which exit to take at the roundabout (keys 1 and 2). -->
       <div class="drive-exits" id="driveExits" role="group" aria-label="Which exit" hidden>
-        <button type="button" data-exit="loop" aria-pressed="false"><b>1st</b> <span>Orchard Lane</span></button>
+        <button type="button" data-exit="loop" aria-pressed="false"><b>1st</b> <span>Salt Marsh</span></button>
         <button type="button" data-exit="meadow" aria-pressed="true"><b>2nd</b> <span>Coast &amp; town</span></button>
       </div>
 
       <p class="drive-toast" id="driveToast" role="status" aria-live="polite"></p>
 
-      <!-- The lookout: park in a stall on the coast road and walk up. -->
-      <div id="driveOuting" class="drive-outing" role="group" aria-label="Cliff lookout" hidden>
+      <!-- Shared by the roadside trails, town walks and harbour. -->
+      <div id="driveOuting" class="drive-outing" role="group" aria-label="Parking and walks" hidden>
         <button class="drive-pill" id="drivePark" type="button">Park &amp; get out</button>
         <div id="driveActivities" hidden>
           <span id="driveOnFootHint"><span class="foot-move"><span class="foot-keys">WASD or arrows to walk</span><span class="foot-touch">Use the stick to walk</span> · </span>Drag to look<span class="foot-keys"> or use Q / E</span></span>
           <button class="drive-pill" id="driveOutingAction" type="button" hidden></button>
           <button class="drive-pill" id="driveDogButton" type="button" aria-expanded="false" aria-controls="driveDogActions">Biscuit</button>
+          <button class="drive-pill" id="drivePipButton" type="button" aria-expanded="false" aria-controls="driveDogActions">Pip</button>
           <div id="driveDogActions" role="group" aria-label="Ask Biscuit" hidden>
+            <button class="drive-pill" type="button" id="driveFetch" data-dog="fetch" hidden>Throw a stick</button>
             <button class="drive-pill" type="button" data-dog="sniff">Sniff about</button>
             <button class="drive-pill" type="button" data-dog="sit">Sit</button>
             <button class="drive-pill" type="button" data-dog="paw">Paw</button>
@@ -98,42 +105,83 @@
          the world is built. The bar fills as it loads (js/main.js); the
          buttons take its place once it's ready (data-ready). -->
     <div class="drive-card drive-cover" id="driveStart">
-      <p class="drive-kicker">WebGL · no build step</p>
+      <div class="trip">
+      <p class="drive-kicker">Caldera Circuit &nbsp; / &nbsp; 184 m summit</p>
       <h2 id="driveTitle">Coastline</h2>
-      <p class="drive-sub">A driving sandbox. Down Pine Ridge, round Willow Roundabout, along Orchard Road, through the Sea Tunnel and the Coast Road, over Tower Bridge into Harbor Town.</p>
+      <p class="drive-sub">Take Biscuit and Pip across Skerry Sound, up the switchbacks and back to South Pier.</p>
+      <div class="seasons" role="group" aria-label="Choose a season">
+          <button type="button" data-season="0">Spring</button>
+          <button type="button" data-season="1" aria-pressed="true">Summer</button>
+          <button type="button" data-season="2">Autumn</button>
+          <button type="button" data-season="3">Winter</button>
+        </div>
+      <p class="event-label" id="seasonEvent" aria-live="polite">Kite week at Cloud Post</p>
+      <div class="trip-conditions">
+        <label>Starting weather<select data-start-weather aria-describedby="titleForecast"></select></label>
+        <label>Starting time<select data-start-time aria-describedby="titleForecast"></select></label>
+      </div>
+      <p class="forecast-note" id="titleForecast">Weather changes about every half minute. A full day takes six minutes while you drive or walk.</p>
       <div class="drive-ready">
         <div class="drive-wait">
           <div class="drive-progress" id="driveProgress" role="progressbar" aria-labelledby="driveLoading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
             <i class="drive-progress-fill" id="driveProgressFill"></i>
             <span class="drive-progress-car" id="driveProgressCar"><svg viewBox="0 0 28 14" width="28" height="14" aria-hidden="true" focusable="false"><path d="M1.5 10.5V5.2L3.6 3h12.6l4.6 3.8 4.4.9a1.6 1.6 0 0 1 1.3 1.6v1.2z" fill="currentColor" /><circle cx="7" cy="10.6" r="2.4" /><circle cx="20.6" cy="10.6" r="2.4" /></svg></span>
           </div>
-          <p class="drive-loading" id="driveLoading">Building the world…</p>
+          <p class="drive-loading" id="driveLoading" role="status">Loading Coastline… If you opened a file, use the website address instead.</p>
         </div>
         <div class="drive-actions">
           <button class="drive-go" type="button" data-drive-start="you">Drive</button>
           <button class="drive-alt" type="button" data-drive-start="auto">Autopilot</button>
         </div>
       </div>
-      <p class="drive-keys">W A S D or the stick to drive, reverse and steer · the lever (or the mouse wheel) sets the pace · Space brakes · H honks · drag to look around · C changes the view</p>
+      <select class="drive-alt" data-walk-start aria-label="Start at a parking bay" hidden></select>
+      <p class="drive-keys">WASD to drive &nbsp; · &nbsp; Space to brake &nbsp; · &nbsp; F to interact</p>
+      </div>
+      <figure class="route-print"><canvas id="routeChart" role="img" aria-label="The road from South Pier crosses Skerry Sound to Cinder Pass, then loops north past Cloud Post and east through the orchard to Harbor Town."></canvas>
+      <figcaption><span>01 &nbsp; / &nbsp; South Pier</span><span id="distance">Island circuit</span></figcaption></figure>
     </div>
     <div class="drive-card" id="drivePaused" hidden>
       <h2>Paused</h2>
+      <div class="seasons" role="group" aria-label="Choose a season">
+          <button type="button" data-season="0">Spring</button>
+          <button type="button" data-season="1" aria-pressed="true">Summer</button>
+          <button type="button" data-season="2">Autumn</button>
+          <button type="button" data-season="3">Winter</button>
+        </div>
+      <div class="trip-conditions">
+        <label>Starting weather<select data-start-weather aria-describedby="pauseForecast"></select></label>
+        <label>Starting time<select data-start-time aria-describedby="pauseForecast"></select></label>
+      </div>
+      <p class="forecast-note" id="pauseForecast">These settings apply to a new drive. Weather and time keep advancing during play.</p>
+      <select class="drive-alt" data-walk-start aria-label="Start a new drive at a parking bay" hidden></select>
       <div class="drive-actions">
         <button class="drive-go" type="button" data-drive-resume>Resume</button>
         <button class="drive-alt" type="button" data-drive-start="you">Start over</button>
       </div>
     </div>
     <div class="drive-card" id="driveEnd" hidden>
-      <h2>You reached Harbor Town.</h2>
-      <p class="drive-sub">Keep driving, let the autopilot take you back, or start over.</p>
+      <h2>Back at South Pier</h2>
+      <div class="trip-conditions">
+        <label>Starting weather<select data-start-weather aria-describedby="endForecast"></select></label>
+        <label>Starting time<select data-start-time aria-describedby="endForecast"></select></label>
+      </div>
+      <p class="forecast-note" id="endForecast">These settings apply to a new drive. Weather and time keep advancing during play.</p>
+      <select class="drive-alt" data-walk-start aria-label="Start a new drive at a parking bay" hidden></select>
+      <p class="drive-sub">Continue around the island or try the circuit in reverse.</p>
       <div class="drive-actions">
         <button class="drive-go" type="button" data-drive-carry>Keep driving</button>
-        <button class="drive-alt" type="button" id="driveReturn">Autopilot back</button>
+        <button class="drive-alt" type="button" id="driveReturn">Reverse circuit</button>
         <button class="drive-alt" type="button" data-drive-start="you">Start over</button>
       </div>
     </div>
   </main>
 
+  <dialog id="driveRecovery" aria-labelledby="recoveryTitle" aria-describedby="recoveryDetail">
+    <h2 id="recoveryTitle">The drive couldn’t start</h2>
+    <p id="recoveryDetail"></p>
+    <button type="button" id="retryDrive">Reload game</button>
+  </dialog>
+  <noscript><p class="no-script">Enable JavaScript to drive in Coastline.</p></noscript>
   <script type="module" src="./js/main.js"></script>
   <script type="module" src="./portfolio.js"></script>
 </body>

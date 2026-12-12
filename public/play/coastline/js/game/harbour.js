@@ -28,6 +28,7 @@ import * as T from "../vendor/three-0.186.1/three.module.js";
 import { mergeGeometries } from "../vendor/three-0.186.1/addons/utils/BufferGeometryUtils.js";
 import { strand, bulbMesh, twinkle } from "./bulbs.js";
 import { createRipples, ringMesh } from "./ripples.js";
+import { avoidBox, avoidPost } from "./walks.js";
 
 // The sea's edge here (plan coordinates; mirrored onto the map).
 export const shoreX = (z) => z <= 1700 ? 284 + 16 * (z - 1560) / 140 : 300 + .2 * (z - 1700);
@@ -320,7 +321,8 @@ export function createHarbour({ world, scene, kitPart, obstacle, water, sky, lig
   // Parallel bays on the sea side of the lane, one stretch for each place: the kiosk, the harbour wall, the grill.
   // out: the side they get out on (toward the place).
   const BAYS = [{ z0: 1638, z1: 1650, out: -1 }, { z0: 1686, z1: 1698, out: -1 }, { z0: 1704, z1: 1716, out: 1 }].map((b) => ({ ...b, x0: LX - 2.75 - 2.6, x1: LX - 2.75 }));
-  const bayAt = (x, z) => BAYS.find((b) => x > b.x0 - .7 && x < b.x1 + .7 && z > b.z0 - .8 && z < b.z1 + .8);
+  const bayAt = (x,z,yaw) => Math.abs(Math.cos(yaw)) > .94 && BAYS.find(b =>
+    Math.abs(mirror*x-(b.x0+b.x1)/2)<.55 && z>b.z0+2.1 && z<b.z1-2.1);
   {
     const pos = [], quad = (a, b, c, d) => pos.push(...a, ...b, ...c, ...a, ...c, ...d);
     const across = centre.map(([x, z], i) => {
@@ -663,7 +665,7 @@ export function createHarbour({ world, scene, kitPart, obstacle, water, sky, lig
   let time = 0;
   let feet = null;
   function frame(dt, { mix = 0, car: carNow, still = false, lightsOn = mix, party = null } = {}) {
-    feet = party;
+    feet = party?.map(p => ({x:mirror*p.x,z:p.z}));
     time += still ? 0 : dt;
     if (Math.abs(lightsOn - night.k) > .01) {
       night.k = lightsOn;
@@ -862,8 +864,74 @@ export function createHarbour({ world, scene, kitPart, obstacle, water, sky, lig
   }
   folk(0, true);   // placed from the start (a paused first frame too)
 
+  // The middle table and the north bench are free. Their neighbours already have guests.
+  const [bx,bz,byaw] = BENCHES[0], table = TABLES[1];
+  const bench = {x:mirror*bx,z:bz,yaw:mirror*byaw,label:"Watch the boats"};
+  const dining = {x:mirror*(table.x-SEAT),z:table.z,yaw:mirror*Math.PI/2,label:"Sit for fish and chips",r:2.1,angle:1.08,pitch:.34};
+  const meal = new T.Group(); meal.visible=false; group.add(meal);
+  const dishes=[];
+  for (const dz of [-.42,.42]) {
+    const place = table.z+dz;
+    cyl(dishes,.2,.17,.032,table.x,.795,place,"#fff0ce",12);
+    box(dishes,.11,.046,.25,table.x-.05,.835,place,"#b9612c");
+    for(let i=0;i<4;i++) box(dishes,.021,.034,.13,table.x+.035+i*.027,.83,place,"#f6bd55",i*.16);
+  }
+  meal.add(new T.Mesh(mergeGeometries(dishes),vc));
+  const cone = new T.Group(); cone.visible=false; group.add(cone);
+  const snacks=[];
+  cyl(snacks,.115,.04,.22,hatch.x,1.25,hatch.z-.2,"#fff0cf",7);
+  for(let i=-2;i<=2;i++) box(snacks,.025,.16,.035,hatch.x+i*.032,1.38,hatch.z-.2,"#eeb241");
+  cone.add(new T.Mesh(mergeGeometries(snacks),vc));
+  const net=quay(1694,FACE-4.2);
+  const crates=[1668,1684,1736].map(z=>quay(z,FACE-3.2));
+  let order=0;
+  function seated(seat) {
+    const ticket=++order;
+    meal.visible=false;
+    if (seat !== dining) return;
+    serving.jobs.length=0; serving.job=null;
+    trip({to:beside(table),face:END,stay:.45,done:()=>{if (ticket===order) meal.visible=true;}},
+      {to:HOME,face:-Math.PI/2,stay:0});
+  }
+  const walk={
+    id:"harbour",name:"Harbor Row",view:Math.PI/2,seats:[bench,dining],
+    height:()=>PAVE, seated,
+    leave(){seated(null);cone.visible=false;},
+    actions:[{x:mirror*hatch.x,z:hatch.z+.65,r:2.2,view:Math.PI,label:()=>cone.visible?"Pick up chips":"Order chips",
+      run(){cone.visible=!cone.visible;return cone.visible?"Fresh chips at the hatch.":"Enjoy your chips!";}}],
+    bound(out,x,z) {
+      out.set(mirror*x,0,T.MathUtils.clamp(z,ROW.z0+1.6,ROW.z1-1.2));
+      avoidBox(out,341,1721,7.5,10.5);
+      avoidBox(out,KIOSK.x,KIOSK.z,3.1,2.5);
+      for(const [px,pz,yaw] of BENCHES) avoidBox(out,px,pz,1.2,.65,yaw);
+      for(const t of TABLES) avoidBox(out,t.x,t.z,SEAT+.5,1.2);
+      for(const points of [lamps,bollards,POSTS,crowd]) for(const [px,pz] of points) avoidPost(out,px,pz,.52);
+      for(const [px,pz] of crates) {
+        avoidBox(out,px,pz,1.35,.64);
+        avoidBox(out,px+.45,pz+2.95,.8,1.42);
+      }
+      avoidBox(out,net[0],net[1],.4,1.65);
+      avoidBox(out,mirror*walk.carX,walk.carZ,1.35,2.65,mirror*walk.carYaw);
+      out.x=mirror*T.MathUtils.clamp(out.x,shoreX(out.z)+.7,out.z<1696.5?322:349);
+    },
+    camera(focus,eye) {
+      if(Math.abs(focus.x-mirror*table.x)<2 && Math.abs(focus.z-table.z)<2) eye.y=Math.min(eye.y,2.08);
+      for(let i=1;i<=20;i++) {
+        const x=mirror*T.MathUtils.lerp(focus.x,eye.x,i/20),z=T.MathUtils.lerp(focus.z,eye.z,i/20);
+        if ((x>333.5 && x<348.5 && z>1710.5 && z<1731.5) ||
+            (Math.abs(x-KIOSK.x)<2.85 && Math.abs(z-KIOSK.z)<2.2)) {
+          eye.lerp(focus,1-(i-1)/20); break;
+        }
+      }
+    }
+  };
   return {
-    group, reflect, frame,
+    group, reflect, frame, bayAt,
+    bays:BAYS.map(b=>({x:mirror*(b.x0+b.x1)/2,z:(b.z0+b.z1)/2})),
+    enter(x,z,yaw) {
+      const bay=bayAt(x,z,yaw);
+      return bay && Object.assign(walk,{carX:x,carZ:z,carYaw:yaw,dx:mirror*bay.out,dz:0});
+    },
     get reflecting() { return reflecting; },
     honk(c) {
       if (Math.hypot(c.x - L.x, c.z - L.z) > 200) return false;

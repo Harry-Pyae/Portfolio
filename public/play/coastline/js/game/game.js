@@ -1,9 +1,7 @@
 /*
-  COASTLINE: the game. One continuous road through a small world: down
-  Pine Ridge, round Willow Roundabout (or the Orchard Lane loop), along
-  Orchard Road (ducks, a tractor, a van, oncoming cars), the one-lane works
-  light, the Sea Tunnel, the Coast Road with the sea below a parapet, and
-  over Tower Bridge into Harbor Town.
+  COASTLINE. A circuit from South Pier over the sound and Cinder Pass,
+  down through the wind farm and orchard, out onto the peninsula and back
+  through Harbor Town. The two long road legs meet at the pier.
 
   The player and the autopilot drive the same free bicycle model. The
   autopilot steers by pure pursuit along a continuous itinerary; road
@@ -11,6 +9,9 @@
   they never hold it. Everything that goes wrong is soft: no score, no
   timer, no game over.
 */
+import { chart } from "./chart.js";
+import { makePip } from "./pip.js";
+import { caldera } from "./caldera.js";
 import * as T from "../vendor/three-0.186.1/three.module.js";
 import { mergeGeometries } from "../vendor/three-0.186.1/addons/utils/BufferGeometryUtils.js";
 import { GLTFLoader } from "../vendor/three-0.186.1/addons/loaders/GLTFLoader.js";
@@ -31,6 +32,9 @@ import { Path, Route, ribbon, dashes, merge, spatialTiles, flat, finely, circle,
 import { seaOutline, waterOutline, groundWithHole, waterWalls, makeHeadland, parapet, cityBlocks, facadeTextures, touchesFootprint, CITY_STYLES } from "./land.js";
 import { WORDS } from "./words.js";
 import { createHarbour, onRow, clearOfRow } from "./harbour.js";
+import { createWalks, townWalk } from "./walks.js";
+import { coastalWeather, weatherOptions } from "./coastal-weather.js";
+import { townStops, outsidePlazas } from "./town-stops.js";
 // The harbour is drawn in plan coordinates mirrored onto this map (x -> -x).
 const onQuay = (x, z, m = 0) => onRow(-x, z, m);
 
@@ -72,13 +76,13 @@ const RECOLOUR = {
 
 /*
   DAY AND NIGHT. The light runs on its own clock, like a game's:
-  nine minutes of day, nine of night, about forty seconds of dusk and of
+  three minutes of day, three of night, with a short dusk and
   dawn with a golden hour either side. clock runs 0..1 over DAY_LENGTH
   seconds of drive time (it stops while paused); the sun rises at 0 and
   sets at .5, over the sea beyond the lookout terrace (SUNSET_YAW). The
   moon button jumps to morning or evening.
 */
-const DAY_LENGTH = 1080, DAY_START = .1, NIGHT_START = .6;
+const DAY_LENGTH = 360, DAY_START = .1, NIGHT_START = .6;
 const sstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const nightAt = (p) => p < .25 ? 1 - sstep(-.018, .018, p) : p < .75 ? sstep(.482, .518, p) : sstep(1.018, .982, p);
 const warmthAt = (p) => Math.exp(-(((p - .488) / .026) ** 2)) + .7 * Math.exp(-(((Math.min(p, 1 - p) - .008) / .02) ** 2));
@@ -89,7 +93,7 @@ function sunAt(p, out) {
   return out.set(-sx * c - sz * .5 * s, .85 * s, -sz * c + sx * .5 * s).normalize();
 }
 
-export async function mount(dialog, progress = () => {}) {
+export async function mount(dialog, progress = () => {}, inspect = false) {
   const $ = (id) => dialog.querySelector("#" + id);
   const stage = $("driveStage");
   const reduced = () => { try { return matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (_) { return false; } };
@@ -97,28 +101,29 @@ export async function mount(dialog, progress = () => {}) {
   /* ---- renderer ----------------------------------------------------- */
 
   // The models (models/kit.glb, made in Blender, about 1.2 MB, no decoder
-  // needed). If it can't load, grey boxes stand in.
+  // needed). Both downloads can start together. Retry each independently.
   // Browsers keep .glb files for a day: bump KIT_VERSION whenever kit.glb
   // is exported again, or a stale copy meets new code.
   const KIT_VERSION = 10;
   // The loading screen's road: the download is most of the wait (15-80%).
   const getKit = () => new GLTFLoader().loadAsync(new URL("./models/kit.glb?v=" + KIT_VERSION, import.meta.url).href,
     (e) => progress(.15 + .65 * Math.min(1, e.loaded / (e.lengthComputable && e.total ? e.total : 1.2e6))));
-  const kit = await getKit().catch(getKit)   // a dropped download (common on mobile) gets one more try
-    .then((g) => g.scene, (error) => { console.warn("[drive] models missing, using boxes:", error); return null; });
+
   // The two figures in the car and the wheel they hold (models/crew.glb), in
   // place of the kit's first ones: hands that close on the rim, a rider's hands
   // that hold the dog, arms that pass in front of the chest. Same rule as
   // KIT_VERSION: every export gets a new number.
   const CREW_VERSION = 1;
   let walkers = null;   // the kit's first pair: the figures on foot are made of them (overlook.js)
-  if (kit) await new GLTFLoader().loadAsync(new URL("./models/crew.glb?v=" + CREW_VERSION, import.meta.url).href).then(({ scene: crew }) => {
+  const getCrew = () => new GLTFLoader().loadAsync(new URL("./models/crew.glb?v=" + CREW_VERSION, import.meta.url).href);
+  const [{scene:kit},{scene:crew}] = await Promise.all([getKit().catch(getKit),getCrew().catch(getCrew)]);
+  {
     const wagon = kit.getObjectByName("Wagon"), people = crew.getObjectByName("CrewPeople"), column = crew.getObjectByName("SteeringColumn"), dash = crew.getObjectByName("CrewDash");
-    if (!wagon || !people || !column) return;
+    if (!wagon || !people || !column) throw new Error("Incomplete car or crew model");
     walkers = wagon.getObjectByName("People");
     for (const n of ["People", "SteeringColumn"]) wagon.getObjectByName(n)?.removeFromParent();
     wagon.add(people); (wagon.getObjectByName("Cockpit") || wagon).add(column, ...(dash ? [dash] : [])); wagon.userData.crew = true;
-  }).catch(() => {});   // without it the kit's own figures stay
+  }
   // Let the bar paint before the long synchronous build below.
   const breathe = (p) => { progress(p); return new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))); };
   await breathe(.82);
@@ -151,6 +156,8 @@ export async function mount(dialog, progress = () => {}) {
   stage.append(canvas);
 
   const scene = new T.Scene();
+  const weather = coastalWeather(scene);
+  let weatherKey = -1;
   scene.background = new T.Color();
   scene.fog = new T.Fog("#d9e2ee", 140, 950);
   const camera = new T.PerspectiveCamera(62, 1, .1, 1000);
@@ -331,7 +338,7 @@ export async function mount(dialog, progress = () => {}) {
   // The city: where the coast road turns in, and the bridge's span (80 m).
   const sCity = meadow.nearest(...R.terrain.cityGate).s, sBridge = meadow.nearest(...R.terrain.bridge).s;
   const sBridge0 = sBridge - 40, sBridge1 = sBridge + 40;
-  const sCat = 269, catOffset = -36;     // a woodland clearing left of Orchard Lane
+  const sCat = 269, catOffset = -36;     // a woodland clearing left of Salt Marsh
   const catSpot = loop.point(sCat, catOffset), clearingEntry = loop.point(sCat - 12, catOffset - 2);
   const bridgeAt = meadow.sample(sBridge);
   const onBridge = (x, z) => {
@@ -347,7 +354,7 @@ export async function mount(dialog, progress = () => {}) {
   // from every road; window.__drive.audit() checks it.
   const CLEARANCE = .8;
   const roadGap = (x, z) => Math.min(Math.abs(Math.hypot(x - rc[0], z - rc[1]) - rr) - 4.2,
-    ...[lead, ridge, meadow, loop].map((p) => p.nearest(x, z).dist - 3.9),
+    ...[ridge, meadow, loop].map((p) => p.nearest(x, z).dist - 3.9),
     ...singleLanes.map(p => p.nearest(x, z).dist - 2.65));
   const LAND = { day: { grass: "#9a8f4c", rock: "#a8987f" }, night: { grass: "#21403f", rock: "#35505a" } };
   const landTint = { grass: { value: new T.Color(LAND.day.grass) }, rock: { value: new T.Color(LAND.day.rock) } };
@@ -361,7 +368,7 @@ export async function mount(dialog, progress = () => {}) {
   const edgeFor = (path, s, d = 0) => path === ring ? 3.6 : (path === meadow && s > sT0 && s < sT1 ? 3.3+refugeWidth(s-sT0,Math.sign(d)) : 4.8);
 
   const world = new T.Group();
-  const fields = fieldLife(world);
+  const fields = fieldLife(world, meadow, obstacleAt);
   const foliageMat = new T.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: T.DoubleSide });
   const vergeModels = new Map(["Bush", "Rock"].map(name => [name, new T.Mesh(roadsideProp(name === "Bush"), foliageMat)]));
   const skerry = new T.Mesh(beaconSkerry(beaconRim, WATER), foliageMat);
@@ -369,6 +376,8 @@ export async function mount(dialog, progress = () => {}) {
   let windBlades = null, livingWater = null;
   scene.add(world);
   const add = (geo, m, cast = false) => { const mesh = new T.Mesh(geo, m); mesh.receiveShadow = true; mesh.castShadow = cast; world.add(mesh); return mesh; };
+
+  const pass = caldera(world,ridge,loop,add,mats,obstacle);
 
   // Ground (with a hole for the water), the sea and the river below it
   // behind stone banks, the meadow, the city's ground.
@@ -388,10 +397,6 @@ export async function mount(dialog, progress = () => {}) {
   }
 
   // Roads: verge, tarmac, centre dashes (not in the works or the ring).
-  // The road the car came along, behind the start, so looking back shows a
-  // road and not its end.
-  const s0 = ridge.sample(0);
-  const lead = new Path([[s0.x - s0.tx * 400, s0.z - s0.tz * 400], [s0.x, s0.z]], { name: "lead" });
   const approaches = [[ridge,true,home.exit], [meadow,false,home.entry], [loop,false], [loop,true]];
   const mouths = approaches.map(([path,end,other]) => roundaboutMouth(path,end,other,ring,rc,rr));
   const mouthOutlines = mouths.map(m => m.pavement);
@@ -401,9 +406,14 @@ export async function mount(dialog, progress = () => {}) {
   const sGiveMeadow = meadow.nearest(yieldPoint.x,yieldPoint.z).s;
   add(merge(mouths.map(m => m.road)),mats.road);
   add(merge(mouths.map(m => m.verge)),mats.verge);
+  // A turning apron doubles as the starting grid on South Pier.
+  const apron=new T.CircleGeometry(17.6,56);
+  apron.rotateX(-Math.PI/2);
+  const centre=ridge.point(13,-2.8);
+  apron.translate(centre.x,.075,centre.z);add(apron,mats.road);
   add(ribbon(home.turn,0,home.turn.length,-2.65,2.65,.081,.5),mats.road);
   for (const [p,start,end] of [[ridge,0,ridgeMouth.station], [meadow,meadowMouth.station,meadow.length],
-       [loop,loopOut.station,loopIn.station], [lead,0,lead.length]]) {
+       [loop,loopOut.station,loopIn.station]]) {
     add(ribbon(p,start,end,-5.6,5.6,.06),mats.verge);
     add(ribbon(p,start,end,-3.9,3.9,.08),mats.road);
     const paint = [];
@@ -414,7 +424,7 @@ export async function mount(dialog, progress = () => {}) {
       for (const [a,b] of runs) paint.push(ribbon(p,a,b,side*3.625-.075,side*3.625+.075,.1,.5));
     }
     const markings = merge(paint);
-    if (p === meadow) {
+    if (p === meadow || p === ridge) {
       for (const tile of spatialTiles(markings, 270)) add(tile, mats.mark);
     } else add(markings, mats.mark);
   }
@@ -530,12 +540,15 @@ export async function mount(dialog, progress = () => {}) {
   // just below it. Pines and stones on the headland's gentler slopes.
   {
     const sShoreEnd = meadow.nearest(...R.terrain.shore.to).s;
-    const wall = parapet(meadow, sT1 + 2, sShoreEnd, -5.2);
-    add(mergeBoxes(wall.geos), mats.city, true);
+    const cove = meadow.nearest(lighthouseAt.x,lighthouseAt.z).s - 13;
+    for (const [start,end,d] of [[sT1+2,cove-9,-5.2],[cove-9,cove-1.6,-8.05],[cove+1.6,cove+9,-8.05],[cove+9,sShoreEnd,-5.2]]) {
+      const wall = parapet(meadow,start,end,d);
+      add(mergeBoxes(wall.geos),mats.city,true);
+      for(let s=start;s<end;s+=1.3) { const p=meadow.point(s,d); obstacle(p.x,p.z,.3); }
+    }
     const reef = shoreReef(meadow, sT1, sShoreEnd, WATER, wet);
     const reefStone = new T.MeshLambertMaterial({ vertexColors: true, flatShading: true });
     add(reef, reefStone);
-    for (let s = sT1 + 2; s < sShoreEnd; s += 1.3) { const p = meadow.point(s, -5.2); obstacle(p.x, p.z, .3); }
     let seed = 17; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     const xs = headland.outline.map((p) => p[0]), zs = headland.outline.map((p) => p[1]);
     const [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
@@ -616,7 +629,8 @@ export async function mount(dialog, progress = () => {}) {
       if (!/^(House|Barn|Windmill|Bench|Lighthouse|Tower|Fountain|TrafficLight)$/.test(c.name)) continue;
       const { x, y, z } = c.position;
       if (roadGap(x, z) < CLEARANCE) out.push(`${c.name} ${at2(x, z)} is on a road`);
-      if (wet(x, z) || Math.abs(y - ground(x, z)) > .5) out.push(`${c.name} ${at2(x, z)} is in the water, buried or floating`);
+      const floor = c.userData.deckY ?? ground(x,z);
+      if (wet(x, z) || Math.abs(y - floor) > .5) out.push(`${c.name} ${at2(x, z)} is in the water, buried or floating`);
     }
     const v = new T.Vector3();
     for (const s of signs) {
@@ -649,7 +663,7 @@ export async function mount(dialog, progress = () => {}) {
   // the road never runs through a mountain; one that would end up tiny goes.
   const peaks = [];
   R.terrain.peaks.forEach(([x, z, rad, h], n) => {
-    const near = Math.min(...[ridge, meadow, loop, lead].map((p) => p.nearest(x, z).dist), Math.hypot(x - rc[0], z - rc[1]) - rr);
+    const near = Math.min(...[ridge, meadow, loop].map((p) => p.nearest(x, z).dist), Math.hypot(x - rc[0], z - rc[1]) - rr);
     const fit = (near - 20) / 1.32;
     if (fit < rad * .35) return;
     if (fit < rad) { h *= fit / rad; rad = fit; }
@@ -688,7 +702,12 @@ export async function mount(dialog, progress = () => {}) {
       dry(x, z, half + 8) && hillAt(x, z) < .05 && Math.hypot(x - tx, z - tz) > 22 + half;
     const tall = (x, z) => Math.max(0, 1 - Math.hypot(x - tx, z - tz) / 260);
     // In plan coordinates (x mirrored); a lot clearOfRow steps back keeps its new footprint.
-    const blocks = cityBlocks(R.terrain.city, ok, tall, (b) => { const p = { ...b, x: -b.x }; if (!clearOfRow(p)) return false; Object.assign(b, p, { x: b.x, yaw: p.yaw === 0 ? 0 : b.yaw }); return true; });
+    const blocks = cityBlocks(R.terrain.city, ok, tall, (b) => {
+      const p={...b,x:-b.x};
+      if (!clearOfRow(p) || !outsidePlazas(b.x,b.z,b.half)) return false;
+      Object.assign(b,p,{x:b.x,yaw:p.yaw===0?0:b.yaw});
+      return true;
+    });
     cityBoxes = blocks.boxes;
     // Each facade style its own material (CITY_STYLES, land.js); the trims
     // (street bands, parapets, roof tanks) one vertex-coloured material.
@@ -738,18 +757,27 @@ export async function mount(dialog, progress = () => {}) {
   }
 
   const overlook = kit ? createOverlook(world,meadow,kitPart,obstacle,hillAt) : null;
+  const plazas=kit ? townStops(world,kitPart,buildingObstacle,obstacle) : null;
+  const walks = kit ? createWalks(world,meadow,river,kitPart,obstacle,meadow.nearest(lighthouseAt.x,lighthouseAt.z).s,WATER,loop) : null;
 
+  if (walks) {
+    const s=walks.mastBay.stop.s;
+    add(ribbon(loop,s-9,s+9,3.88,7.35,.081),mats.road);
+    for (const edge of [s-4.5,s+4.5]) add(ribbon(loop,edge,edge+.14,4,7,.11),mats.mark);
+    add(ribbon(loop,s-4.5,s+4.64,6.93,7.07,.11),mats.mark);
+  }
   // Trees, farms and the verges: off the roads, out of the water, not in
   // the hill.
   {
     let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     const spots = [], taken = [];
     const clear = (x, z, road = 9) => {
+      if(ridge.nearest(x,z).dist<35 && (x < -2120 || z>1720 || z<366)) return false;
       // Not on the hill (it has its own pines), not in or at the edge of
       // the water, not in the city (it has its own trees), off every road.
       if (hillAt(x, z) > .05 || [[0, 0], [2.5, 0], [-2.5, 0], [0, 2.5], [0, -2.5]].some(([a, b]) => wet(x + a, z + b))) return false;
       if (R.terrain.city.some((poly) => inPoly(poly, x, z)) || roadGap(x, z) < CLEARANCE + 1) return false;
-      for (const p of [meadow, ridge, loop, lead]) if (p.nearest(x, z).dist < road) return false;
+      for (const p of [meadow, ridge, loop]) if (p.nearest(x, z).dist < road) return false;
       if (Math.hypot(x - rc[0], z - rc[1]) < rr + 10) return false;
       if (river.nearest(x, z).dist < R.terrain.riverWidth / 2 + 6) return false;
       return !taken.some(([tx, tz, r]) => Math.hypot(x - tx, z - tz) < r);
@@ -808,10 +836,14 @@ export async function mount(dialog, progress = () => {}) {
         kinds[name].push(at(p.x, p.z, ds, scale));
       }
       // Fields: a flock of sheep, cows, and hay bales in a mown field.
+      const pasture = {Sheep: [], Cow: []};
       const herd = (name, n, s0, s1, d0, d1, list, sc = 1) => {
         for (let i = 0, tries = 0; i < n && tries < n * 20; tries++) {
-          const p = meadow.point(s0 + rnd() * (s1 - s0), d0 + rnd() * (d1 - d0));
+          const s = s0 + rnd() * (s1 - s0), d = d0 + rnd() * (d1 - d0);
+          const p = meadow.point(s, d);
           if (!clear(p.x, p.z, 9)) continue;
+          pasture[name]?.push({s, d, s0, s1, d0: Math.min(d0,d1), d1: Math.max(d0,d1),
+            radius: Math.min(8, roadGap(p.x,p.z) - 3)});
           list.push(at(p.x, p.z, rnd() * 6.3, sc * (.88 + rnd() * .24))); taken.push([p.x, p.z, 2.5]); i++;
         }
         return list;
@@ -820,7 +852,7 @@ export async function mount(dialog, progress = () => {}) {
       const bales = herd("HayBale", 9, 140, 230, -18, -46, []);
       // Bushes and stones along the verges, and grass and flowers nearer.
       const tufts = [], meadowBlooms = [], ridgeBlooms = [], fence = [];
-      for (const p of [lead, ridge, meadow, loop]) {
+      for (const p of [ridge, meadow, loop]) {
         for (let s = 4; s < p.length; s += 2.6) {
           for (const side of [-1, 1]) {
             const d = -side * (6.2 + rnd() * 22), q = p.point(s, d);
@@ -835,7 +867,10 @@ export async function mount(dialog, progress = () => {}) {
       }
       // Nothing growing out of the quay's setts.
       for (const list of [tufts, meadowBlooms, ridgeBlooms, kinds.Bush, kinds.Rock]) {
-        const keep = list.filter((m) => !onQuay(m.elements[12], m.elements[14], 2)); list.length = 0; list.push(...keep);
+        const keep = list.filter((m) => !onQuay(m.elements[12], m.elements[14], 2) && outsidePlazas(m.elements[12],m.elements[14],1) && !walks.reserved(m.elements[12],m.elements[14])); list.length = 0; list.push(...keep);
+      }
+      for (const name of ["TreeRound","TreeRoundB","TreePine","TreeBlossom","TreeAutumn"]) {
+        kinds[name]=kinds[name].filter(m=>!walks.reserved(m.elements[12],m.elements[14]));
       }
       // The wool a little lighter on top and darker underneath (+3% / -5%, the
       // light parts only, so the face stays as it was).
@@ -856,8 +891,8 @@ export async function mount(dialog, progress = () => {}) {
         });
         vergeModels.set("Sheep", fleece);
       }
-      fields.register("Sheep", sheep, instances("Sheep", sheep, true));
-      fields.register("Cow", cows, instances("Cow", cows, true));
+      fields.register("Sheep", sheep, instances("Sheep", sheep, true), pasture.Sheep);
+      fields.register("Cow", cows, instances("Cow", cows, true), pasture.Cow);
       instances("HayBale", bales, true, 1.1, false);
       // Long drifts at the fence feet and on the ridge. An independent pattern keeps
       // the farms, traffic and the cat's clearing in their original places.
@@ -883,12 +918,35 @@ export async function mount(dialog, progress = () => {}) {
       for (const [path, stops] of [[ridge, [38,108,180]], [meadow,[76,518,714,882, sCity-88, sCity-52]]]) {
         for (const [j,s] of stops.entries()) for (let k = 0; k < 8; k++) {
           const p = path.point(s + k*2.7, (j%2 ? 1 : -1)*(16 + 4*Math.cos(k*1.7)));
-          if (!clear(p.x,p.z,9) || overlookClear(p.x,p.z,5)) continue;
+          if (!clear(p.x,p.z,9) || overlookClear(p.x,p.z,5) || walks.reserved(p.x,p.z)) continue;
           const matrix = at(p.x,p.z,s+k,.72+.24*Math.sin(k));
           if (k%4 === 0) { kinds.TreeRoundB.push(matrix); taken.push([p.x,p.z,3]); }
           else if (k%3 === 0) kinds.Bush.push(matrix);
           else (path===ridge ? ridgeBlooms : meadowBlooms).push(matrix);
         }
+      }
+      // Plant along the outside of the footpaths, leaving the walking surface clear.
+      for (const stop of walks.stops) {
+        if (stop.id==="cove") continue;
+        const line=stop.line;
+        for(let i=1;i<line.length;i++) {
+          const a=line[i-1],b=line[i],len=Math.hypot(b.x-a.x,b.z-a.z);
+          const tx=(b.x-a.x)/len,tz=(b.z-a.z)/len;
+          for(let u=1;u<len;u+=1.6) {
+            const side=Math.sin(u*8+i)<0?-1:1;
+            const offset=side*(1.8+.45*Math.sin(u*9));
+            const x=a.x+tx*u-tz*offset,z=a.z+tz*u+tx*offset;
+            if (!wet(x,z) && roadGap(x,z)>3) meadowBlooms.push(at(x,z,u,.75+.22*Math.cos(u)));
+            if (u<4 || Math.sin(u*8)<.4) continue;
+            const px=x-tz*side*2.8,pz=z+tx*side*2.8;
+            if (!clear(px,pz,9) || walks.reserved(px,pz)) continue;
+            kinds.Bush.push(at(px,pz,u,.8));
+          }
+        }
+      }
+      for(const [s,d] of [[195,19],[205,20],[214,23],[224,22],[248,18],[252,27],[278,29],[279,41],[520,39],[494,57]]) {
+        const p=meadow.point(s,d);
+        if(!walks.reserved(p.x,p.z) && clear(p.x,p.z,9)) kinds.TreeBlossom.push(at(p.x,p.z,d,.85));
       }
       add(fallenBlossom(meadow, avenue), flowerMat);
       for (const [list, poppies] of [[meadowBlooms, true], [ridgeBlooms, false]]) {
@@ -911,6 +969,7 @@ export async function mount(dialog, progress = () => {}) {
         if (s % 64 < 8 || Math.abs(s - sDucks) < 14 || (s > sGate - 8 && s < sGate + 16)) continue;
         for (const side of [-1, 1]) {
           const q = meadow.sample(s), p = meadow.point(s + 2, side * 8.2);
+          if (walks.bays.some(b=>b.side===side && Math.abs(s+2-b.stop.s)<7)) continue;
           // Both ends of its 4 m rail stay off every road too.
           if (!clear(p.x, p.z, 6) || [-2.1, 2.1].some((o) => roadGap(p.x + q.tx * o, p.z + q.tz * o) < CLEARANCE + .3)) continue;
           fence.push(at(p.x, p.z, Math.atan2(-q.tz, q.tx)));
@@ -1266,7 +1325,7 @@ export async function mount(dialog, progress = () => {}) {
   function stepLife(dt) {
     const m = state.mix, still = reduced(), motionDt = still ? 0 : dt;
     fields.step(dt, state, still);
-    wind.value += motionDt;
+    wind.value += motionDt * (.85 + weather.wind);
     const t = wind.value;
     stepCat(t);
     const hazardsOn = state.mixTarget && m > .5 && (still || t % 1 < .5);
@@ -1333,10 +1392,10 @@ export async function mount(dialog, progress = () => {}) {
 
   // Signs at the roundabout: one board on the way in, one at each exit.
   const signs = [
-    sign([say("signFirst", "1st exit · Orchard Lane"), say("signSecond", "2nd exit · Coast & town"), say("signThird", "3rd exit · Pine Ridge")], 6, 3.2),
+    sign([say("signFirst", "1st exit · Salt Marsh"), say("signSecond", "2nd exit · Coast & town"), say("signThird", "3rd exit · Cinder Pass")], 6, 3.2),
     sign([say("signCoast", "Coast & town")], 4.4, 1.2),
-    sign([say("signLane", "Orchard Lane")], 4.4, 1.2),
-    sign([say("signRidge", "Pine Ridge")], 4.4, 1.2)
+    sign([say("signLane", "Salt Marsh")], 4.4, 1.2),
+    sign([say("signRidge", "Cinder Pass")], 4.4, 1.2)
   ];
   // The board is 6 m wide: its legs stand far enough out that it clears the road.
   { const p = ridge.point(ridge.length - 45, 3.9 + CLEARANCE + 3.2); place(signs[0], p, ridge.sample(ridge.length - 45)); }
@@ -1453,7 +1512,7 @@ export async function mount(dialog, progress = () => {}) {
   // Parked cars beside the road in town, both banks, in little rows,
   // off the tarmac and clear of the buildings; solid.
   const parkedHazards = [], hazardAmber = new T.Color("#ffac38");
-  const parkingBays = overlook ? [overlookBay] : [];
+  const parkingBays = overlook ? [overlookBay,...walks.bays] : [];
   const stallCentre = (parking.inner + parking.outer) / 2;
   for (const [a, b] of [[sCity + 20, sBridge0 - 15], [sBridge1 + 15, meadow.length - 18]]) {
     const parked = [];
@@ -1470,7 +1529,9 @@ export async function mount(dialog, progress = () => {}) {
           !cityBoxes.some(box => touchesFootprint(curb.x,curb.z,.3,box));
       }
       if (!clear) continue;
-      parkingBays.push({start,end,side});
+      const bay={start,end,side,free:rows%3};
+      bay.stop=townWalk(meadow,bay,sBridge,cityBoxes);
+      parkingBays.push(bay);
       for (let i=0; i<3; i++) {
         if (i === rows % 3) continue;
         const p = meadow.point(start+(i+.5)*parking.stall, side*stallCentre);
@@ -1590,7 +1651,7 @@ export async function mount(dialog, progress = () => {}) {
   const ducks = Array.from({ length: 5 }, (_, i) => ({ i, d: 9, mesh: makeDuck(i === 0) }));
   ducks.forEach((dk) => world.add(dk.mesh));
   let duckState = "wait", duckTime = 0;
-  // THE CAT sits by its two bowls in the Orchard Lane woods on night drives:
+  // THE CAT sits by its two bowls in the Salt Marsh woods on night drives:
   // drive off the road into the clearing to find it.
   const cat = makeCat();
   cat.name = "Cat";
@@ -1677,6 +1738,7 @@ export async function mount(dialog, progress = () => {}) {
   function run() { if (!raf && state.running) { last = performance.now(); slow.t = slow.n = 0; raf = requestAnimationFrame(frame); } }
 
   function step(dt) {
+    pass.tick(dt,reduced(),weather.wind);
     if (overlook?.mode) {
       // On foot the world carries on: traffic, lights, clouds, the clock.
       overlook.arrange(dt,reduced(),camera.aspect,input);
@@ -1711,8 +1773,14 @@ export async function mount(dialog, progress = () => {}) {
   }
   // What carries on whether the player is driving or out walking.
   function living(dt) {
-    harbour?.frame(dt, { mix: state.mix, car: { x: state.x, z: state.z, v: state.v }, still: reduced() });
-    if (!reduced()) for (const cl of clouds) { cl.position.x -= dt * 3; if (cl.position.x < -2600) cl.position.x = 200; }
+    weather.step(dt, dialog.dataset.season === "3");
+    state.rain=weather.rain;
+    state.wind=weather.wind;
+    walks?.step(dt,state,reduced());
+    plazas?.step(dt,state,reduced());
+    harbour?.frame(dt, { mix: state.mix, car: { x: state.x, z: state.z, v: state.v }, still: reduced(),
+      party:overlook?.place?.id==="harbour" ? overlook.feet() : null });
+    if (!reduced()) for (const cl of clouds) { cl.position.x -= dt * (2.4+weather.wind*4); if (cl.position.x < -2600) cl.position.x = 200; }
     // Sitting on the terrace bench by day, time runs on to the golden hour.
     const lapse = overlook?.watching && state.clock > .02 && state.clock < .47 ? 24 : 1;
     if (state.cycle) state.clock = (state.clock + dt * lapse / DAY_LENGTH) % 1;
@@ -1769,7 +1837,7 @@ export async function mount(dialog, progress = () => {}) {
     let target = Math.min(reduced() ? 10 : 13.5, state.pace(state.routeS + Math.abs(state.v) * .35));
     let stopAt = Infinity;
     // Give way at the roundabout.
-    // (Coming back off Orchard Lane too: the circling car has right of way.)
+    // (Coming back off Salt Marsh too: the circling car has right of way.)
     if ((path === ridge && !reverse || path === home.entry || path === loop) && ringCar) {
       const join = path === ridge ? junction.ridge : path === loop ? junction.loopIn : home.entryAngle;
       const gap = ((sAt(join) - ringCar.s) + ring.length) % ring.length;
@@ -1983,6 +2051,8 @@ export async function mount(dialog, progress = () => {}) {
   // cheap "near the tunnel?" before the exact test.
   const tubeMid = meadow.sample((sT0 + sT1) / 2), tubeReach = (sT1 - sT0) / 2 + 25;
   const solid = (x, z) => {
+    const rail=pass.blocked(x,z,state.yaw);
+    if(rail!==null)return rail;
     if (Math.abs(x + 1100) > 2900 || Math.abs(z - 900) > 2900) return true;   // the map edge
     // The tube has walls all the way out to its portals: just inside each
     // mouth the hill is cut away for the cutting, so without this a car
@@ -2002,7 +2072,7 @@ export async function mount(dialog, progress = () => {}) {
   };
 
   // Which road the car is on (the nearest), how far along and how far off it.
-  const ROADS = [lead, ridge, ring, meadow, loop, ...singleLanes];
+  const ROADS = [ridge, ring, meadow, loop, ...singleLanes];
   function locate() {
     if (state.auto && state.route) {
       const near = state.route.nearest(state.x, state.z, state.routeS - 6, state.routeS + 40);
@@ -2059,20 +2129,19 @@ export async function mount(dialog, progress = () => {}) {
         pieces.push({ path: meadow, s0: meadow.length - 8, s1: home.fromMeadow });
       if ([home.turn, meadow, home.entry].includes(state.path)) add(home.entry);
       if (state.path === loop) add(loop);
-      if (state.path !== home.exit && state.path !== ridge && state.path !== lead) {
+      if (state.path !== home.exit && state.path !== ridge) {
         const city = state.exit === "city";
         const from = state.path === ring ? state.s : sAt(state.path === loop ? junction.loopIn : home.entryAngle);
         round(from, city ? junction.meadow : home.exitAngle);
         if (city) add(meadow); else add(home.exit);
       }
-      if (state.path === lead) add(lead);
-      else if (state.exit !== "city" || state.path === home.exit || state.path === ridge)
+      if (state.exit !== "city" || state.path === home.exit || state.path === ridge)
         pieces.push({ path: ridge, s0: home.toRidge, s1: 0 });
     }
     else if (state.path === meadow) add(meadow);
     else if (state.path === loop) { add(loop); round(sAt(junction.loopIn), junction.meadow); add(meadow); }
     else if (state.path === ring) leaveRing(state.s);
-    else { if (state.path === lead) add(lead); add(ridge); leaveRing(sAt(junction.ridge)); }
+    else { add(ridge); leaveRing(sAt(junction.ridge)); }
     state.route = new Route(pieces);
     state.pace = state.route.pace(15, 3.2, 2);
     // The boulevard occurs twice if the town is chosen again. Anchor a handover
@@ -2120,6 +2189,16 @@ export async function mount(dialog, progress = () => {}) {
       ringCar = spawn(ring, sAt(junction.ridge) - 35, 0, 7, 1, "#c7b9a0");
     }
     if (ringCar && (state.path === meadow && state.s > 80)) ringCar.leave = true;
+    // A small stream of local vans and cars between the pier and the rim.
+    // Pick the oncoming lane relative to the actual heading on either lap.
+    if(state.path===ridge && !overlook?.mode){
+      const q=ridge.sample(state.s);
+      const dir=Math.sin(state.yaw)*q.tx+Math.cos(state.yaw)*q.tz>=0?-1:1;
+      const from=state.s-dir*620;
+      if(from>180 && from<ridge.length-200 && !others.some(o=>o.path===ridge && Math.abs(o.s-from)<480)){
+        spawn(ridge,from,dir*1.8,10,dir,null);
+      }
+    }
     // Oncoming traffic on Orchard Road, now and then.
     if (state.path === meadow && state.s < sStop - 60) {
       meadowCarTimer -= dt;
@@ -2144,6 +2223,9 @@ export async function mount(dialog, progress = () => {}) {
       // Oncoming cars stop at the give-way line, in a queue, rather than
       // vanish at the ring; anyone leaving goes only when far and unseen.
       if (o.path === meadow && o.dir === -1 && o.s - sGiveMeadow < 40 && Math.abs(o.v) < .05 && o.mode === "drive") o.leave = true;
+      if(o.path===ridge && (o.s<110 || o.s>ridge.length-140 || state.path!==ridge || Math.abs(o.s-state.s)>1140)){
+        despawn(o);continue;
+      }
       if (o.path === ring) o.s = ring.clampS(o.s);
       else if (o.s < 2 || o.s > o.path.length - 2) { o.s = o.path.clampS(o.s); o.v = 0; o.leave = true; }
       // At the very end of the road there's nowhere to go: fade out and
@@ -2223,7 +2305,11 @@ export async function mount(dialog, progress = () => {}) {
   function placeBody(o) {
     if (o.free) { o.mesh.position.set(o.x, 0, o.z); o.mesh.rotation.y = o.yaw; return; }
     const p = o.path.point(o.s, o.d), q = o.path.sample(o.s);
-    o.mesh.position.set(p.x, 0, p.z);
+    o.mesh.position.set(p.x, o.path.elevation?.(o.s) ?? 0, p.z);
+    if(o.path===ridge){
+      o.mesh.rotation.order="YXZ";
+      o.mesh.rotation.x=-Math.atan(o.dir*(ridge.elevation(o.s+1)-ridge.elevation(o.s-1))*.5);
+    }
     // Heading: along the road, turned by any sideways drift (a lane change
     // or a swing round the player) and a knock's nudge, so it never slides sideways.
     const fwd = Math.max(1.5, Math.abs(o.v || 0)) * o.dir, side = o.dd || 0;
@@ -2592,7 +2678,7 @@ export async function mount(dialog, progress = () => {}) {
 
   // For the checks: every body, and a few levers to set a scene.
   function trafficHooks() {
-    const paths = { lead, ridge, ring, meadow, loop };
+    const paths = { ridge, ring, meadow, loop };
     return {
       bodies: () => ({
         list: bodies().map((b) => ({ kind: b.kind, x: b.x, z: b.z, yaw: b.yaw, hl: b.hl, hw: b.hw, v: b.v,
@@ -2606,8 +2692,14 @@ export async function mount(dialog, progress = () => {}) {
           others.slice().forEach(despawn); ringCar = null; van = null; vanDone = true;
           Object.assign(tractor, { state: "gone", free: false, v: 0 }); tractor.mesh.visible = false; duckState = "done";
         },
+        putWorld(x,z,yaw,v=0) {
+          setAutopilot(false,true);
+          Object.assign(state,{x,z,yaw,v,steer:0,cooldown:0,backT:0});
+          locate(); camReady=false;
+        },
         put(path, s, d, v = 0, back = false, yawOffset = 0) {
           setAutopilot(false, true);
+          lastPlace="";
           const P = paths[path], p = P.point(s, d);
           Object.assign(state, { x: p.x, z: p.z, yaw: Math.atan2(p.tx, p.tz) + (back ? Math.PI : 0) + yawOffset, v, steer: 0, cooldown: 0, backT: 0 });
           locate(); camReady = false;
@@ -2636,19 +2728,19 @@ export async function mount(dialog, progress = () => {}) {
   const localBoom = new T.Ray(), facadeBox = new T.Box3();
   // Pull the chase camera in before it passes through an opposite building.
   // Only check footprints within reach of the boom, in the existing city grid.
-  function keepCameraInStreet() {
-    roof.set(state.x, 2.4, state.z);
+  function keepCameraInStreet(target = state) {
+    roof.set(target.x, target.y ?? 2.4, target.z);
     cameraBoom.subVectors(camPos, roof);
     let reach = cameraBoom.length();
     cameraBoom.normalize();
-    const gx = Math.floor(state.x / CELL), gz = Math.floor(state.z / CELL);
+    const gx = Math.floor(target.x / CELL), gz = Math.floor(target.z / CELL);
     for (let i = gx - 1; i <= gx + 1; i++) for (let j = gz - 1; j <= gz + 1; j++) {
       const bucket = OB.get(i * 100000 + j);
       if (!bucket) continue;
       for (const ob of bucket) {
         const b = ob.box;
         if (!b) continue;
-        const dx = state.x - b.x, dz = state.z - b.z;
+        const dx = target.x - b.x, dz = target.z - b.z;
         if (dx * dx + dz * dz > (reach + b.half + .4) ** 2) continue;
         const c = Math.cos(b.yaw), s = Math.sin(b.yaw);
         localBoom.origin.set(dx * c - dz * s, roof.y, dx * s + dz * c);
@@ -2702,17 +2794,23 @@ export async function mount(dialog, progress = () => {}) {
   }
   function draw(dt = 0) {
     const p = { x: state.x, z: state.z }, yaw = state.yaw;
-    car.group.position.set(p.x, 0, p.z);
+    const altitude=state.path===ridge ? ridge.elevation(state.s) : 0;
+    const q=state.path===ridge ? ridge.sample(state.s) : null;
+    const slope=q ? (ridge.elevation(state.s+1)-ridge.elevation(state.s-1))*.5 : 0;
+    const plane=(x,z)=>q?altitude+slope*((x-p.x)*q.tx+(z-p.z)*q.tz):0;
+    car.group.position.set(p.x, altitude, p.z);
+    car.group.rotation.order="YXZ";
+    car.group.rotation.x=-Math.atan(q ? slope*(q.tx*Math.sin(yaw)+q.tz*Math.cos(yaw)):0);
     car.group.rotation.y = yaw;
-    car.group.rotation.z = roll(state.rollT);
+    car.group.rotation.z = roll(state.rollT) + Math.atan(q ? slope*(q.tx*Math.cos(yaw)-q.tz*Math.sin(yaw)):0);
     if (car.body) bodyStep(dt);
     car.steer?.(state.steer, state.auto);
-    car.dog(state, dt);
+    car.dog(state, dt, reduced());
     // The sun by day and the moon by night light the world; near the
     // horizon both fade, so the shadows never swing round at dusk.
     sunAt(state.clock, sunGoal); sunNow.lerp(sunGoal, camReady && dt ? ease(dt, .35) : 1).normalize();
     const lightDir = state.mix < .5 ? sunNow : moonNow.copy(sunNow).negate();
-    sun.position.set(p.x + lightDir.x * 160, Math.max(12, lightDir.y * 160), p.z + lightDir.z * 160); sun.target.position.set(p.x, 0, p.z);
+    sun.position.set(p.x + lightDir.x * 160, altitude + Math.max(12, lightDir.y * 160), p.z + lightDir.z * 160); sun.target.position.set(p.x, altitude, p.z);
     lightLow = clamp(lightDir.y * 5, 0, 1);
     // The moon rides lower than the sun did, so from the terrace it hangs over the city and the sea.
     MOON.copy(sunNow).negate(); MOON.y = Math.abs(MOON.y) * .45; MOON.setLength(2000);
@@ -2760,10 +2858,13 @@ export async function mount(dialog, progress = () => {}) {
         camLook.lerp(tubeAt.set(p.x + yw * 8, 1.3, p.z + yz * 8), tubeK);
       }
     }
+    camPos.y+=plane(camPos.x,camPos.z);
+    camLook.y+=plane(camLook.x,camLook.z);
     camReady = true;
     if (overlook?.mode) {
       camPos.copy(overlook.eye);
       camLook.copy(overlook.focus);
+      if (overlook.place?.id==="town" || overlook.place?.bay) keepCameraInStreet(camLook);
     }
     camera.position.copy(camPos);
     const fov = 62 + (state.cam === "chase" && !overlook?.mode ? Math.round(WIDEN * camFast * camFast * 4) / 4 : 0);
@@ -2781,6 +2882,10 @@ export async function mount(dialog, progress = () => {}) {
     if (lightsOn !== (overlook?.mode ? 0 : 1)) { lightsOn = overlook?.mode ? 0 : 1; car.lights(state.mix, lightsOn); }
 
     paintTheme();
+    const shelter = overlook?.shelter;
+    const hideParticles = reduced() || state.inTunnel;
+    pass.terrace.atmosphere(camera,hideParticles,weather.snow,shelter);
+    weather.draw(camera,tier,hideParticles,state.mix,shelter);
     harbour?.reflect(renderer, camera, tier > 0);
     renderer.render(scene, camera);
     hud();
@@ -2817,10 +2922,18 @@ export async function mount(dialog, progress = () => {}) {
     hemi.intensity = (D.hemi + (N.hemi - D.hemi) * m) * state.dim * (1 - .15 * warm);
     sun.intensity = (D.sun + (N.sun - D.sun) * m) * state.dim * (.25 + .75 * lightLow) * (1 - .3 * warm);
     sky.material.uniforms.sun.value.copy(sunNow);
-    if (m === paintedMix && warm === paintedWarm) return;
+    sun.intensity *= weather.shade;
+    scene.fog.near=TIERS[tier].near*weather.visibility;
+    scene.fog.far=TIERS[tier].far*weather.visibility;
+    if (m === paintedMix && warm === paintedWarm && weatherKey===weather.paintKey) return;
+    weatherKey=weather.paintKey;
     paintedMix = m; paintedWarm = warm;
     const c = (k) => paint.lerpColors(endpoints[k][0], endpoints[k][1], m);
     for (const k of paintKeys) mats[k].color.copy(c(k));
+    const season=Number(dialog.dataset.season??1);
+    const meadowTone=["#91b374","#b9bc6e","#d7a259","#d5e4de"][season];
+    mats.meadow.color.lerp(paint.set(meadowTone),1-m);
+    mats.ground.color.lerp(paint, (season===3?.89:.52)*(1-m));
     scene.background.copy(c("sky"));
     sky.material.uniforms.top.value.set(SKY.day[0]).lerp(new T.Color(SKY.night[0]), m);
     sky.material.uniforms.horizon.value.copy(c("fog"));
@@ -2838,6 +2951,7 @@ export async function mount(dialog, progress = () => {}) {
       scene.fog.color.lerp(goldHaze, k * .85);
       sun.color.lerp(goldSun, k); hemi.color.lerp(goldSky, k); hemi.groundColor.lerp(goldGround, k);
     } else sky.material.uniforms.sunset.value = 0;
+    weather.lighting(sky.material.uniforms,scene.fog,mats.road);
     lampMat.color.copy(c("lamp"));
     cloudMat.color.copy(c("cloud"));
     litMat.color.copy(c("city"));
@@ -2850,6 +2964,8 @@ export async function mount(dialog, progress = () => {}) {
   /* ---- the HUD -------------------------------------------------------- */
 
   const placeEl = $("drivePlace"), speedEl = $("driveSpeed"), gearEl = $("driveGear"), toastEl = $("driveToast"), exitsEl = $("driveExits");
+  const conditionsEl = $("driveConditions");
+  let lastMinute = -1, lastForecast = "";
   const lever = $("driveThrottle"), knob = $("driveWheelKnob");
   let lastPlace = "", lastSpeed = -1, lastGear = "", toastTimer = 0;
   /*
@@ -2875,12 +2991,12 @@ export async function mount(dialog, progress = () => {}) {
     };
   }
 
-  const PLACES = { placeRidge: "Pine Ridge", placeRoundabout: "Willow Roundabout", placeLane: "Orchard Lane",
+  const PLACES = { placeRidge: "Cinder Pass", placeRoundabout: "Windmill Circle", placeLane: "Salt Marsh",
     placeMeadow: "Orchard Road", placeTunnel: "Sea Tunnel", placeCoast: "Coast Road", placeCity: "Harbor Town",
     placeBridge: "Tower Bridge", placeFarBank: "Harbor Town · south bank" };
   function updatePlace() {
     let key;
-    if (state.path === ridge || state.path === lead) key = "placeRidge";
+    if (state.path === ridge) key = "placeRidge";
     else if (state.path === home.turn) key = "placeFarBank";
     else if (state.path === ring || state.path === home.entry || state.path === home.exit) key = "placeRoundabout";
     else if (state.path === loop) key = "placeLane";
@@ -2890,7 +3006,8 @@ export async function mount(dialog, progress = () => {}) {
     else if (state.s < sBridge0) key = "placeCity";
     else if (state.s < sBridge1) key = "placeBridge";
     else key = "placeFarBank";
-    state.place = state.returning && key === "placeRidge" ? say("placeRidgeBack", "Back up Pine Ridge") : say(key, PLACES[key]);
+    state.place = state.returning && key === "placeRidge" ? say("placeRidgeBack", "Back up Cinder Pass") : say(key, PLACES[key]);
+    if(state.path===ridge)state.place=pass.label(state.s);
     state.placeKey = key;
     // A line the first time the player reaches a place on a drive:
     // words.js reach<Place> (reachRoundabout, reachCoast, ...).
@@ -2901,18 +3018,31 @@ export async function mount(dialog, progress = () => {}) {
   const outingPanel = $("driveOuting"), activities = $("driveActivities"), parkButton = $("drivePark");
   const outingAction=$("driveOutingAction"), dogButton=$("driveDogButton"), dogActions=$("driveDogActions"), reboard=$("driveReboard");
   const outingPlaces = {bench:"Sunset bench", picnic:"Picnic lawn", walk:"Cliff lookout"};
-  // Parking is forgiving: the car's middle inside the painted bays (0.8 m of
-  // grace at the ends, 0.7 m either side of the stall band), within about
-  // 35 degrees of the road, and all but stopped.
-  // Out of the car only once it has stopped, inside the bay's lines, square to them.
-  function canPark() {
-    if (!overlook || !state.started || state.ended || state.auto || state.path!==meadow || Math.abs(state.v)>.15) return false;
-    const off = overlookBay.side*state.d, q = meadow.sample(state.s);
-    const along = Math.abs(Math.sin(state.yaw)*q.tx + Math.cos(state.yaw)*q.tz);
-    return state.s>overlookBay.start+.6 && state.s<overlookBay.end-.6 && off>parking.inner+.35 && off<parking.outer-.35 && along>.94;
+  const outingName = mode => overlook.place?.name || (mode==="bench" && state.mix>.5 ? "Starlit bench" : outingPlaces[mode]);
+  // Each stop checks its own marked footprint and accepts either direction of travel.
+  function parkedBay() {
+    if (!overlook || !state.started || state.ended || state.auto || Math.abs(state.v)>.15) return null;
+    const bay = state.path===ridge ? pass.bay : state.path===loop ? walks?.mastBay : null;
+    if (bay && Math.abs(state.s-(state.path===ridge ? pass.summit : bay.stop.s))<2 &&
+        Math.abs(state.d-5.58)<.56 && Math.abs(Math.cos(state.yaw-bay.yaw))>.95) return bay;
+    if (harbour?.bayAt(state.x,state.z,state.yaw)) return harbour;
+    const plaza=plazas?.at(state.x,state.z,state.yaw);
+    if (plaza) return plaza;
+    if (state.path!==meadow || Math.abs(Math.abs(state.d)-stallCentre)>.65) return null;
+    const q = meadow.sample(state.s);
+    if (Math.abs(Math.sin(state.yaw)*q.tx + Math.cos(state.yaw)*q.tz)<.94) return null;
+    return parkingBays.find(b=>b.side*state.d>0 && state.s>b.start+2.1 && state.s<b.end-2.1 &&
+      (b.free==null || Math.abs(state.s-b.start-(b.free+.5)*parking.stall)<.95));
   }
-  function dogMenu(open) {
-    dogActions.hidden=!open;dogButton.setAttribute("aria-expanded",String(open));
+  const pipButton=$("drivePipButton");
+  let selectedDog="Biscuit";
+  function dogMenu(open,who="Biscuit") {
+    selectedDog=who;
+    dogActions.hidden=!open;
+    dogActions.setAttribute("aria-label","Ask "+who);
+    dogButton.setAttribute("aria-expanded",String(open && who==="Biscuit"));
+    pipButton.setAttribute("aria-expanded",String(open && who==="Pip"));
+    showControl($("driveFetch"),who==="Biscuit" && overlook.canFetch() && !reduced());
   }
   function showControl(button,visible) {
     if (button.hidden!==!visible) button.hidden=!visible;
@@ -2934,7 +3064,7 @@ export async function mount(dialog, progress = () => {}) {
       if (mode) dialog.dataset.outing=mode;
       else delete dialog.dataset.outing;
       paintedMix=-1;
-      lastPlace=mode?(mode==="bench"&&state.mix>.5?"Starlit bench":outingPlaces[mode]):state.place;
+      lastPlace=mode?outingName(mode):state.place;
       placeEl.getAnimations?.().forEach(animation=>animation.cancel());
       placeEl.textContent=lastPlace;
     }
@@ -2945,6 +3075,8 @@ export async function mount(dialog, progress = () => {}) {
     showControl(outingAction,!!label);
     if (outingAction.textContent!==label) outingAction.textContent=label;
     showControl(dogButton,true);
+    doingPill(pipButton,"Pip",overlook.pipLabel,3.4);
+    showControl($("driveFetch"),selectedDog==="Biscuit" && overlook.canFetch() && !reduced());
     doingPill(dogButton, "Biscuit", overlook.dogLabel, overlook.dogDur);
     showControl(reboard,overlook.canReturn());
   }
@@ -2957,21 +3089,27 @@ export async function mount(dialog, progress = () => {}) {
   }
   function interact() {
     if (!overlook?.mode || !state.running || !overlook.actionLabel()) return;
-    overlook.act();dogMenu(false);syncOuting();
+    const message=overlook.act();
+    if(message) toast("activity",message,true);
+    dogMenu(false);syncOuting();
     stage.focus({preventScroll:true});
   }
   parkButton.addEventListener("click",()=>{
-    if (!state.running || overlook?.mode || !canPark()) return;
+    const bay=parkedBay();
+    if (!state.running || overlook?.mode || !bay) return;
     state.v=0;state.gas=0;   // parked: the handbrake goes on
     closeViewMenu();clearOutingInput();
-    overlook.enter(state.x,state.z);overlook.arrange(0,reduced(),camera.aspect);
+    const stop=bay===harbour ? harbour.enter(state.x,state.z,state.yaw) : bay.bay ? bay : bay.stop;
+    overlook.enter(state.x,state.z,stop);overlook.arrange(0,reduced(),camera.aspect);
     syncOuting();stage.focus({preventScroll:true});
   });
   outingAction.addEventListener("click",interact);
-  dogButton.addEventListener("click",()=>{dogMenu(dogActions.hidden);});
+  dogButton.addEventListener("click",()=>{dogMenu(dogActions.hidden || selectedDog!=="Biscuit");});
+  pipButton.addEventListener("click",()=>dogMenu(dogActions.hidden || selectedDog!=="Pip","Pip"));
   dogActions.querySelectorAll("[data-dog]").forEach(button=>button.addEventListener("click",()=>{
     if (!state.running || !overlook?.mode || dogActions.hidden) return;
-    overlook.askDog(button.dataset.dog);dogMenu(false);syncOuting();dogButton.focus({preventScroll:true});
+    const focus=selectedDog==="Pip"?pipButton:dogButton;
+    overlook.askDog(button.dataset.dog,selectedDog);dogMenu(false);syncOuting();focus.focus({preventScroll:true});
   }));
   reboard.addEventListener("click",()=>{
     if (!state.running || !overlook?.canReturn()) return;
@@ -2979,9 +3117,21 @@ export async function mount(dialog, progress = () => {}) {
   });
 
   function hud() {
-    outingPanel.hidden=!(overlook?.mode || canPark());
+    const minute = (360 + Math.floor(state.clock * 1440)) % 1440;
+    if (minute !== lastMinute || lastForecast !== weather.label) {
+      lastMinute = minute;
+      lastForecast = weather.label;
+      const hours = String(Math.floor(minute / 60)).padStart(2,"0");
+      conditionsEl.textContent = hours + ":" + String(minute % 60).padStart(2,"0") + " · " + lastForecast;
+    }
+    if(!overlook?.mode){
+      updateChart(state);
+      const metres=Math.round(state.path===ridge?ridge.elevation(state.s):0)+" m";
+      if($("altitude").textContent!==metres)$("altitude").textContent=metres;
+    }
+    outingPanel.hidden=!(overlook?.mode || parkedBay());
     if (overlook?.mode) syncOuting();
-    const place=overlook?.mode?(overlook.mode==="bench"&&state.mix>.5?"Starlit bench":outingPlaces[overlook.mode]):state.place;
+    const place=overlook?.mode?outingName(overlook.mode):state.place;
     if (place !== lastPlace) {
       const now = performance.now();
       if (place !== pendingPlace) { pendingPlace = place; pendingSince = now; }
@@ -3048,7 +3198,7 @@ export async function mount(dialog, progress = () => {}) {
       // Down from the ridge the loop is the 1st exit, the coast the 2nd.
       const key = state.returning ? ["ridge", "city"][i] : ["loop", "meadow"][i];
       b.dataset.exit = key;
-      b.querySelector("span").textContent = state.returning ? [say("exitRidge", "Back to Pine Ridge"), say("exitTown", "Town again")][i] : [say("signLane","Orchard Lane"), say("signCoast","Coast & town")][i];
+      b.querySelector("span").textContent = state.returning ? [say("exitRidge", "Back to Cinder Pass"), say("exitTown", "Town again")][i] : [say("signLane","Salt Marsh"), say("signCoast","Coast & town")][i];
       b.querySelector("b").textContent = state.returning ? ["1", "2"][i] : ["1st", "2nd"][i];
       b.setAttribute("aria-pressed", String(key === which));
     });
@@ -3059,18 +3209,25 @@ export async function mount(dialog, progress = () => {}) {
   const keys = { ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right", ArrowUp: "up", KeyW: "up", ArrowDown: "down", KeyS: "down", KeyQ: "lookL", KeyE: "lookR" };
   function takeWheel() { if (state.auto) setAutopilot(false); }
   dialog.addEventListener("keydown", (e) => {
-    if (!state.running || e.target.closest?.("textarea, input:not(#driveThrottle)")) return;
+    if (!state.running || e.target.closest?.("textarea, select, input:not(#driveThrottle)")) return;
+    if (e.key==="Escape" && !menuOpen() && dogActions.hidden && !e.defaultPrevented) {
+      e.preventDefault(); pause("keyboard"); return;
+    }
     const onLever = e.target === lever;
     const k = keys[e.code];
     if (overlook?.mode) {
       if (k) {input[k]=1; e.preventDefault();}
-      else if (e.code==="KeyF" && !e.repeat) interact();
+      else if (e.code==="KeyF" && !e.repeat) {
+        if (overlook.actionLabel()) interact();
+        else if (overlook.canReturn()) endOuting();
+      }
       else if (e.key==="Escape" && !dogActions.hidden) {
         e.preventDefault();dogMenu(false);dogButton.focus({preventScroll:true});
       }
       return;
     }
     if (k) { input[k] = 1; if (!k.startsWith("look")) takeWheel(); e.preventDefault(); return; }
+    if (e.code==="KeyF" && !e.repeat && parkedBay()) { parkButton.click(); return; }
     // Space is the brake too.
     if (e.code === "Space" && !e.target.closest("button:not(#driveBrake)")) { if (!e.repeat) { input.brake = 1; takeWheel(); } e.preventDefault(); }
     else if (e.code === "Home" && !onLever) { state.look = 0; state.pitch = 0; }
@@ -3081,7 +3238,7 @@ export async function mount(dialog, progress = () => {}) {
   // On the window, not the dialog: a click can move focus out of the dialog
   // mid-turn, and the key's release must still let go of the wheel.
   addEventListener("keyup", (e) => { const k = keys[e.code]; if (k) input[k] = 0; if (e.code === "Space") input.brake = 0; if (e.code === "KeyH") hornUp(); });
-  addEventListener("blur", () => { for (const k of ["left", "right", "up", "down", "lookL", "lookR"]) input[k] = 0; });
+  addEventListener("blur", () => { clearOutingInput(); hornUp(); });
   // The lever: slide it, or scroll anywhere in the game.
   lever.addEventListener("input", () => setThrottle(lever.value / 100));
   // Arrows on the lever: left/right steer, up/down move it a whole notch
@@ -3229,6 +3386,74 @@ export async function mount(dialog, progress = () => {}) {
   $("drivePause").addEventListener("click", () => pause("button"));
   exitsEl.querySelectorAll("[data-exit]").forEach((b) => b.addEventListener("click", () => setExit(b.dataset.exit)));
   dialog.querySelectorAll("[data-drive-start]").forEach((b) => b.addEventListener("click", () => start(b.dataset.driveStart === "auto")));
+  const updateChart=chart($("routeChart"),$("routeDial"),ridge,ring,loop,meadow,water,pass.bay,walks?.mastBay);
+  const circuit=new Route([{path:ridge},{path:ring,s0:sAt(junction.ridge),s1:sAt(junction.meadow)},{path:meadow}]);
+  $("distance").textContent=(circuit.length/1000).toFixed(1)+" km • main circuit";
+  const mini=$("miniChart");
+  mini.addEventListener("click",()=>{
+    const expand=mini.getAttribute("aria-expanded")!=="true";
+    mini.setAttribute("aria-expanded",String(expand));
+    mini.setAttribute("aria-label",expand?"Shrink route chart":"Expand route chart");
+    stage.focus({preventScroll:true});
+  });
+  const startTimes = new Map([
+    ["season", ["Season default", null]], ["dawn", ["Dawn", 0]],
+    ["noon", ["Noon", .25]], ["sunset", ["Sunset", .49]], ["night", ["Night", NIGHT_START]]
+  ]);
+  let startingWeather = "clear", startingTime = "season";
+  function setupTripChoice(selector, choices, initial, remember) {
+    const selects = dialog.querySelectorAll(selector);
+    for (const select of selects) {
+      for (const [value, label] of choices) select.add(new Option(label,value));
+      select.value = initial;
+      select.addEventListener("change", () => {
+        remember(select.value);
+        for (const other of selects) other.value = select.value;
+      });
+    }
+  }
+  setupTripChoice("[data-start-weather]", weatherOptions, startingWeather, value => { startingWeather = value; });
+  setupTripChoice("[data-start-time]", Array.from(startTimes, ([key,[label]]) => [key,label]), startingTime, value => { startingTime = value; });
+  const seasonControls=dialog.querySelectorAll("[data-season]");
+  function setSeason(i) {
+    if(!Number.isInteger(i) || i<0 || i>3)return;
+    pass.terrace.choose(i,kitMats);
+    pass.season(i);
+    for(const b of seasonControls)b.setAttribute("aria-pressed",String(Number(b.dataset.season)===i));
+    dialog.dataset.season=String(i);
+
+    $("seasonEvent").textContent=pass.terrace.info().event+" at Cloud Post";
+    paintedMix=-1;
+  }
+  for(const b of seasonControls)b.addEventListener("click",()=>setSeason(Number(b.dataset.season)));
+  setSeason(1);
+  // A player can also begin a free drive already parked. Entering and leaving
+  // on foot still use the same controls and the same checks as a full drive.
+  if (walks) {
+    const destinations=[pass.bay,walks.mastBay];
+    for (const b of [...parkingBays].sort((a,b)=>a.start-b.start)) {
+      const name=b.stop?.name ?? "Cliff lookout";
+      if (destinations.some(d=>d.name===name)) continue;
+      const s=b.start+((b.free ?? 0)+.5)*parking.stall;
+      const p=meadow.point(s,b.side*stallCentre);
+      destinations.push({name,x:p.x,z:p.z,yaw:Math.atan2(p.tx,p.tz)+(b.side<0?Math.PI:0)});
+    }
+    for(const place of plazas.places) destinations.push({...place.bay,name:place.name});
+    harbour?.bays.forEach((p,i)=>destinations.push({...p,yaw:0,name:["Harbor kiosk","Fishing quay","Harbor Grill"][i]}));
+    for (const select of dialog.querySelectorAll("[data-walk-start]")) {
+      select.add(new Option("Start at a parking bay…",""));
+      destinations.forEach(({name},i)=>select.add(new Option(name,String(i))));
+      select.hidden=false;
+      select.addEventListener("change",()=>{
+        const dest=destinations[select.value];
+        if (!dest) return;
+        select.value="";
+        start(false);
+        Object.assign(state,{x:dest.x,z:dest.z,yaw:dest.yaw});
+        locate(); updatePlace(); lastPlace=""; draw();
+      });
+    }
+  }
   dialog.querySelectorAll("[data-drive-resume]").forEach((b) => b.addEventListener("click", resume));
   dialog.querySelectorAll("[data-drive-carry]").forEach((b) => b.addEventListener("click", carryOn));
   $("driveReturn").addEventListener("click", () => {
@@ -3314,10 +3539,19 @@ export async function mount(dialog, progress = () => {}) {
       c.hidden = c.id !== id;
     });
     $("driveHud").hidden = !!id;
-    if (id) { state.running = false; dialog.querySelector(`#${id} button`)?.focus(); }
+    if (id) {
+      state.running = false;
+      // Leave initial scroll and keyboard focus alone while the island builds.
+      if (id !== "driveStart") dialog.querySelector(id === "drivePaused" ? "[data-drive-resume]" : "[data-drive-carry]")?.focus({preventScroll:true});
+    }
   }
 
   function start(auto) {
+    weather.reset(startingWeather);
+    state.clock = startTimes.get(startingTime)[1] ?? (dialog.dataset.season === "3" ? NIGHT_START : DAY_START);
+    state.mix = state.mixTarget = nightAt(state.clock);
+    state.cycle = true;
+    state.rain=weather.rain; state.inTunnel=false; state.dim=1;
     tractorPassDirection = 0;
     if (overlook?.mode) endOuting();
     state.returning = false;
@@ -3325,6 +3559,8 @@ export async function mount(dialog, progress = () => {}) {
     setThrottle(.4, false); input.brake = 0;
     const p = ridge.point(0, state.d);
     state.x = p.x; state.z = p.z; state.yaw = Math.atan2(p.tx, p.tz);
+    lastPlace=""; pendingPlace="";
+    updatePlace();
     state.toasts.clear(); lights.warned = false; lights.approached = false; lights.phase = 0;
     // A new drive gets a new flock ahead of the car, not the last drive's birds.
     if (life.flock) life.flock.far = Infinity;
@@ -3385,6 +3621,7 @@ export async function mount(dialog, progress = () => {}) {
   showCard("driveStart");
 
   // For the checks (tests/) and the console: read the state, run time faster.
+  if (inspect) {
   window.__drive = {
     // The flock's own place and heading (world metres), and the car's.
     flock: () => life.flock && { x: +life.flock.x.toFixed(2), z: +life.flock.z.toFixed(2), h: +life.flock.h.toFixed(3), carX: +state.x.toFixed(2), carZ: +state.z.toFixed(2), visible: flockVisible(), time: wind.value },
@@ -3396,7 +3633,18 @@ export async function mount(dialog, progress = () => {}) {
     timeScale: (n) => { state.timeScale = clamp(n, 1, 8); },
     ducks: () => ducks.map((dk) => +dk.d.toFixed(2)),   // 9 one verge, -9 the other
     dogYaw: () => car.neckYaw?.() ?? null,
+    island: () => ({length:ridge.length, summit:pass.summit, gorge:pass.gorge,west:pass.west,
+      altitude:state.path===ridge?ridge.elevation(state.s):0, ...pass.terrace.info()}),
     outing: () => overlook?.snapshot(),
+    walkPath: () => overlook?.place?.line?.map(({x,z})=>({x,z})),
+    stops: () => ({
+      road:parkingBays.map(b=>({id:b.stop?.id ?? "lookout",s:b.free==null?(b.start+b.end)/2:b.start+(b.free+.5)*parking.stall,d:b.side*stallCentre})),
+      mast:walks && {id:"mast",x:walks.mastBay.x,z:walks.mastBay.z,yaw:walks.mastBay.yaw},
+      summit:{id:"summit",x:pass.bay.x,z:pass.bay.z,yaw:pass.bay.yaw},
+      harbour:harbour?.bays,plazas:plazas?.places.map(p=>({id:p.id,...p.bay}))
+    }),
+    livestock: fields.snapshot,
+    weather: weather.state,
     clock: (p, run = true) => { if (p != null) { state.clock = p; state.mixTarget = state.mix = nightAt(p); paintedMix = -1; } state.cycle = run; return +state.clock.toFixed(4); },
     city: cityLife, heights: () => overlook?.heights(),
     // Is a map point solid (hill, water, map edge) or inside an obstacle? (checks only)
@@ -3423,6 +3671,7 @@ export async function mount(dialog, progress = () => {}) {
 
   Object.assign(window.__drive, trafficHooks());
   Object.assign(window.__drive, { audit: auditWorld });
+  }
 
   return {
     open() { if (state.started && !state.ended) showCard("drivePaused"); else if (!state.started) showCard("driveStart"); else showCard("driveEnd"); fit(); },
@@ -3697,6 +3946,11 @@ function kitWagon(g) {
       }
     });
   }
+  const backSeat=makePip();
+  backSeat.root.position.set(.16,.86,-1.39);backSeat.root.scale.setScalar(.82);
+  backSeat.root.rotation.y=Math.PI;
+  g.add(backSeat.root);
+  let rearTime=0;
   const lowerWindow = wagonWindows(g);
   const get = (n) => g.getObjectByName(n);
   const dog = get("Dog"), neck = get("DogNeck"), fill = get("DogNeckFill");
@@ -3791,11 +4045,13 @@ function kitWagon(g) {
     },
     // Biscuit leans out of the window on the open road; whoever holds the
     // dog holds on while it does, and now and then strokes its back.
-    dog(st, dt = 0) {
+    dog(st, dt = 0, calm = false) {
+      if(!calm)rearTime+=dt;
+      backSeat.pose(rearTime,0,0,"sit",calm);
       if (!dog || !neck) return;        // an older kit without the neck pivot
       const now = performance.now(), rider = crew[st.auto ? "PlayerRide" : "BuddyRide"];
       // It leans out only when someone can hold it there.
-      const out = (rider?.pl && rider.pr && Math.abs(st.v) > 3 && (st.path.name === "meadow" || st.path.name === "loop") && !st.inTunnel && !st.ended);
+      const out = (rider?.pl && rider.pr && Math.abs(st.v) > 3 && (st.path.name === "meadow" || st.path.name === "loop" || st.path.name==="ridge") && st.rain < .2 && !st.inTunnel && !st.ended);
       outK += ((out ? 1 : 0) - outK) * (1 - Math.exp(-dt / (out ? .5 : .35)));
       const opening = clamp(outK/.32,0,1);
       lowerWindow(opening);
@@ -3834,6 +4090,7 @@ function kitWagon(g) {
     neckYaw() { return neck ? +neck.rotation.y.toFixed(3) : null; },
     // Who sits where, and the head of whoever the camera is out of its way.
     cabin(inside, auto, camDriver = true, parked = false) {
+      backSeat.root.visible=!parked;
       if (dog) dog.visible = !parked;
       for (const [who, c] of Object.entries(crew)) {
         c.root.visible = !parked && ((who === "BuddyDrive" || who === "PlayerRide") ? auto : !auto);

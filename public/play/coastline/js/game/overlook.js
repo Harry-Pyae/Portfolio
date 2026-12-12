@@ -1,3 +1,5 @@
+import { picnicShelter } from "./picnic-shelter.js";
+import { makePip, trailDog } from "./pip.js";
 import * as T from "../vendor/three-0.186.1/three.module.js";
 import {createBench} from "./bench.js";
 import { parking } from "./city-streets.js";
@@ -12,7 +14,7 @@ import { parking } from "./city-streets.js";
   the dog walk, sit, picnic and play; everything is procedural posing of
   the same kit figures that ride in the car.
 */
-export const overlookStation = 1652;
+export const overlookStation = 1875;
 export const overlookBay = {start: overlookStation - parking.stall, end: overlookStation + parking.stall, side: 1};
 // Where the sun sets (world heading, atan2(x, z)): over the water, just
 // left of the town. game.js arcs the sun and moon around it.
@@ -27,7 +29,7 @@ const CITY_YAW = -.45;                         // the Tower, seen from the terra
 const clamp = T.MathUtils.clamp;
 const smooth = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
 const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-const dogLabels = {sniff: "Sniffing", paw: "Giving paw", sit: "Sitting", bow: "Play bow", lie: "Lying down", woof: "Woof!"};
+const dogLabels = {sniff: "Sniffing", paw: "Giving paw", sit: "Sitting", bow: "Play bow", lie: "Lying down", woof: "Woof!", fetch:"Fetching"};
 // Two figures from the kit: "Player" (the driver) and "Buddy" (the passenger).
 const DRIVER = "Player", PASSENGER = "Buddy";
 
@@ -184,7 +186,8 @@ function gesture(p, act, mode, s, toPartner, toDog, dogSide, still) {
 export function createOverlook(world, path, kitPart, obstacle, ground = () => 0) {
   const root = new T.Group();
   root.position.set(TOP.x, TOP.h, TOP.z); world.add(root);
-  const localGround = (x, z) => ground(x + TOP.x, z + TOP.z) - TOP.h;
+  let place = null, seat = BENCH, lawn = LAWN;
+  const localGround = (x, z) => place ? place.height(x,z) : ground(x + TOP.x, z + TOP.z) - TOP.h;
   const party = new T.Group(), box = new T.BoxGeometry(), limb = new T.CylinderGeometry(.46, .52, 1, 8);
   root.add(party); party.visible = false;
   const colours = new Map();
@@ -261,6 +264,8 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0)
   // Short grass where a blanket can be spread, and the basket waiting on it.
   const grass = mesh(root, new T.CircleGeometry(1, 40).rotateX(-Math.PI / 2), mat("#a1a768"), LAWN.x, .03, LAWN.z, LAWN.r, 1, LAWN.r * .8);
   grass.castShadow = false; grass.rotation.y = LAWN.yaw;
+  const shelter = picnicShelter(root, LAWN, localGround, solid, "Lookout shelter", "#508782");
+  const {postFeet, eaveLights} = shelter;
   // The spread: a 3.2 x 2.6 m blanket. The two travellers sit on the back half;
   // the food is laid out on the front half, beyond their feet.
   const picnic = joint(party, 0, 0, 0); picnic.visible = false;
@@ -289,6 +294,9 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0)
   woof.scale.set(.6, .3, 1); woof.visible = false; woof.raycast = () => {}; party.add(woof);
 
   const LEAD = 2.3, ears = [];
+  const stick = mesh(party,limb,mat("#8c502d"),0,0,0,.045,.46,.045);
+  stick.visible=false; stick.rotation.z=Math.PI/2;
+  let pip;
   let people, dog, dogNeck, tail, leash, mode = "", visit, night = 0, kShort = 1;
   const paws = [];
   const carDoor = new T.Vector3(), destination = new T.Vector3();
@@ -322,18 +330,23 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0)
     }
     dogNeck = dog.getObjectByName("DogNeck"); dogNeck.position.set(0, .225, .10);
     for (const n of ["EarL", "EarR"]) { const e = dog.getObjectByName(n); if (e) ears.push({e, x0: e.rotation.x, z0: e.rotation.z, side: n === "EarL" ? 1 : -1}); }
-    party.add(...people.map(o => o.root), dog);
+    pip=makePip();
+    party.add(...people.map(o => o.root), dog,pip.root);
     const line = new T.BufferGeometry();
     line.setAttribute("position", new T.BufferAttribute(new Float32Array(9), 3));
     leash = new T.Line(line, new T.LineBasicMaterial({color: "#964e32"})); leash.frustumCulled = false; party.add(leash);
   }
-  function enter(x, z) {
+  function enter(x, z, stop = null) {
     ensureParty();
-    // Step out beside the car, onto the foot of the path.
-    root.worldToLocal(carDoor.set(x, 0, z));
-    const [sx, sz] = TRAIL[0];
-    const tx = sx - TOP.x - carDoor.x, tz = sz - TOP.z - carDoor.z, l = Math.hypot(tx, tz) || 1;
-    carDoor.x += tx / l * 1.75; carDoor.z += tz / l * 1.75;
+    // The cliff uses a local origin. Other walks share the map's world coordinates.
+    place = stop; seat = place ? null : BENCH; lawn = place ? place.lawn : LAWN;
+    (place ? world : root).add(party);
+    carDoor.set(x, 0, z);
+    if (!place) root.worldToLocal(carDoor);
+    const tx = place ? place.dx : TRAIL[0][0] - TOP.x - carDoor.x;
+    const tz = place ? place.dz : TRAIL[0][1] - TOP.z - carDoor.z;
+    const l = Math.hypot(tx,tz) || 1;
+    carDoor.x += tx / l * 1.85; carDoor.z += tz / l * 1.85;
     within(destination, carDoor.x, carDoor.z);
     carDoor.copy(destination);
     mode = "walk"; party.visible = true; leash.visible = true; picnic.visible = false; waitingBasket.visible = true;
@@ -341,14 +354,29 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0)
       stride: 0, resting: false, dogAction: "", dogTime: 0, t: 0, idle: 0, speedUp: 0,
       dog: {x: destination.x - .8, z: destination.z, yaw: Math.atan2(tx, tz), act: "heel", t: 0, dur: 0, tx: destination.x - .8, tz: destination.z, who: 0,
         way: Math.atan2(tx, tz), stroll: "ahead", left: 0, side: -.5, front: 1.2, spd: 0, turn: 0, phase: 0, late: 0, stuck: 0}};
+    visit.pip={x:visit.x,z:visit.z,yaw:visit.yaw,ask:"",timer:0,stride:0};
     visit.vx = visit.vz = 0;
+    if (place) {
+      within(destination, visit.x - .65*Math.cos(visit.yaw), visit.z + .65*Math.sin(visit.yaw));
+      visit.dog.x = visit.dog.tx = destination.x; visit.dog.z = visit.dog.tz = destination.z;
+    }
+    within(destination, visit.x + .72 * Math.cos(visit.yaw), visit.z - .72 * Math.sin(visit.yaw));
+    visit.buddy = {x: destination.x, z: destination.z, yaw: visit.yaw, side: 1, stride: 0,
+      moving: false, exploring: false, nextStop: 4};
     for (const p of people) { p.act = "idle"; p.actT = 0; p.actDur = 1; p.glance = 0; }
   }
   function leave() {
+    stick.visible=false;
+    place?.leave?.(); place = null;
     mode = ""; visit = null; party.visible = false; picnic.visible = false; waitingBasket.visible = true;
   }
   // Where feet may go: the terrace inside its rail, or the path.
   function within(out, x, z) {
+    if (place) {
+      place.bound(out,x,z);
+      out.y = localGround(out.x,out.z);
+      return out;
+    }
     let cx = x, cz = z;
     const d = Math.hypot(x, z), inner = RAIL_R - .7;
     if (d > inner) { cx = x / d * inner; cz = z / d * inner; }
@@ -367,19 +395,33 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0)
         const shift = (Math.sign(v) || 1) * .62 - v; x += across * shift; z += along * shift;
       }
     }
+    for (const post of postFeet) {
+      const dx = x - post.x, dz = z - post.z, distance = Math.hypot(dx, dz);
+      if (distance < .36) {
+        x = post.x + (distance ? dx/distance : 1) * .36;
+        z = post.z + (distance ? dz/distance : 0) * .36;
+      }
+    }
     return out.set(x, localGround(x, z), z);
+  }
+  function nearby(items) {
+    return items?.find(p => Math.hypot(visit.x-p.x,visit.z-p.z) <= (p.r ?? 1.85));
   }
   function context() {
     if (visit.resting) return mode;
-    if (Math.hypot(visit.x - BENCH.x, visit.z - BENCH.z) < 1.85) return "bench";
-    if (Math.hypot(visit.x - LAWN.x, visit.z - LAWN.z) <= LAWN.r) return "picnic";
+    if (nearby(place?.actions)) return "action";
+    if (place) seat = nearby(place.seats);
+    if (seat && Math.hypot(visit.x - seat.x, visit.z - seat.z) <= (seat.r ?? 1.85)) return "bench";
+    if (lawn && Math.hypot(visit.x - lawn.x, visit.z - lawn.z) <= lawn.r) return "picnic";
     return "";
   }
   function canReturn() {
-    return !!visit && !visit.resting && Math.hypot(visit.x - carDoor.x, visit.z - carDoor.z) < 2.25;
+    return !!visit && !visit.resting && (place?.canReturn?.() ?? true) && Math.hypot(visit.x - carDoor.x, visit.z - carDoor.z) < 2.25;
   }
   function actionLabel() {
     const spot = context();
+    if (spot === "action") return nearby(place.actions).label();
+    if (spot === "bench" && place) return visit.resting ? "Stand up" : seat.label;
     if (spot === "bench") return visit.resting ? "Stand up" : night > .5 ? "Sit and watch the stars" : "Sit and watch the sunset";
     if (spot === "picnic") return visit.resting ? "Pack the blanket" : "Spread the blanket";
     return "";
@@ -387,16 +429,48 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0)
   function act() {
     const spot = context();
     if (!spot) return;
+    if (spot === "action") {
+      const action = nearby(place.actions);
+      if (action.view != null) { visit.orbit = action.view + Math.PI; visit.pitch = .42; }
+      return action.run(visit);
+    }
     visit.resting = !visit.resting;
+    visit.buddy.exploring = false; visit.buddy.nextStop = 4; visit.idle = 0;
     mode = visit.resting ? spot : "walk";
-    if (mode === "bench") { visit.orbit = BENCH.yaw + Math.PI; visit.pitch = .14; }
-    if (mode === "picnic") { visit.x = LAWN.x; visit.z = LAWN.z; visit.orbit = LAWN.yaw + Math.PI + .5; visit.pitch = .3; }
+    if (mode === "bench") { visit.orbit = seat.yaw + Math.PI + (seat.angle ?? 0); visit.pitch = seat.pitch ?? .18; }
+    place?.seated?.(mode === "bench" ? seat : null);
+    if (mode === "picnic") { visit.x = lawn.x; visit.z = lawn.z; visit.orbit = lawn.yaw + Math.PI + .5; visit.pitch = .3; }
     visit.dogAction = ""; visit.dog.act = ""; visit.dog.dur = 0; leash.visible = !visit.resting;
-    picnic.visible = mode === "picnic"; waitingBasket.visible = !picnic.visible;
+    picnic.visible = mode === "picnic"; waitingBasket.visible = !!place || !picnic.visible;
     for (const p of people) { p.act = "idle"; p.actDur = 0; }
   }
-  function askDog(action) {
+  function canFetch() {
+    return mode==="walk" && (place ? ["river","orchard","forest","pasture"].includes(place.id) : Math.hypot(visit.x,visit.z)<8);
+  }
+  function askDog(action,who="Biscuit") {
+    if(who==="Pip" && visit && Object.hasOwn(dogLabels,action) && action!=="fetch"){
+      visit.pip.ask=action;visit.pip.timer=action==="lie"?7:3.4;
+      return;
+    }
     if (!visit || !Object.hasOwn(dogLabels, action)) return;
+    if(action==="fetch" && !canFetch()) return;
+    visit.throwing=null; stick.visible=false;
+    if(action==="fetch") {
+      const v=visit;
+      let best=0;
+      for(const offset of [0,.8,-.8,1.6,-1.6,Math.PI]) {
+        const a=v.yaw+offset;
+        within(destination,v.x+Math.sin(a)*5,v.z+Math.cos(a)*5);
+        const reach=Math.hypot(destination.x-v.x,destination.z-v.z);
+        if(reach>best) {
+          best=reach;
+          v.throwing={x:destination.x,z:destination.z,back:false};
+        }
+        if(best>4.5) break;
+      }
+      if(!v.throwing)return;
+      v.dog.via=null;
+    }
     visit.dogAction = action; visit.dogTime = 0;
     const d = visit.dog; d.act = action; d.t = 0; d.dur = action === "lie" ? 7 : 3.4;
   }
@@ -464,7 +538,7 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0)
       const a = rnd() * Math.PI * 2, r = v.resting ? 1.7 + rnd() * .5 : 1.1 + rnd() * 1.2;
       d.tx = cx + Math.sin(a) * r; d.tz = cz + Math.cos(a) * r;
       if (mode === "picnic") {
-        const fx = Math.sin(LAWN.yaw), fz = Math.cos(LAWN.yaw), ahead = (d.tx - cx) * fx + (d.tz - cz) * fz;
+        const fx = Math.sin(lawn.yaw), fz = Math.cos(lawn.yaw), ahead = (d.tx - cx) * fx + (d.tz - cz) * fz;
         if (ahead > -.2) { d.tx -= fx * (ahead + 1.6); d.tz -= fz * (ahead + 1.6); }
       }
     }
@@ -505,31 +579,87 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0)
       was.x = v.x; was.z = v.z;
     }
     v.idle = moving ? 0 : v.idle + dt;
-    const x = benchSeat ? BENCH.x : v.x, z = benchSeat ? BENCH.z : v.z;
-    const yaw = benchSeat ? BENCH.yaw : picnicMode ? LAWN.yaw : v.yaw, sn = Math.sin(yaw), cs = Math.cos(yaw);
+    const x = benchSeat ? seat.x : v.x, z = benchSeat ? seat.z : v.z;
+    const yaw = benchSeat ? seat.yaw : picnicMode ? lawn.yaw : v.yaw, sn = Math.sin(yaw), cs = Math.cos(yaw);
     const driver = people[1], blend = still || dt === 0 ? 1 : 1 - Math.exp(-dt * 6);
-    // Where each of them is: seats when resting, side by side on foot.
+    // The passenger keeps the nearer shoulder through a U-turn. Walk the actual
+    // distance to it so the feet, head and leash all see the same position.
+    const buddy = v.buddy;
+    buddy.moving = false;
+    if (!v.resting) {
+      const lateral = (buddy.x - x) * cs - (buddy.z - z) * sn;
+      if (Math.abs(lateral) > .24) buddy.side = Math.sign(lateral);
+      const side = buddy.side * .78, back = v.idle > 1.2 ? -.14 : -.38;
+      // On the wider terrace there is room to wander over for a look at the sea.
+      // Rejoin as soon as the driver walks. On the narrow path, stay together.
+      if (moving || still || (!place && Math.hypot(x,z) > RAIL_R-2)) {
+        buddy.exploring = false; buddy.nextStop = v.idle + 4;
+      } else if (v.idle >= buddy.nextStop) {
+        buddy.exploring = !buddy.exploring;
+        buddy.nextStop = v.idle + (buddy.exploring ? 6 : 7);
+        if (buddy.exploring) {
+          const look = (place?.view ?? SUNSET_YAW) + buddy.side * .38;
+          within(destination,x + Math.sin(look)*2.35,z + Math.cos(look)*2.35);
+          buddy.stopX = destination.x; buddy.stopZ = destination.z;
+        }
+      }
+      if (buddy.exploring) destination.set(buddy.stopX,0,buddy.stopZ);
+      else within(destination, x + cs*side + sn*back, z - sn*side + cs*back);
+      const dx = destination.x - buddy.x, dz = destination.z - buddy.z, gap = Math.hypot(dx, dz);
+      if (gap > .04 && dt > 0) {
+        const step = Math.min(gap, dt * Math.min(3.65, .55 + 2.7*gap));
+        within(destination, buddy.x + dx/gap*step, buddy.z + dz/gap*step);
+        const walked = Math.hypot(destination.x - buddy.x, destination.z - buddy.z);
+        buddy.stride += walked * 4.35; buddy.moving = walked > dt * .16;
+        buddy.x = destination.x; buddy.z = destination.z;
+      }
+      const facing = buddy.moving && gap > .35 ? Math.atan2(dx, dz) :
+        buddy.exploring ? (place?.view ?? SUNSET_YAW) : v.idle > 1.2 ? Math.atan2(x - buddy.x, z - buddy.z) : yaw;
+      buddy.yaw += wrapA(facing - buddy.yaw) * (1 - Math.exp(-7 * dt));
+    }
     const seats = people.map((person, i) => {
       if (v.resting) {
         const offset = (i ? 1 : -1) * (benchSeat ? .43 : .62), front = benchSeat ? .025 : -.5;
         return {x: x + cs * offset + sn * front, z: z - sn * offset + cs * front, yaw: yaw + (benchSeat ? 0 : (i ? -.22 : .26))};
       }
-      // On foot the passenger walks at the driver's left shoulder; standing, they turn to each other.
-      const side = i ? 0 : .72, front = i ? 0 : -.62;
-      const turned = v.idle > 1.2 && !still ? (i ? .55 : -.45) : 0;
-      return {x: x + cs * side + sn * front, z: z - sn * side + cs * front, yaw: yaw + turned};
+      if (!i) return buddy;
+      const turned = v.idle > 1.2 && !still ? .45 * wrapA(Math.atan2(buddy.x-x, buddy.z-z) - yaw) : 0;
+      return {x, z, yaw: yaw + turned};
     });
+    if (v.resting) Object.assign(buddy, seats[0]);
     // The dog's plan and its way there.
     const d = v.dog;
     d.t += dt;
-    if (still) { d.act = v.dogAction || (v.resting ? "lie" : "heel"); }
+    if(v.throwing && (moving || still || v.resting || d.t>8)) {
+      v.throwing=null; v.dogAction=""; d.dur=0; stick.visible=false;
+    }
+    if (v.throwing) {
+      const flight=v.throwing, progress=Math.min(1,d.t/.67);
+      stick.visible=true;
+      if(!flight.back) {
+        d.tx=flight.x; d.tz=flight.z;
+        stick.position.set(T.MathUtils.lerp(x,flight.x,progress),localGround(flight.x,flight.z)+.04+(1-progress)*(1+4*progress),T.MathUtils.lerp(z,flight.z,progress));
+        stick.rotation.y=progress*5;
+        if(progress===1 && Math.hypot(d.x-flight.x,d.z-flight.z)<.38) flight.back=true;
+      } else {
+        d.tx=x; d.tz=z;
+        stick.position.set(d.x+.32*Math.sin(d.yaw),localGround(d.x,d.z)+.26,d.z+.32*Math.cos(d.yaw));
+        stick.rotation.y=d.yaw;
+        if(Math.hypot(d.x-x,d.z-z)<.82) {
+          v.throwing=null; stick.visible=false; v.dogAction=""; d.act="wag"; d.t=0; d.dur=1.6;
+          d.tx=d.x; d.tz=d.z;
+        }
+      }
+    }
+    else if (still) { d.act = v.dogAction || (v.resting ? "lie" : "heel"); }
     else dogPlan(v, seats, moving, dt);
     if (still && d.act === "heel") {
       // Reduced motion: no strolling, simply beside the driver.
       const side = mode === "walk" ? -.73 : -.83, front = mode === "walk" ? .82 : .45;
-      d.x = d.tx = x + cs * side + sn * front; d.z = d.tz = z - sn * side + cs * front; d.yaw = yaw;
+      within(destination,x + cs * side + sn * front,z - sn * side + cs * front);
+      d.x = d.tx = destination.x; d.z = d.tz = destination.z; d.yaw = yaw;
     }
-    if (v.dogAction && d.act === v.dogAction && d.t < .05) {
+    if (!v.throwing && v.dogAction && d.act === v.dogAction && d.t < .05) {
       // Asked: it comes to the driver's side first.
       d.tx = seats[1].x + Math.sin(seats[1].yaw) * .9; d.tz = seats[1].z + Math.cos(seats[1].yaw) * .9;
       within(destination, d.tx, d.tz); d.tx = destination.x; d.tz = destination.z;
@@ -539,7 +669,7 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0)
     const [aimX, aimZ] = d.via || [d.tx, d.tz], ddx = aimX - d.x, ddz = aimZ - d.z, gap = Math.hypot(ddx, ddz);
     // Its own legs: it gains and loses speed, turns at a dog's rate and goes
     // the way it faces, so it curves instead of sliding.
-    const top = d.act === "heel" ? 3.9 : d.act === "sniff" ? 1.1 : 1.9;
+    const top = d.act === "heel" || v.throwing ? 3.9 : d.act === "sniff" ? 1.1 : 1.9;
     const go = gap > (d.spd > .15 ? .07 : d.act === "heel" ? .28 : .12) && !still, yawWas = d.yaw;
     if (still) d.spd = 0;
     if (dt > 0 && !still) {
@@ -560,7 +690,7 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0)
           if (r < .44 && r > .001) { nx = s.x + ax / r * .44; nz = s.z + az / r * .44; }
         }
         const r = Math.hypot(nx - x, nz - z);
-        if (r > LEAD) { nx = x + (nx - x) * LEAD / r; nz = z + (nz - z) * LEAD / r; }
+        if (!v.throwing && r > LEAD) { nx = x + (nx - x) * LEAD / r; nz = z + (nz - z) * LEAD / r; }
         const jx = nx - d.x, jz = nz - d.z, j = Math.hypot(jx, jz), most = 4.6 * dt;
         if (j > most) { nx = d.x + jx * most / j; nz = d.z + jz * most / j; }
       }
@@ -611,13 +741,15 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0)
       const base = benchSeat ? (i ? [.42, .40] : [.46, .48]) : picnicMode ? (i ? [.30, .34] : [.70, .40]) : [0, 0];
       const jig = g.jiggle ? g.jiggle * Math.sin(v.t * 11) : 0;
       if (v.resting) p.legsPose(mode, 0, k, 0, [base[0] + jig, base[1] - jig]);
-      else p.legsPose("walk", moving && !still ? v.stride + (i ? 0 : .7) : 0, k, moving ? 0 : g.bounce, base);
-      if (moving && !still) {
-        const swing = Math.sin(v.stride + (i ? 0 : .7));
+      const walking = i ? moving : buddy.moving, stride = i ? v.stride : buddy.stride;
+      if (!v.resting) p.legsPose("walk", walking && !still ? stride : 0, k, walking ? 0 : g.bounce, base);
+      if (walking && !still) {
+        const swing = Math.sin(stride);
         g.arms[0][0] = .27 * swing; g.arms[1][0] = -.27 * swing; g.arms[0][2] = g.arms[1][2] = -.23;
       }
       p.upper(g, blend);
       p.root.position.set(s.x, localGround(s.x, s.z), s.z);
+      if (benchSeat && seat.motion) p.root.position.add(seat.motion);
       p.root.rotation.y = p.yaw;
     }
     if (picnicMode) { picnic.position.set(x, localGround(x, z), z); picnic.rotation.y = yaw; }
@@ -674,7 +806,7 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0)
     tail.rotation.x += ((cue === "trot" ? .75 : sniffing ? .55 : lying ? .2 : .42) - tail.rotation.x) * dogBlend;
     woof.visible = woofing && !still && Math.sin(t * 9) > -.2;
     if (woof.visible) woof.position.set(d.x, dog.position.y + .78, d.z);
-    leash.visible = mode === "walk";
+    leash.visible = mode === "walk" && !v.throwing;
     if (leash.visible) {
       hand.set(0, -.3, 0); driver.hand.localToWorld(hand); party.worldToLocal(hand);
       collar.copy(dog.position); collar.y += .22 * 1.05 - d.low;
@@ -682,20 +814,31 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0)
       a.setXYZ(0, hand.x, hand.y, hand.z); a.setXYZ(1, (hand.x + collar.x) / 2, Math.max((hand.y + collar.y) / 2 - .04 - .3 * clamp(1 - hand.distanceTo(collar) / LEAD, 0, 1), Math.min(dog.position.y, driver.root.position.y) + .04), (hand.z + collar.z) / 2);
       a.setXYZ(2, collar.x, collar.y, collar.z); a.needsUpdate = true;
     }
+    trailDog(pip,v,within,localGround,dt,still,destination);
     const gy = localGround(x, z);
     focus.set(x, gy + (v.resting ? .72 : .95), z);
     const distance = (aspect < .8 ? 5.5 : 3.95) * (picnicMode ? 1.15 : 1), horizontal = distance * Math.cos(v.pitch);
     eye.set(x + horizontal * Math.sin(v.orbit), focus.y + distance * Math.sin(v.pitch), z + horizontal * Math.cos(v.orbit));
     eye.y = Math.max(eye.y, localGround(eye.x, eye.z) + .5);
-    root.localToWorld(focus); root.localToWorld(eye);
+    // Keep the picnic and nearby walkers in view from beneath the eaves.
+    if (lawn) {
+      const cover = smooth(4.8, 2.8, Math.hypot(x - lawn.x, z - lawn.z));
+      eye.y -= cover * Math.max(0, eye.y - localGround(lawn.x,lawn.z) - 2.44);
+    }
+    if (!place) { root.localToWorld(focus); root.localToWorld(eye); }
+    else place.camera?.(focus,eye);
   }
-  return {enter, leave, arrange, look, act, askDog, actionLabel, canReturn, focus, eye, root,
-    set night(m) { night = m; },
+  return {enter, leave, arrange, look, act, askDog, actionLabel, canReturn, canFetch, focus, eye, root,
+    set night(m) { night = m; eaveLights.visible = m > .35; },
     // Sitting on the bench by day, time runs on to the sunset.
-    get watching() { return mode === "bench" && !!visit?.resting; },
+    get watching() { return !place && mode === "bench" && !!visit?.resting; },
+    get shelter() { return mode ? (place ? place.shelter : shelter) : null; },
+    get place() { return place; },
+    feet: () => mode && place ? people.map(p => p.root.position) : null,
     get mode() { return mode; }, get seated() { return !!visit?.resting; },
+    get pipLabel(){return visit?.pip.timer>0 ? dogLabels[visit.pip.ask] : "Pip";},
     get dogLabel() { return dogLabels[visit?.dogAction] || "Biscuit"; },
     get dogDur() { return visit?.dog?.dur || 0; },
     heights: () => people && people.map(p => +new T.Box3().setFromObject(p.root).getSize(new T.Vector3()).y.toFixed(3)),
-    snapshot: () => mode && {mode, ...visit, dog: {...visit.dog}}};
+    snapshot: () => mode && {mode, place: place?.id ?? "lookout", ...visit, pip:{...visit.pip}, buddy: {...visit.buddy}, dog: {...visit.dog}}};
 }

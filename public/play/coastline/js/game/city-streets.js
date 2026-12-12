@@ -9,12 +9,16 @@ function street(name, x0, z0, x1, z1, width) {
   streets.push({ name, horizontal: z0 === z1, x0, z0, x1, z1, r,
     left: x0 - r, right: x1 + r, top: z0 - r, bottom: z1 + r });
 }
-street("Quay Street", -516, 1237, -346, 1237, 7);
+street("Sail Loft", -526, 1194, -355, 1194, 6.4);
+street("Lantern Lane", -526, 1194, -526, 1237, 6);
+street("East Steps", -355, 1194, -355, 1237, 6);
+street("Quay Street", -526, 1237, -346, 1237, 7);
 street("Ferry Street", -516, 1315, -346, 1315, 7);
 street("Net Lane", -346, 1237, -346, 1315, 5.6);
 street("Ferry Lane", -516, 1237, -516, 1315, 5.6);
-street("Bridge Street", -708, 1495, -348, 1495, 7);
-street("Tower Street", -708, 1571, -348, 1571, 7.4);
+street("Bridge Street", -806, 1495, -348, 1495, 7);
+street("Salt Yard", -806,1495,-806,1571,6);
+street("Tower Street", -806, 1571, -348, 1571, 7.4);
 street("Orchard Street", -708, 1623, -348, 1623, 7);
 street("Harbour Mews", -348, 1495, -348, 1623, 5.6);
 street("Station Lane", -564, 1495, -564, 1623, 6);

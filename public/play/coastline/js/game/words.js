@@ -5,25 +5,25 @@
 */
 export const WORDS = {
   // Signs and places.
-  signFirst: "1st exit · Orchard Lane",
+  signFirst: "1st exit · Salt Marsh",
   signSecond: "2nd exit · Coast & town",
-  signThird: "3rd exit · Pine Ridge",
+  signThird: "3rd exit · Cinder Pass",
   signCoast: "Coast & town",
-  signLane: "Orchard Lane",
-  signRidge: "Pine Ridge",
+  signLane: "Salt Marsh",
+  signRidge: "Cinder Pass",
   welcome: "Welcome to",
   townName: "Harbor Town",
-  placeRidge: "Pine Ridge",
-  placeRidgeBack: "Back up Pine Ridge",
-  placeRoundabout: "Willow Roundabout",
-  placeLane: "Orchard Lane",
+  placeRidge: "South Pier",
+  placeRidgeBack: "Juniper Rim",
+  placeRoundabout: "Windmill Circle",
+  placeLane: "Salt Marsh",
   placeMeadow: "Orchard Road",
   placeTunnel: "Sea Tunnel",
   placeCoast: "Coast Road",
   placeCity: "Harbor Town",
   placeBridge: "Tower Bridge",
   placeFarBank: "Harbor Town · south bank",
-  exitRidge: "Back to Pine Ridge",
+  exitRidge: "Cinder Pass",
   exitTown: "Town again",
 
   // The HUD.
@@ -38,8 +38,8 @@ export const WORDS = {
   autoOff: "You have the wheel.",
 
   // The end card.
-  endTitle: "You reached Harbor Town.",
-  endBack: "Back where you started.",
+  endTitle: "Back at South Pier",
+  endBack: "The other way round",
 
   // Soft rules.
   ranRed: "Let's call that amber.",
