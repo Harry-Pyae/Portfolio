@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 537 36" width="537" height="36" role="img" aria-label="Live on Vercel. Vue 3, Vite, WebGL, GLSL, static build.">
+<style>
+text{font:600 12px ui-monospace,Consolas,monospace;fill:#d3e4ec;letter-spacing:0}
+.dot{animation:pulse 2.4s ease-in-out infinite;transform-origin:15px 14px;transform-box:view-box}
+@keyframes pulse{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.dot{animation:none}}
+</style>
+<g transform="translate(0.0 4)"><rect width="140.8" height="28" rx="8" fill="#0b1220" stroke="#c89b3c"/><circle class="dot" cx="15" cy="14" r="4" fill="#f5c451"/><text x="27" y="18.5">Live on Vercel</text></g><g transform="translate(148.8 4)"><rect width="64.0" height="28" rx="8" fill="#0b1220" stroke="#263548"/><text x="14" y="18.5">Vue 3</text></g><g transform="translate(220.8 4)"><rect width="56.8" height="28" rx="8" fill="#0b1220" stroke="#263548"/><text x="14" y="18.5">Vite</text></g><g transform="translate(285.6 4)"><rect width="64.0" height="28" rx="8" fill="#0b1220" stroke="#263548"/><text x="14" y="18.5">WebGL</text></g><g transform="translate(357.6 4)"><rect width="56.8" height="28" rx="8" fill="#0b1220" stroke="#263548"/><text x="14" y="18.5">GLSL</text></g><g transform="translate(422.4 4)"><rect width="114.4" height="28" rx="8" fill="#0b1220" stroke="#263548"/><text x="14" y="18.5">Static build</text></g>
+</svg>
