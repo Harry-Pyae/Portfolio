@@ -251,7 +251,7 @@ export const projects = [
     icon: null,
     image: 'projects/coastline/1.jpg',
     gallery: shots('coastline', 4),
-    videoNote: 'Screenshots of the game running in the browser, on autopilot, by day and by night.',
+    videoNote: 'Screenshots of the game running in the browser on autopilot: the bridge over Skerry Sound, Harbor Town at night, the climb to Cinder Pass and the coast road in the rain.',
     tagline: 'Drive the Caldera Circuit across Skerry Sound, over a mountain pass and home by the harbour.',
     problem:
       'Build a whole small world that runs in a browser tab without a game engine: terrain, water, roads, traffic and people, smooth on an ordinary laptop.',
