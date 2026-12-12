@@ -1,6 +1,15 @@
 # Decisions
 
-One line each, dated. Check here before proposing something; don't re-propose what was rejected.
+Check here before proposing something; don’t re-propose what was rejected.
+
+## Open
+
+- 2026-12-12: Coastline’s label. The game passes its own verify run and is near ready; only the physical-device tests in its REVIEW.md remain. Options: keep "In development" / label it "Release candidate" now / drop the label once it ships. Recommendation: keep "In development" until the phone and laptop tests pass, then "Release candidate".
+- 2026-12-12: Coastline’s four screenshots show the older coast road, not the Caldera Circuit (title chart, Cloud Post, weather). Options: recapture them from the current build / keep them. Recommendation: recapture after the device tests, so the shots match what ships.
+
+## Settled
+
+One line each, dated.
 
 - 2026-12-08: No decorative tick lines before section labels or case-study subheadings (read as AI-generated, unprofessional).
 - 2026-12-08: Repository links only for IGNIS, BloodCare, InternshipJP and SummarEase (the best projects); every other project shows no repo link.
