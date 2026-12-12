@@ -21,3 +21,15 @@ FOUND-LATER.md
 # Working notes: untracked here, backed up on the notes branch
 docs/DECISIONS.md
 notes/
+
+# Other agent tooling and model settings: never published
+.cursor/
+.cursorrules
+.codex/
+.mcp.json
+mcp.json
+.github/copilot-instructions.md
+
+# Scratch output and pasted screenshots: local only
+tmp/
+/image*.png
