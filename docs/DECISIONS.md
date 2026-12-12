@@ -4,8 +4,7 @@ Check here before proposing something; don’t re-propose what was rejected.
 
 ## Open
 
-- 2026-12-12: Coastline’s label. The game passes its own verify run and is near ready; only the physical-device tests in its REVIEW.md remain. Options: keep "In development" / label it "Release candidate" now / drop the label once it ships. Recommendation: keep "In development" until the phone and laptop tests pass, then "Release candidate".
-- 2026-12-12: Coastline’s four screenshots show the older coast road, not the Caldera Circuit (title chart, Cloud Post, weather). Options: recapture them from the current build / keep them. Recommendation: recapture after the device tests, so the shots match what ships.
+Nothing open.
 
 ## Settled
 
@@ -21,3 +20,5 @@ One line each, dated.
 - 2026-12-11: SummarEase is the ClariFile app labelled Release candidate; ClassiFile is labelled In development (owner's call).
 - 2026-12-11: Coastline's page reflects the game as it is now; no "a later update is coming" promise.
 - 2026-12-11: Working notes (docs/DECISIONS.md, notes/, FOUND-LATER.md) are untracked on main and backed up on the separate `notes` branch.
+- 2026-12-12: Coastline stays labelled "In development" until the game is complete (owner’s call), though it passes its own checks.
+- 2026-12-12: Coastline’s screenshots were reshot from the Caldera Circuit build (bridge, night town, pass, rain); reshoot after each big game update.
