@@ -601,6 +601,23 @@ watch(phase, (ph) => ph === 'closed' && ((map.value = 'off'), clearTimeout(mapTi
             <h2 id="modal-title" tabindex="-1">{{ shown.title }}</h2>
             <p class="lead">{{ shown.tagline }}</p>
             <p v-if="shown.context" class="context">{{ shown.context }}</p>
+            <!-- the one main thing to open, in reach without scrolling: the game or demo, else the full case
+                 study; a demo's known limitation sits with it. All the links are in the last section. -->
+            <div v-if="shown.links?.demo || caseStudyOf(shown)" class="links main-link">
+              <a v-if="gameOf(shown)" class="btn btn--primary" data-play :href="`#/project/${shown.id}/play`" @click="openGame">
+                {{ shown.links.demoLabel ?? 'Play' }}<svg class="ext" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M5.5 3.5l7 4.5-7 4.5z" fill="currentColor" /></svg>
+              </a>
+              <a v-else class="btn btn--primary" :href="shown.links?.demo || caseStudyOf(shown)" target="_blank" rel="noopener noreferrer">
+                {{ shown.links?.demo ? (shown.links.demoLabel ?? 'Live demo') : 'Full case study' }}<svg class="ext" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M5 11L11 5M6 5h5v5" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" /></svg><span class="sr-only"> (opens in a new tab)</span>
+              </a>
+            </div>
+            <p v-if="shown.limitation" class="limit">
+              <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+                <circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.3" />
+                <path d="M8 7.2v4M8 4.9v.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+              </svg>
+              <span>{{ shown.limitation }}</span>
+            </p>
             <button v-if="parentSuite" type="button" class="suite-link" @click="showProject(parentSuite)">
               Part of the {{ parentSuite.title }} suite
               <svg class="go" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" /></svg>
@@ -751,13 +768,6 @@ watch(phase, (ph) => ph === 'closed' && ((map.value = 'off'), clearTimeout(mapTi
 
           <section v-if="shown.links?.demo || shown.links?.github || caseStudyOf(shown)" class="part" aria-labelledby="links-title">
             <h3 id="links-title" class="part-title">{{ gameOf(shown) ? 'Play it' : 'Links' }}</h3>
-            <p v-if="shown.limitation" class="limit">
-              <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
-                <circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.3" />
-                <path d="M8 7.2v4M8 4.9v.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-              </svg>
-              <span>{{ shown.limitation }}</span>
-            </p>
             <div class="links">
               <a v-if="caseStudyOf(shown)" class="btn btn--primary" :href="caseStudyOf(shown)" target="_blank" rel="noopener noreferrer">
                 Full case study<svg class="ext" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M5 11L11 5M6 5h5v5" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" /></svg><span class="sr-only"> on the project showcase (opens in a new tab)</span>
@@ -1391,7 +1401,7 @@ h2:focus {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  margin: 0 0 16px;
+  margin: 12px 0 0;
   color: var(--ink-2);
   font-size: 14px;
   line-height: 1.5;
@@ -1846,6 +1856,9 @@ dd {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
+}
+.main-link {
+  margin-top: 18px;
 }
 /* the buttons read as buttons: bright label, gold icon, a lifted fill */
 .links .btn {
