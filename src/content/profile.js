@@ -13,6 +13,9 @@ export const profile = {
   // A short film of this portfolio, linked after the hero's two buttons. null hides it.
   film: { href: 'https://youtu.be/qzsSEy04Rj0', label: 'Watch the tour' },
 
+  // The CV, downloaded from the navbar and the hero. Built from this file and projects.js: `npm run cv`. null hides it.
+  cv: 'Pyae-Sone-Htut-CV.pdf',
+
   // Square photo in /public/profile (shown in a circle in the hero and About). null shows the monogram.
   portrait: 'profile/pyae-sone-htut.jpg',
 

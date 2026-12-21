@@ -53,6 +53,13 @@ onBeforeUnmount(() => io?.disconnect())
             {{ l.label }}
           </a>
         </li>
+        <!-- always on screen: the CV in one tap. The arrow sets a download apart from the section links -->
+        <li v-if="profile.cv">
+          <a class="cv" :href="profile.cv" download aria-label="Download CV (PDF)" title="Download CV (PDF)">
+            CV
+            <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M10 3v9.5m0 0l-4-4m4 4l4-4M4 16.5h12" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round" /></svg>
+          </a>
+        </li>
       </ul>
       <!-- A switch for the page's animation (not the music: that has its own control). An orbit as the icon,
            the site's own motif; a slash through it when motion is off. -->
@@ -147,7 +154,8 @@ onBeforeUnmount(() => io?.disconnect())
   text-decoration: none;
   transition:
     color 0.2s ease,
-    background-color 0.2s ease;
+    background-color 0.2s ease,
+    transform 0.14s var(--ease-out);
 }
 @media (hover: hover) and (pointer: fine) {
   .links a:hover {
@@ -177,6 +185,20 @@ onBeforeUnmount(() => io?.disconnect())
 .links a.active::after {
   opacity: 1;
   transform: none;
+}
+/* the CV is a file, not a section: a gold arrow, and never the active mark */
+.links .cv {
+  grid-auto-flow: column;
+  gap: 5px;
+}
+.links .cv::after {
+  content: none;
+}
+.links .cv svg {
+  color: var(--accent);
+}
+.links a:active {
+  transform: scale(0.97);
 }
 /* the motion control, set apart by a fine divider: shows the action it will take */
 .motion {
@@ -291,6 +313,7 @@ onBeforeUnmount(() => io?.disconnect())
   }
   /* phones: the orbit icon alone (gold and moving = on; slashed = off); the label stays for screen readers */
   .motion {
+    flex: none;
     width: 40px;
     height: 40px;
     margin-left: 9px;
@@ -302,6 +325,18 @@ onBeforeUnmount(() => io?.disconnect())
   }
   .motion-text,
   .track {
+    display: none;
+  }
+}
+/* narrow phones: tighter links, so the CV fits; the smallest have no room for it (the hero's Download CV
+   is right below) */
+@media (max-width: 389px) {
+  .links a {
+    padding: 0 4px;
+  }
+}
+@media (max-width: 359px) {
+  .links li:has(.cv) {
     display: none;
   }
 }

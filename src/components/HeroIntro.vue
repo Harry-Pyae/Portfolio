@@ -23,6 +23,14 @@ import { profile } from '../content/profile.js'
           <path d="M10 4v12m0 0l-5-5m5 5l5-5" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" />
         </svg>
       </a>
+      <!-- one tap saves the file: no form, no viewer page -->
+      <a v-if="profile.cv" class="btn cv" :href="profile.cv" download>
+        Download CV
+        <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+          <path d="M10 3v9.5m0 0l-4-4m4 4l4-4M4 16.5h12" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <span class="sr-only">(PDF)</span>
+      </a>
       <a class="btn" href="#contact">Get in Touch</a>
       <!-- the film of this portfolio (YouTube): a third, quieter action, styled like the site's other text links -->
       <a v-if="profile.film" class="film" :href="profile.film.href" target="_blank" rel="noopener">
@@ -143,6 +151,12 @@ import { profile } from '../content/profile.js'
 }
 .film:active {
   transform: scale(0.97);
+}
+.cv {
+  color: var(--ink);
+}
+.cv svg {
+  color: var(--accent);
 }
 .actions {
   display: flex;
