@@ -17,7 +17,7 @@ export const profile = {
   cv: 'Pyae-Sone-Htut-CV.pdf',
 
   // Shown in the CV. Update `detail` each academic year.
-  education: { school: 'University of Information Technology (UIT)', detail: '4th-year student, expected graduation 2028' },
+  education: { degree: 'B.C.Sc. (Bachelor of Computer Science)', school: 'University of Information Technology (UIT)', detail: '4th-year student, expected graduation 2028' },
 
   // Square photo in /public/profile (shown in a circle in the hero and About). null shows the monogram.
   portrait: 'profile/pyae-sone-htut.jpg',
