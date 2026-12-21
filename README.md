@@ -13,7 +13,7 @@ My portfolio is one tree of light, drawn in WebGL from the top of the page to it
 - **The crown.** Each group of projects grows as its own branch, from limb to boughs to twigs, with a gold bud for every project. Drag it, use the turn buttons, or pick a branch by name.
 - **Travel through the tree.** Opening a project flies along the trunk to its branch; moving between projects glides along a branch or climbs the trunk.
 - **Case studies.** One labelled section each for the media, my contribution, problem and solution, verified highlights, an honest skills-and-gaps list, screenshots and a walkthrough reel for each project.
-- **CV in one tap.** A one-page PDF, downloaded from the navbar or the hero and built from the same content as the site.
+- **CV in one tap.** A one-page PDF, downloaded from the navbar or the hero with links to the projects on the site.
 - **Playable work.** Coastline, a driving game, runs full screen inside its case study; RetainIQ has a campaign simulator.
 - **Calm by default.** One dark palette, quiet motion, a motion toggle that follows reduced motion, and a soundtrack with its own on/off button.
 
@@ -42,7 +42,7 @@ npm run check     # project view geometry: no overlaps through a full rotation a
 | Colours and fonts (Inter for headings and body, system monospace for small metadata; control and card radii) | semantic tokens at the top of `src/style.css` (`--accent`, `--glow-trunk`, `--glow-branch`, `--glow-spark`, `--glow-pale`) |
 
 - **Portrait:** put a photo in `public/` (e.g. `public/harry.jpg`) and set `portrait: 'harry.jpg'`.
-- **CV:** `npm run cv` rebuilds `public/Pyae-Sone-Htut-CV.pdf` from `profile.js` and `projects.js` (`scripts/cv.mjs`, printed by an installed Edge or Chrome). Run it after editing either file; it fails if the CV grows past one page. Set `cv: null` in `profile.js` to hide the download.
+- **CV:** `npm run cv` rebuilds `public/Pyae-Sone-Htut-CV.pdf` (printed by an installed Edge or Chrome). Its own wording is in `scripts/cv.mjs`; names, descriptions, stacks and links come from `profile.js` and `projects.js`. Run it after editing any of them; it fails if the CV grows past one page. Set `cv: null` in `profile.js` to hide the download.
 - **Contact:** fill `href` (`mailto:` or `https://`) and `text`. Entries without an `href` are hidden. There is deliberately no contact form.
 - **Projects** (`src/content/projects.js`):
   - `categories`: the groups in display order (Recent projects, Hackathon projects, Beyond the web, Earlier work, then In development and Where it began). Groups without `section` grow off the trunk in Projects, each from its own growth ring; `section: 'explorations'` and `section: 'roots'` place a group in its own part of the page. `lead: true` gives a group's cards slightly more emphasis and `quiet: true` a smaller, calmer branch; `label` is the default kind of project shown on hero cards and in the project view (a project's own `kind` overrides it).
