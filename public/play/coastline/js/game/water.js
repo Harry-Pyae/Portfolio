@@ -1,8 +1,13 @@
 /*
   THE WATER. The sea and the river keep their flat meshes and the palette's
-  colours; their material gets moving normals, so the sun's glints by day and
-  the moon's path at night are the scene's own light on real ripples. One thin
-  strip along the shore carries the paler shallows and the foam.
+  colours; their material gets moving normals, so the sun's glints by day are
+  the scene's own light on real ripples. What the water mirrors is worked out
+  along the reflected ray from the eye, so it moves with the viewer: the sky
+  (fresnel, toward the haze by day and a deep blue at night), the moon's path
+  (from the moon's own direction, broken up by the ripples) and, on the river,
+  the lamps after dusk. One thin strip along the shore carries the paler
+  shallows and the foam. The low tier (step's detail 0) keeps the sky mirror
+  and the moon but skips the lamp loop.
 */
 import * as T from "../vendor/three-0.186.1/three.module.js";
 
@@ -12,28 +17,39 @@ const NOISE = `
     return mix(mix(wHash(i), wHash(i + vec2(1, 0)), f.x), mix(wHash(i + vec2(0, 1)), wHash(i + vec2(1)), f.x), f.y); }`;
 
 /** lamps: [x, y, z] over the river; piers: [x, z] in it; shore: closed outlines of where water meets land. */
+const LAMPS = 24;
+
 export function createWater({ add, sea, river, width, level, lamps, piers, shores, keep }) {
-  const time = { value: 0 }, night = { value: 0 };
+  const time = { value: 0 }, night = { value: 0 }, sky = { value: new T.Color("#dfe6ea") }, zenith = { value: new T.Color("#8fb6cc") }, moon = { value: new T.Vector3(0, .4, -1).normalize() }, moonK = { value: 0 }, detail = { value: 1 };
   const list = (points, n, size) => Array.from({ length: n }, (_, i) => points[i]?.length === 3 ? new T.Vector3(...points[i]) : points[i] ? new T.Vector2(...points[i]) : size === 3 ? new T.Vector3(1e6, 0, 1e6) : new T.Vector2(1e6, 1e6));
   const alive = (mat, key, pars, height, colour) => {
     mat.customProgramCacheKey = () => "water-" + key;
     mat.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, { wTime: time, wNight: night, wLamps: { value: list(lamps, 16, 3) }, wPiers: { value: list(piers, 4, 2) } });
+      Object.assign(sh.uniforms, { wTime: time, wNight: night, wSky: sky, wZenith: zenith, wMoon: moon, wMoonK: moonK, wDetail: detail, wLamps: { value: list(lamps, LAMPS, 3) }, wPiers: { value: list(piers, 4, 2) } });
       sh.vertexShader = sh.vertexShader.replace("#include <common>", `#include <common>\nvarying vec3 wAt; ${key === "river" ? "attribute vec4 flow; varying vec2 wFlow, wAcross;" : ""}`)
         .replace("#include <begin_vertex>", `#include <begin_vertex>\nwAt = (modelMatrix * vec4(position, 1.)).xyz; ${key === "river" ? "wFlow = flow.xy; wAcross = flow.zw;" : ""}`);
-      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>\nuniform float wTime, wNight; uniform vec3 wLamps[16]; uniform vec2 wPiers[4]; varying vec3 wAt; ${NOISE} ${pars} float wHeight(vec2 p) { ${height} }`)
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>\nuniform float wTime, wNight, wMoonK, wDetail; uniform vec3 wSky, wZenith, wMoon; uniform vec3 wLamps[${LAMPS}]; uniform vec2 wPiers[4]; varying vec3 wAt; ${NOISE} ${pars} float wHeight(vec2 p) { ${height} }`)
         .replace("#include <color_fragment>", `#include <color_fragment>\nfloat wFar = length(wAt - cameraPosition); ${colour}`)
         .replace("#include <normal_fragment_maps>", `{ vec2 p = ${key === "river" ? "wFlow" : "wAt.xz"}; float e = .12 + wFar * .004, h = wHeight(p);
           vec2 g = vec2(wHeight(p + vec2(e, 0.)) - h, wHeight(p + vec2(0., e)) - h) / e / (1. + wFar * .006);
           ${key === "river" ? "vec2 r = normalize(wAcross); g = g.x * vec2(r.y, -r.x) + g.y * r;" : ""}
           wN = normalize(vec3(-g.x, 1., -g.y)); normal = normalize((viewMatrix * vec4(wN, 0.)).xyz); }`)
         .replace("#include <opaque_fragment>", `outgoingLight *= 1. + (wN.x * .9 + wN.z * .6) * (1. - .4 * wNight);   // the slopes of the waves
+          vec3 wV = normalize(wAt - cameraPosition), ray = reflect(wV, wN);
+          float fres = .03 + .97 * pow(1. - clamp(-dot(wV, wN), 0., 1.), 5.);
+          // The sky it mirrors: haze near the horizon, the zenith colour higher up.
+          vec3 wMirror = mix(wSky, wZenith, smoothstep(0., .45, ray.y));
           ${key === "river" ? `
-          vec3 ray = reflect(normalize(wAt - cameraPosition), wN); float shine = 0.;
-          if (wNight > .02) for (int i = 0; i < 16; i++) { vec3 to = wLamps[i] - wAt; float far = length(to); to /= far;
+          float shine = 0.;
+          if (wNight > .02 && wDetail > .5) for (int i = 0; i < ${LAMPS}; i++) { vec3 to = wLamps[i] - wAt; float far = length(to); to /= far;
             // The reflection stretches toward her, as it does on moving water.
             vec2 a = normalize(ray.xz + 1e-5), b = normalize(to.xz + 1e-5); shine += pow(max(0., dot(a, b)), 700.) * exp(-abs(ray.y - to.y) * 9.) * smoothstep(170., 60., far); }
           outgoingLight += vec3(1., .66, .34) * shine * wNight * .8;` : ""}
+          outgoingLight = mix(outgoingLight, wMirror, clamp(fres * .6, 0., .6));
+          // The moon's path: tight across, loose up and down, so it runs toward the eye and breaks on the ripples.
+          if (wMoonK > .01) { vec2 ma = normalize(ray.xz + 1e-5), mb = normalize(wMoon.xz + 1e-5);
+            float path = pow(max(0., dot(ma, mb)), 360.) * exp(-abs(ray.y - wMoon.y) * 5.) * (.35 + .65 * smoothstep(.45, .8, wNoise(wAt.xz * .9 + vec2(wTime * .5, -wTime * .3))));
+            outgoingLight += vec3(.85, .88, .95) * path * wMoonK * 1.3; }
           #include <opaque_fragment>`);
       sh.fragmentShader = sh.fragmentShader.replace("void main() {", "vec3 wN = vec3(0., 1., 0.);\nvoid main() {");
     };
@@ -45,7 +61,7 @@ export function createWater({ add, sea, river, width, level, lamps, piers, shore
   // Downstream, quickest and darkest in the middle; rings round what stands in it.
   const half = (width / 2).toFixed(2);
   alive(river, "river", "varying vec2 wFlow, wAcross;", `float mid = 1. - .55 * abs(p.y) / ${half}; return .3 * wNoise(vec2(p.x * .16 - wTime * .34 * mid, p.y * .42)) + .13 * wNoise(vec2(p.x * .6 - wTime * .95 * mid, p.y * 1.3 + 4.));`,
-    `float wEdge = smoothstep(.35, 1., abs(wFlow.y) / ${half}); diffuseColor.rgb *= mix(.8, 1.14, wEdge) * (1. + .1 * (wNoise(vec2(wFlow.x * .09 - wTime * .2, wFlow.y * .5)) - .5));
+    `float wEdge = smoothstep(.35, 1., abs(wFlow.y) / ${half}); diffuseColor.rgb *= mix(.775, 1.18, wEdge) * (1. + .1 * (wNoise(vec2(wFlow.x * .09 - wTime * .2, wFlow.y * .5)) - .5));
      for (int i = 0; i < 4; i++) { float r = length(wAt.xz - wPiers[i]); diffuseColor.rgb += .06 * smoothstep(9., 1.5, r) * sin(r * 3.2 - wTime * 2.4) * (1. - .6 * wNight); }`);
 
   // Where the water meets the land: paler shallows, and foam that washes in and out.
@@ -79,7 +95,17 @@ export function createWater({ add, sea, river, width, level, lamps, piers, shore
         #include <fog_fragment>
       }` }));
   strip.material.uniforms.wTime = time; strip.material.uniforms.wNight = night; strip.name = "Shore foam"; strip.receiveShadow = false;
-  return { step(dt, mix) { time.value += dt; night.value = mix; } };
+  return {
+    // look: { sky (the haze Color), zenith (Color), moon (Vector3 toward it), moonK (its brightness), detail (0 on the low tier) }
+    step(dt, mix, look = {}) {
+      time.value += dt; night.value = mix;
+      if (look.sky) sky.value.copy(look.sky);
+      if (look.zenith) zenith.value.copy(look.zenith);
+      if (look.moon) moon.value.copy(look.moon).normalize();
+      if (look.moonK != null) moonK.value = look.moonK;
+      if (look.detail != null) detail.value = look.detail;
+    }
+  };
 }
 
 /** The river ribbon's own coordinates: metres along it and across, and which way across is. */

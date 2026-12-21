@@ -5,9 +5,10 @@ export function windowPose(amount) {
 }
 
 // Leaning out is the whole dog: it shuffles across the lap to the window and
-// tips its shoulders out (roll about z), so only a short neck reach puts its
-// head just past the glass. The neck fill stretches at most 1.5x.
-export const LEAN = { shift: .33, roll: .38, neck: .18, fill: .5 };
+// tips its shoulders out (roll about z) until its head is past the glass.
+// The neck stays seated on the body: the fill rides with the head, so any
+// neck reach opened a gap between head and body.
+export const LEAN = { shift: .43, roll: .45, neck: 0, fill: 0 };
 
 export function poseDog(dog, neck, fill, dogOrigin, neckOrigin, amount) {
   const pose = windowPose(amount);

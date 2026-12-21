@@ -97,7 +97,8 @@ export function seasonalStation(world,p,yaw,h) {
   const kite=new T.Group();root.add(kite);
   for(const side of [-1,1]){
     const geo=new T.BufferGeometry();
-    geo.setAttribute("position",new T.Float32BufferAttribute([0,1.4,0,side*1.17,0,0,0,-2,.2],3));
+    geo.setAttribute("position",new T.Float32BufferAttribute([0,1.4,0,side*1.17,0,0,0,0,.31,
+        0,0,.31,side*1.17,0,0,0,-2,.2],3));
     kite.add(new T.Mesh(geo,new T.MeshBasicMaterial({color:side<0?"#ff634b":"#ffe173",side:T.DoubleSide})));
   }
   const streamer=new T.BufferGeometry();
@@ -143,7 +144,7 @@ export function seasonalStation(world,p,yaw,h) {
     ctx.fillStyle=color;ctx.font="bold 54px sans-serif";ctx.fillText("P   CLOUD POST   184 m",31,73);
     ctx.fillStyle="#fff5dc";ctx.font="46px sans-serif";ctx.fillText(season+" / "+title,31,149);map.needsUpdate=true;
   }
-  function tick(dt,still) {
+  function tick(dt,still,wind=.5) {
     if(!still)time+=dt;
     if(elapsed<0)return;
     elapsed+=dt;
@@ -153,12 +154,16 @@ export function seasonalStation(world,p,yaw,h) {
     flight.visible=mode===0 || mode===2;
     halos.visible=mode===2;
     if(kite.visible){
-      kite.position.set(Math.sin(t*.94)*4*k,1.4+7*k+Math.sin(t)*k,16+14*k);
-      kite.scale.setScalar(k);kite.rotation.z=Math.cos(t)*.37;
+      const phase=t*(.66+.32*wind), line=15.5*k;
+      const lift=.49+.25*wind+.12*Math.sin(2*phase), sweep=.36*Math.sin(phase);
+      kite.position.set(line*Math.cos(lift)*Math.sin(sweep),1.3+line*Math.sin(lift),
+        15.8+line*Math.cos(lift)*Math.cos(sweep));
+      kite.scale.setScalar(k);kite.rotation.z=-Math.cos(phase)*.42;
       const a=streamer.attributes.position;
       for(let i=0;i<25;i++){
         const f=i/24;
-        const x=f*1.6*Math.sin(8*f-3*t),y=-2-3.2*f,z=.2+f*.7;
+        const sway=Math.sin(phase-.85*f)-Math.sin(phase);
+        const x=f*1.2*Math.sin(8*f-3*t)+sway*1.4,y=-2-3.2*f,z=.2+f*(.68+wind);
         a.setXYZ(i,x,y,z);
         if(i%5===4)for(const side of [-1,1]){
           dummy.scale.setScalar(1);dummy.position.set(x+.09*side,y,z);

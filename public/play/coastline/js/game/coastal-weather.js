@@ -99,6 +99,7 @@ export function coastalWeather(scene) {
       cloud=front.cloud; wind=front.wind; damp=rain=front.rain || 0;
       mist=front.mist || 0; snow=front.snow || 0;
     },
+    get kind(){return fronts[index].kind;},
     state:()=>({kind:fronts[index].kind,elapsed,rain,snow,mist,damp,wind,visible:drops.visible})
   };
 }

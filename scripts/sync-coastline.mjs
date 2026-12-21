@@ -1,6 +1,6 @@
 // Copies the game from ../drive-portfolio into public/play/coastline (`npm run sync:coastline`), then strips
-// tool metadata from its models: exporters leave `extras` in a .glb's JSON (e.g. which add-ons were
-// running), which would otherwise be served to anyone who opens the file. The start screen's text names
+// tool metadata from its models: exporters leave `extras` and their own name in a .glb's JSON (e.g. which
+// add-ons were running), which would otherwise be served to anyone who opens the file. The start screen's text names
 // the platform rather than the 3D library.
 import { cpSync, readFileSync, writeFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -21,6 +21,10 @@ writeFileSync(
     .replace('</body>', '  <script type="module" src="./portfolio.js"></script>\n</body>'),
 )
 
+// the code's comments name the modelling tool: the copy doesn't
+const code = join(to, 'js/game/game.js')
+writeFileSync(code, readFileSync(code, 'utf8').replace(/, made in \w+,/, ',').replace(/The \w+ wagon \(facing/, 'The wagon (facing'))
+
 // Remove every `extras` object anywhere in the glTF JSON; returns how many were removed.
 function scrub(node) {
   let n = 0
@@ -36,7 +40,8 @@ function cleanGlb(file) {
   const buf = readFileSync(file)
   const jsonLen = buf.readUInt32LE(12)
   const json = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8'))
-  const removed = scrub(json)
+  const removed = scrub(json) + (json.asset.generator ? 1 : 0)
+  delete json.asset.generator
   if (!removed) return 0
   let text = Buffer.from(JSON.stringify(json), 'utf8')
   text = Buffer.concat([text, Buffer.alloc((4 - (text.length % 4)) % 4, 0x20)])
@@ -53,8 +58,8 @@ function cleanGlb(file) {
 const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]))
 for (const f of walk(to).filter((f) => f.endsWith('.glb'))) {
   const n = cleanGlb(f)
-  if (n) console.log(`${f}: removed ${n} extras`)
+  if (n) console.log(`${f}: removed ${n} metadata entries`)
   // the check: nothing tool-related is left in any model
-  if (/mcp|claude|anthropic/i.test(readFileSync(f).toString('latin1'))) throw new Error(`${f} still names a tool`)
+  if (/mcp|claude|anthropic|"generator"/i.test(readFileSync(f).toString('latin1'))) throw new Error(`${f} still names a tool`)
 }
 console.log('Coastline synced')

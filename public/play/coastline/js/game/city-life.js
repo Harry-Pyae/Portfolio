@@ -10,7 +10,7 @@
   - Lamps and car lights follow state.mix (the day-night clock).
 */
 import * as T from "../vendor/three-0.186.1/three.module.js";
-import { CITY_STREETS } from "./city-streets.js";
+import { CITY_STREETS, onCityStreet } from "./city-streets.js";
 import { ROUTE } from "./route.js";
 import { merge } from "./road.js";
 
@@ -25,7 +25,7 @@ const LOOPS = [
   {cars: 4, corners: [[-564, 1571], [-348, 1571], [-348, 1495], [-564, 1495]]}       // east of Station Lane
 ];
 const PAINTS = ["#c8553d", "#efe8da", "#2f6a66", "#e0b13a", "#5b2a3a", "#9aa3ab", "#28323c", "#7a8f5a", "#d8c9ae", "#4f7fa0", "#a8502a"];
-const LANE = 1.6, FILLET = 6, GAP = 9, SPEED = 8.5;
+const LANE = 1.6, FILLET = 10, GAP = 9, SPEED = 8.5;
 
 // A loop as points every metre: street axes, rounded corners, then moved
 // LANE metres to the right of travel.
@@ -38,11 +38,10 @@ function lanePoints(corners) {
     const ux = (bx - ax) / l1, uz = (bz - az) / l1, vx = (cx - bx) / l2, vz = (cz - bz) / l2;
     // Straight from the end of the last fillet to the start of this one.
     for (let d = FILLET; d < l1 - FILLET; d += 1) centre.push([ax + ux * d, az + uz * d]);
-    // Quarter turn round corner b.
-    const p0 = [bx - ux * FILLET, bz - uz * FILLET], p2 = [bx + vx * FILLET, bz + vz * FILLET];
-    for (let t = 0; t < 1; t += 1 / 9) {
-      const a = (1 - t) * (1 - t), b = 2 * t * (1 - t), c = t * t;
-      centre.push([a * p0[0] + b * bx + c * p2[0], a * p0[1] + b * bz + c * p2[1]]);
+    const steps = Math.round((FILLET + (uz*vx-ux*vz)*LANE) * Math.PI/2);
+    for (let j = 0; j < steps; j++) {
+      const angle = j*Math.PI/(2*steps), a = FILLET*(1-Math.sin(angle)), b = FILLET*(1-Math.cos(angle));
+      centre.push([bx - ux*a + vx*b, bz - uz*a + vz*b]);
     }
   }
   return centre.map((p, i) => {
@@ -53,7 +52,7 @@ function lanePoints(corners) {
   });
 }
 
-export function createCityLife({world, path, poolTexture, onMainRoad, spot, obstacle}) {
+export function createCityLife({world, path, poolTexture, onMainRoad, spot, obstacle, blocks = []}) {
   const group = new T.Group(); group.name = "City life"; world.add(group);
   const m4 = new T.Matrix4(), q = new T.Quaternion(), v = new T.Vector3(), one = new T.Vector3(1, 1, 1), up = new T.Vector3(0, 1, 0);
   const box = (w, h, d, x, y, z) => new T.BoxGeometry(w, h, d).translate(x, y, z);
@@ -121,7 +120,8 @@ export function createCityLife({world, path, poolTexture, onMainRoad, spot, obst
         if ((n + (side > 0 ? 1 : 0)) % 2) continue;           // staggered, one side then the other
         const off = s.r + 1.35;
         const x = s.horizontal ? s.x0 + d : s.x0 + side * off, z = s.horizontal ? s.z0 + side * off : s.z0 + d;
-        if (onMainRoad(x, z, 9) || CITY_STREETS.some(o => o !== s && Math.abs((o.horizontal ? o.z0 : o.x0) - (s.horizontal ? x : z)) < o.r + 4 &&
+        // Nor on a rounded corner's kerb: a metre clear of its curve.
+        if (onMainRoad(x, z, 9) || onCityStreet(x, z, 1) && Math.abs(s.horizontal ? z - s.z0 : x - s.x0) > s.r + .5 || CITY_STREETS.some(o => o !== s && Math.abs((o.horizontal ? o.z0 : o.x0) - (s.horizontal ? x : z)) < o.r + 4 &&
           (o.horizontal ? x >= o.left - 3 && x <= o.right + 3 : z >= o.top - 3 && z <= o.bottom + 3))) continue;
         // The arm reaches over the street.
         const yaw = s.horizontal ? (side > 0 ? Math.PI : 0) : (side > 0 ? -Math.PI / 2 : Math.PI / 2);
@@ -129,11 +129,35 @@ export function createCityLife({world, path, poolTexture, onMainRoad, spot, obst
       }
     }
   }
-  const postGeo = merge([box(.14, 5.2, .14, 0, 2.6, 0), box(.1, .1, 1.5, 0, 5.1, .7), box(.34, .14, .5, 0, 5.02, 1.35)]);
+  const postGeo = merge([box(.14, 5.2, .14, 0, 2.6, 0), box(.1, .1, 1.5, 0, 5.1, .7), box(.34, .14, .5, 0, 5.02, 1.35), new T.CylinderGeometry(.1,.235,.16,6).translate(0,5.16,1.35)]);
   instanced(postGeo, new T.MeshLambertMaterial({color: "#3f4a46"}), lamps.map(l => placed(l.x, 0, l.z, l.yaw)), "City lamp posts", true);
   const headMat = new T.MeshBasicMaterial({color: "#6d6a62"});
+  const sheen = { value: .043 };
+  headMat.onBeforeCompile = s => {
+    s.uniforms.sheen = sheen;
+    s.vertexShader = "varying float rim;\n" + s.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\n rim = position.z;");
+    s.fragmentShader = "varying float rim; uniform float sheen;\n" + s.fragmentShader.replace("#include <opaque_fragment>", "outgoingLight += vec3(.5,1.,.94)*sheen*smoothstep(1.47,1.56,rim);\n#include <opaque_fragment>");
+  };
+  const panes = [];
+  for (const b of blocks) {
+    if (b.front == null || b.style === 3 || b.h < 7) continue;
+    const turn = b.yaw + b.front * Math.PI / 2;
+    const depth = (b.front % 2 ? b.w : b.d) * .5 + .04;
+    const width = b.front % 2 ? b.d : b.w;
+    const a = Math.abs(Math.sin(b.z * 21.3 + b.x * .47));
+    const side = 2 + 4 * Math.floor(a * Math.max(1,Math.floor(width/4))) - width / 2;
+    const floor = 1 + Math.floor((1-a) * Math.max(1,Math.floor(b.h/3.4)-1));
+    const pose = placed(b.x + Math.cos(turn)*side + Math.sin(turn)*depth,
+      floor*3.4 + [1.68,1.7,2.02][b.style], b.z - Math.sin(turn)*side + Math.cos(turn)*depth, turn,
+      new T.Vector3([1.82,1.09,2.36][b.style],[1.53,2.35,1.39][b.style],1));
+    panes.push({a,pose});
+  }
+  const rooms = instanced(new T.PlaneGeometry(), new T.MeshBasicMaterial(),
+    panes.sort((a,b)=>a.a-b.a).slice(0,48).map(p=>p.pose), "Harbor lights");
+  for (let i=0; i<rooms.count; i++) rooms.setColorAt(i, new T.Color(["#ffdc8d","#ffbd77","#fff0b4"][i%3]));
+  rooms.computeBoundingSphere();
   instanced(new T.BoxGeometry(.28, .05, .42).translate(0, 4.94, 1.35), headMat, lamps.map(l => placed(l.x, 0, l.z, l.yaw)), "City lamp heads");
-  const pools = instanced(new T.CircleGeometry(4.2, 20).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({
+  const pools = instanced(new T.CircleGeometry(4.7, 20).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({
     map: poolTexture, transparent: true, blending: T.AdditiveBlending, depthWrite: false, opacity: 0
   }), lamps.map(l => placed(l.x + Math.sin(l.yaw) * 1.35, .12, l.z + Math.cos(l.yaw) * 1.35, 0)), "City lamp pools (side streets)");
 
@@ -253,7 +277,9 @@ export function createCityLife({world, path, poolTexture, onMainRoad, spot, obst
   function at(loop, s) {
     const {pts, length} = loops[loop], i = Math.floor(((s % length) + length) % length), f = s - Math.floor(s);
     const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % length];
-    return [ax + (bx - ax) * f, az + (bz - az) * f, Math.atan2(bx - ax, bz - az)];
+    const [px,pz] = pts[(i+length-1)%length], [nx,nz] = pts[(i+2)%length];
+    return [ax + (bx - ax) * f, az + (bz - az) * f,
+      Math.atan2((bx-px)*(1-f)+(nx-ax)*f, (bz-pz)*(1-f)+(nz-az)*f)];
   }
   function blocked(c, others) {
     const loop = loops[c.loop];
@@ -295,7 +321,10 @@ export function createCityLife({world, path, poolTexture, onMainRoad, spot, obst
   // Called by game.js whenever the light changes (m: 0 day .. 1 night).
   function paint(m) {
     headMat.color.lerpColors(lampOff, lampOn, m);
-    pools.material.opacity = m * .5; pools.visible = m > .02;
+    sheen.value = .043 * (1-m);
+    rooms.count = Math.round(rooms.instanceMatrix.count * m);
+    rooms.visible = rooms.count > 0;
+    pools.material.opacity = m * .43; pools.visible = m > .02;
     headLamps.material.color.set(m > .5 ? "#fff6dc" : "#d8d2c0");
     tailLamps.material.color.set(m > .5 ? "#ff3b30" : "#6e1a12");
   }

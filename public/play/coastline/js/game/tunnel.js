@@ -77,7 +77,11 @@ export function tunnelLining(path, start, end, material) {
       float lamp = (1.0-smoothstep(lengthLit*.5,lengthLit*.5+max(.06,fwidth(s)),alongLamp))
                  * (1.0-smoothstep(.09,.09+max(.035,fwidth(side)),abs(side-1.65))) * step(3.5,h);`)
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
-        totalEmissiveRadiance += vec3(.046,.052,.055)*lower + lamp*vec3(1.0,.86,.64);`);
+        totalEmissiveRadiance += vec3(.046,.052,.055)*lower + lamp*vec3(1.04,.854,.614);
+        float pool=1.-smoothstep(.42,3.4,alongLamp);
+        totalEmissiveRadiance+=vec3(.057,.039,.023)*pool*(.55+lower);
+        float seep=(1.-smoothstep(1.,16.,portal))*step(h,.36);
+        diffuseColor.rgb*=1.-seep*(.26+.13*sin(s*2.3+side*4.));`);
   };
   return g;
 }

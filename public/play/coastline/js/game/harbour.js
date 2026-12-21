@@ -27,6 +27,7 @@
 import * as T from "../vendor/three-0.186.1/three.module.js";
 import { mergeGeometries } from "../vendor/three-0.186.1/addons/utils/BufferGeometryUtils.js";
 import { strand, bulbMesh, twinkle } from "./bulbs.js";
+import { fishing } from "./fishing.js";
 import { createRipples, ringMesh } from "./ripples.js";
 import { avoidBox, avoidPost } from "./walks.js";
 
@@ -41,12 +42,15 @@ export const onRow = (x, z, m = 0) => x > shoreX(z) + .4 - m && (inside(LAND, x,
 /** cityBlocks' keep (plan coordinates): no building reaches onto the quay.
     The street's south pavement runs on to the corner (to z 1628.6), so a lot
     there steps back from it, 2.4 m clear as on the street proper. */
-const BACK = 1623 + 3.5 + 2.4;
+const LX = 316.5, LZ = 1623, R = 12;
+const BACK = LZ + 3.5 + 2.4;
 export const clearOfRow = (b) => {
-  if (b.z > 1623 && b.z - b.d / 2 < BACK && b.x + b.w / 2 > 323 && b.x - b.w / 2 < 348) {
+  const dx = Math.max(0, LX + R - (b.x - b.w/2));
+  const back = Math.max(BACK, LZ + R - Math.sqrt(Math.max(0, (R-5)**2-dx*dx)));
+  if (b.z > 1623 && b.z - b.d / 2 < back && b.x + b.w / 2 > 323 && b.x - b.w / 2 < 348) {
     const south = b.z + b.d / 2;
-    if (south - BACK < 6) return false;
-    Object.assign(b, { z: (south + BACK) / 2, d: south - BACK, yaw: 0 }); b.half = Math.hypot(b.w, b.d) / 2;
+    if (south - back < 6) return false;
+    Object.assign(b, { z: (south + back) / 2, d: south - back, yaw: 0 }); b.half = Math.hypot(b.w, b.d) / 2;
   }
   const r = b.half * .7; return ![[0, 0], [-r, 0], [r, 0], [0, -r], [0, r]].some(([a, c]) => b.x + a > shoreX(b.z + c) && inside(LAND, b.x + a, b.z + c));
 };
@@ -71,7 +75,7 @@ function paint(g, colour) {
 }
 const jitter = (hex, rnd, k = .06) => C.set(hex).offsetHSL(0, 0, (rnd() - .5) * k).getHex();
 
-export function createHarbour({ world, scene, kitPart, obstacle, water, sky, lights = [], name = "Harbor Grill", skerry, lighthouse, lighthouseAt, roadPoint, sLighthouse, mirror = -1, road, junction }) {
+export function createHarbour({ inshore, world, scene, kitPart, obstacle, water, sky, lights = [], name = "Harbor Grill", skerry, lighthouse, lighthouseAt, roadPoint, sLighthouse, mirror = -1, road, junction }) {
   let seed = 29; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647), pick = (a) => a[Math.floor(rnd() * a.length)];
   const group = new T.Group(); group.name = "Harbour"; group.scale.x = mirror; world.add(group);
   const ob = (x, z, r) => obstacle(mirror * x, z, r);   // plan -> map
@@ -312,12 +316,14 @@ export function createHarbour({ world, scene, kitPart, obstacle, water, sky, lig
   // The last street (centre z 1623, 7 m) carries on west, round the corner past the kiosk and down the row.
   // [x, z, half width, pavement]: the street's 7 m and its 2.1 m pavements go on to the corner and ease to the
   // row's 5.5 m and 1.6 m round it (not narrowing at once).
-  // R: the corner's radius on the centre line; its inner pavement still clears the lot inside the bend (clearOfRow's BACK).
-  const LX = 316.5, LZ = 1623, R = 9.5, ease = (k) => k * k * (3 - 2 * k);
-  const centre = [];
-  for (let x = 344.5; x > LX + R; x -= 1) centre.push([x, LZ, 3.5, 2.1]);
-  for (let a = 0; a <= 16; a++) { const t = a / 16 * Math.PI / 2, k = ease(a / 16); centre.push([LX + R - R * Math.sin(t), LZ + R - R * Math.cos(t), 3.5 - .75 * k, 2.1 - .5 * k]); }
-  for (let z = LZ + R + 2; z <= ROW.z1 - 4; z += 2) centre.push([LX, z, 2.75, 1.6]);
+  const ease = k => k*k*(3-2*k);
+  const MEWS = 345.2 - 6.5;
+  const centre = [[344.5,LZ,3.5,2.1,0,-1],[MEWS,LZ,3.5,2.1,0,-1]];
+  for (let i=0;i<=32;i++) {
+    const f=i/32, a=f*Math.PI/2, k=ease(f), dx=-Math.sin(a), dz=-Math.cos(a);
+    centre.push([LX+R+R*dx,LZ+R+R*dz,3.5-.75*k,2.1-.5*k,dx,dz]);
+  }
+  for (let z=LZ+R+1;z<=ROW.z1-6;z++) centre.push([LX,z,2.75,1.6,-1,0]);
   // Parallel bays on the sea side of the lane, one stretch for each place: the kiosk, the harbour wall, the grill.
   // out: the side they get out on (toward the place).
   const BAYS = [{ z0: 1638, z1: 1650, out: -1 }, { z0: 1686, z1: 1698, out: -1 }, { z0: 1704, z1: 1716, out: 1 }].map((b) => ({ ...b, x0: LX - 2.75 - 2.6, x1: LX - 2.75 }));
@@ -325,29 +331,60 @@ export function createHarbour({ world, scene, kitPart, obstacle, water, sky, lig
     Math.abs(mirror*x-(b.x0+b.x1)/2)<.55 && z>b.z0+2.1 && z<b.z1-2.1);
   {
     const pos = [], quad = (a, b, c, d) => pos.push(...a, ...b, ...c, ...a, ...c, ...d);
-    const across = centre.map(([x, z], i) => {
-      const [px, pz] = centre[Math.max(0, i - 1)], [nx, nz] = centre[Math.min(centre.length - 1, i + 1)], l = Math.hypot(nx - px, nz - pz);
-      return [-(nz - pz) / l, (nx - px) / l];   // toward the outside of the bend (the sea side on the row)
-    });
-    const edge = (i, sg, out, y) => { const [x, z, h] = centre[i], [rx, rz] = across[i], o = sg * (h + out); return [x + rx * o, y, z + rz * o]; };
+    const edge = (i, sg, out, y) => {
+      const [x,z,h,,rx,rz]=centre[i], o=sg*(h+out);
+      return [x+rx*o,y,z+rz*o];
+    };
     for (let i = 1; i < centre.length; i++) quad(edge(i - 1, -1, 0, LANE), edge(i - 1, 1, 0, LANE), edge(i, 1, 0, LANE), edge(i, -1, 0, LANE));
     // The pavements, a step up from the road: the inland side all the way, the outside to the corner (the row's sea side is the quay).
     const walk = [], wq = (a, b, c, d) => walk.push(...a, ...b, ...c, ...a, ...c, ...d);
     for (let i = 1; i < centre.length; i++) for (const sg of [-1, 1]) {
-      if (sg > 0 && centre[i][1] > 1627.5) continue;
-      const w0 = centre[i - 1][3], w1 = centre[i][3], [a, b, c, d] = [edge(i - 1, sg, 0, WALK), edge(i - 1, sg, w0, WALK), edge(i, sg, w1, WALK), edge(i, sg, 0, WALK)];
+      if (sg > 0 && centre[i-1][1] >= 1629) continue;
+      if (sg > 0 && centre[i-1][0] > MEWS) continue;
+      const width = j => centre[j][3]*(sg<0 ? 1 : 1-ease(T.MathUtils.clamp((centre[j][1]-1624)/5,0,1)));
+      const w0 = width(i-1), w1 = width(i), [a, b, c, d] = [edge(i - 1, sg, 0, WALK), edge(i - 1, sg, w0, WALK), edge(i, sg, w1, WALK), edge(i, sg, 0, WALK)];
       if (sg > 0) wq(a, b, c, d); else wq(a, d, c, b);
     }
     { const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(walk, 3)); g.computeVertexNormals(); lists.stone.push(paint(g, "#c3b5a3")); }
-    for (const b of BAYS) quad([b.x0, LANE, b.z0], [b.x0, LANE, b.z1], [b.x1, LANE, b.z1], [b.x1, LANE, b.z0]);
+    for (const b of BAYS) {
+      quad([b.x0,LANE,b.z0],[b.x0,LANE,b.z1],[b.x1,LANE,b.z1],[b.x1,LANE,b.z0]);
+      for (const sg of [-1,1]) {
+        const start=sg<0?b.z0:b.z1;
+        const lip=k=>[b.x0+2.6*ease(k),LANE,start+sg*k*1.65];
+        for(let j=0;j<10;j++){
+          const p=lip(j/10), q=lip((j+1)/10);
+          const a=[b.x1,LANE,p[2]], d=[b.x1,LANE,q[2]];
+          if(sg>0)quad(p,q,d,a);else quad(q,p,a,d);
+        }
+      }
+    }
+    const end=ROW.z1-6;
+    const cap=a=>[LX+2.75*Math.cos(a),LANE,end+2.75*Math.sin(a)];
+    for(let j=0;j<32;j++) pos.push(LX,LANE,end,...cap((j+1)*Math.PI/32),...cap(j*Math.PI/32));
     const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
     const lane = new T.Mesh(g, road || new T.MeshLambertMaterial({ color: "#5d5a56" })); lane.name = "Harbour lane"; lane.receiveShadow = true; group.add(lane);
-    // Paint: a dashed middle like the street's, the bays' lines.
-    let run = 0;
-    for (let i = 1; i < centre.length; i++) {
-      const [ax, az] = centre[i - 1], [bx, bz] = centre[i], l = Math.hypot(bx - ax, bz - az);
-      if ((run += l) % 12 < 3 && centre[i][0] < 341) box(lists.stone, .13, .012, l + .02, (ax + bx) / 2, LANE + .007, (az + bz) / 2, "#e8e4d8", Math.atan2(bx - ax, bz - az));
+    const stripes=[], y=LANE+.013;
+    function stripe(a,b,c,d){stripes.push(...a,...b,...c,...a,...c,...d);}
+    let run=0;
+    for(let i=1;i<centre.length;i++){
+      const [ax,az]=centre[i-1], [bx,bz]=centre[i], len=Math.hypot(bx-ax,bz-az);
+      for(const side of [-1,1]){
+        if(side>0 && ax>MEWS)continue;
+        const inner=side>0?-.35:-.2, outer=side>0?-.2:-.35;
+        stripe(edge(i-1,side,inner,y),edge(i-1,side,outer,y),edge(i,side,outer,y),edge(i,side,inner,y));
+      }
+      const point=(s,w)=>[ax+((bx-ax)*(s-run)-(bz-az)*w)/len,y,az+((bz-az)*(s-run)+(bx-ax)*w)/len];
+      for(let mark=6+12*Math.floor((run-6)/12);mark<run+len;mark+=12){
+        const lo=Math.max(run,mark), hi=Math.min(run+len,mark+3);
+        if(hi>lo)stripe(point(lo,-.065),point(lo,.065),point(hi,.065),point(hi,-.065));
+      }
+      run+=len;
     }
+    const tip=(i,r)=>[LX+r*Math.cos(i*Math.PI/32),y,end+r*Math.sin(i*Math.PI/32)];
+    for(let i=0;i<32;i++)stripe(tip(i,2.4),tip(i+1,2.4),tip(i+1,2.55),tip(i,2.55));
+    const markings=new T.BufferGeometry();
+    markings.setAttribute("position",new T.Float32BufferAttribute(stripes,3)); markings.computeVertexNormals();
+    lists.stone.push(paint(markings,"#e8e4d8"));
     for (const b of BAYS) {
       box(lists.stone, .11, .012, b.z1 - b.z0, b.x0 + .12, LANE + .007, (b.z0 + b.z1) / 2, "#e8e4d8");
       for (let z = b.z0; z <= b.z1 + .01; z += 6) box(lists.stone, b.x1 - b.x0 - .25, .012, .11, (b.x0 + b.x1) / 2 - .05, LANE + .007, z, "#e8e4d8");
@@ -517,9 +554,15 @@ export function createHarbour({ world, scene, kitPart, obstacle, water, sky, lig
     const m = new T.Mesh(mergeGeometries(parts.map((p) => (p.index ? p.toNonIndexed() : p)).map((p) => { if (p.attributes.uv) p.deleteAttribute("uv"); return p; })), both);
     m.castShadow = true; m.receiveShadow = true; return m;
   }
-  const BOATS = [[1648, "#2f4a6e", "#f2ede2", "#f2ede2"], [1677, "#f2ede2", "#2f8a86", "#e7c05a"], [1720, "#2e5a43", "#e3b23c", "#f2ede2"]].map(([z, hull, stripe, cabin], i) => {
+  const cutter = inshore && fishing(inshore, quay(1677, FACE + 1.78), bollards, water, mirror);
+  if (cutter) {
+    cutter.mesh.name = "Fishing boat 2";
+    cutter.mesh.visible = false;
+    group.add(cutter.mesh);
+  }
+  const BOATS = [[1648, "#2f4a6e", "#f2ede2", "#f2ede2"], [1677, "#f2ede2", "#2f8a86", "#e7c05a"], [1720, "#2e5a43", "#e3b23c", "#f2ede2"]].filter((_, i) => !cutter || i !== 1).map(([z, hull, stripe, cabin], i) => {
     const m = boat(hull, stripe, cabin), [x, zz] = quay(z, FACE + 1.78);
-    m.position.set(x, -water, zz); m.rotation.y = yawAt(z) + Math.PI; m.name = "Fishing boat " + (i + 1); group.add(m);
+    m.position.set(x, -water, zz); m.rotation.y = yawAt(z) + Math.PI; m.name = "Fishing boat " + (z === 1720 ? 3 : i + 1); group.add(m);
     return { m, y0: -water, phase: i * 2.1 };
   });
   // Ropes: bow and stern to the nearest bollards, sagging.
@@ -664,9 +707,10 @@ export function createHarbour({ world, scene, kitPart, obstacle, water, sky, lig
   const night = { k: -1 }, warm = new T.Color(), cool = new T.Color("#5f5a52"), bulbOn = new T.Color("#ffd9a0"), I = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), S = new T.Vector3(1, 1, 1), V = new T.Vector3();
   let time = 0;
   let feet = null;
-  function frame(dt, { mix = 0, car: carNow, still = false, lightsOn = mix, party = null } = {}) {
+  function frame(dt, { clock = .3, tier = 1, mix = 0, car: carNow, still = false, lightsOn = mix, party = null } = {}) {
     feet = party?.map(p => ({x:mirror*p.x,z:p.z}));
     time += still ? 0 : dt;
+    cutter?.frame(dt, time, clock, carNow, still, tier, ripples, mix);
     if (Math.abs(lightsOn - night.k) > .01) {
       night.k = lightsOn;
       windows.material.emissiveIntensity = .95 * lightsOn;
@@ -927,6 +971,7 @@ export function createHarbour({ world, scene, kitPart, obstacle, water, sky, lig
   };
   return {
     group, reflect, frame, bayAt,
+    quayLights:lamps.map(([x,z])=>[mirror*x,z]), fryer:{x:hatch.x*mirror,z:hatch.z},
     bays:BAYS.map(b=>({x:mirror*(b.x0+b.x1)/2,z:(b.z0+b.z1)/2})),
     enter(x,z,yaw) {
       const bay=bayAt(x,z,yaw);

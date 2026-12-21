@@ -39,6 +39,7 @@ const zoneOf = (place) => {
 }
 
 let ctx = null
+let music = null // every track goes through here
 let now = null
 const voices = {}
 function voice(k) {
@@ -47,7 +48,7 @@ function voice(k) {
   el.loop = true
   const g = ctx.createGain()
   g.gain.value = 0
-  ctx.createMediaElementSource(el).connect(g).connect(ctx.destination)
+  ctx.createMediaElementSource(el).connect(g).connect(music)
   return (voices[k] = { el, g, stop: 0 })
 }
 function ramp(g, to) {
@@ -70,12 +71,22 @@ function play(k) {
   v.el.play().catch(() => {}) // refused until the first tap or key: wake() retries
   ramp(v.g, LEVEL)
 }
+// The car's own radio (Cabin audio: Harbor FM, on the pause card) plays instead of this music, never over it.
+const radio = document.getElementById('coastAudio')
+function tune() {
+  const off = radio?.value === 'lofi'
+  music.gain.cancelScheduledValues(ctx.currentTime)
+  music.gain.setTargetAtTime(off ? 0 : 1, ctx.currentTime, 0.3)
+}
 const placeEl = document.getElementById('drivePlace')
 const here = () => zoneOf(placeEl?.textContent.trim())
 
 const AC = window.AudioContext || window.webkitAudioContext
 if (AC) {
   ctx = new AC()
+  music = ctx.createGain()
+  music.connect(ctx.destination)
+  radio?.addEventListener('change', tune)
   play(here())
   // the browser may hold sound until the visitor first does something
   const wake = () => {

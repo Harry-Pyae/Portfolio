@@ -14,6 +14,20 @@ export function fieldLife(world, meadow, obstacleAt) {
 
   function register(kind, matrices, meshes, pasture) {
     if (!meshes) return;
+    if (kind === "Wildflowers") {
+      const tint=new T.Color();
+      for(let i=0;i<matrices.length;i++){
+        const a=i*2.4;
+        tint.setRGB(1+.05*Math.cos(a),1+.05*Math.cos(a+2.09),1+.05*Math.cos(a-2.09));
+        for(const mesh of meshes)mesh.setColorAt(i,tint);
+      }
+    }
+    if (kind === "Cow") {
+      const dye=new T.Color();
+      for(const mesh of meshes) if(mesh.material.name==="CowBrown"){
+        for(let i=0;i<matrices.length;i++) mesh.setColorAt(i,dye.setScalar(1+.049*Math.cos(i*2.35)));
+      }
+    }
     if (pasture) for (const mesh of meshes) {
       mesh.computeBoundingSphere(); mesh.boundingSphere.radius += 9;
     }

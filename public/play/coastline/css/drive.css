@@ -401,6 +401,13 @@ html, body { margin: 0; height: 100%; background: var(--base); overflow: hidden;
   box-shadow: none;
   @starting-style { opacity: 0; scale: 1; }
 }
+/* Once the island is built the opaque cover fades to a veil: dark under the
+   title so it reads, open at the edges so the world shows round it. */
+.drive-cover { isolation: isolate; }
+.drive-cover::before { content: ""; position: absolute; inset: 0; z-index: -1; background: inherit; transition: opacity 900ms var(--ease-out); pointer-events: none; }
+.drive-cover[data-live] { background: radial-gradient(62% 78% at 50% 50%, rgb(7 20 23 / 86%) 0%, rgb(7 20 23 / 62%) 58%, rgb(7 20 23 / 18%) 100%); }
+.drive-cover[data-live]::before { opacity: 0; background: radial-gradient(130% 70% at 50% 100%, #17424a 0%, #0b2328 50%, #071417 100%); }
+@media (prefers-reduced-motion: reduce) { .drive-cover::before { transition-duration: 200ms; } }
 /* Centred, but never cut off at the top when it is taller than the screen. */
 .drive-cover > :first-child { margin-top: auto; }
 .drive-cover > .drive-keys { margin-bottom: auto; }
@@ -602,6 +609,25 @@ html, body { margin: 0; height: 100%; background: var(--base); overflow: hidden;
 .seasons button[aria-pressed=true] {background:#e9f0d9;color:#133838;}
 #drivePaused .seasons button[aria-pressed=true] {background:#11494a;color:#fff3dc;}
 .event-label {color:#f7cd81;font:italic 1.08rem Georgia,serif;margin:12px 0;}
+/* Who comes along: two short switches, each a dog's name and a small knob. One dog always comes. */
+.car-fit {margin:0 0 12px;}
+.car-fit summary {width:max-content;min-height:40px;display:flex;align-items:center;gap:8px;cursor:pointer;font:600 .8rem/1.4 var(--sans);list-style:none;}
+.car-fit summary::-webkit-details-marker {display:none;}
+.car-fit summary::after {content:"";width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;rotate:45deg;translate:0 -2px;transition:rotate 180ms var(--ease-out);}
+.car-fit[open] summary::after {rotate:225deg;translate:0 2px;}
+.car-fit .trip-conditions {margin-top:4px;}
+@media (prefers-reduced-motion:reduce) { .car-fit summary::after {transition:none;} }
+.dogs-along {display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:4px 0 14px;}
+.dogs-along span {margin-right:4px;font:600 .8rem/1.4 var(--sans);}
+.dogs-along button {position:relative;min-height:40px;padding:0 16px 0 44px;border:1px solid #81a9a650;border-radius:999px;background:transparent;font-weight:650;font-size:.92rem;transition:background-color 160ms ease,color 160ms ease,transform 140ms var(--ease-out);}
+.dogs-along button::before {content:"";position:absolute;left:12px;top:50%;width:24px;height:14px;margin-top:-7px;box-sizing:border-box;border:1px solid #81a9a6;border-radius:99px;transition:background-color 160ms ease,border-color 160ms ease;}
+.dogs-along button::after {content:"";position:absolute;left:15px;top:50%;width:8px;height:8px;margin-top:-4px;border-radius:50%;background:#e9f0d9;transition:transform 180ms var(--ease-out),background-color 160ms ease;}
+.dogs-along button[aria-pressed=true] {background:#e9f0d9;color:#133838;border-color:#e9f0d9;}
+.dogs-along button[aria-pressed=true]::before {background:#133838;border-color:#133838;}
+.dogs-along button[aria-pressed=true]::after {transform:translateX(10px);}
+.dogs-along button:active {transform:scale(.97);}
+@media (hover:hover) and (pointer:fine) { .dogs-along button[aria-pressed=false]:hover {background:#79bdae30;} }
+@media (prefers-reduced-motion:reduce) { .dogs-along button::after {transition:background-color 160ms ease;} .dogs-along button:active {transform:none;} }
 #miniChart {position:absolute;left:max(12px,env(safe-area-inset-left));top:70px;padding:0;overflow:hidden;
   background:#10393f;border:1px solid #fff6;border-radius:12px;box-shadow:0 5px 18px #0002;width:132px;}
 #miniChart canvas {display:block;width:100%;}

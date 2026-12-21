@@ -68,6 +68,7 @@
         <button class="drive-pill" id="drivePark" type="button">Park &amp; get out</button>
         <div id="driveActivities" hidden>
           <span id="driveOnFootHint"><span class="foot-move"><span class="foot-keys">WASD or arrows to walk</span><span class="foot-touch">Use the stick to walk</span> · </span>Drag to look<span class="foot-keys"> or use Q / E</span></span>
+          <button class="drive-pill" id="driveSkipper" type="button" hidden>Make a snow skipper</button>
           <button class="drive-pill" id="driveOutingAction" type="button" hidden></button>
           <button class="drive-pill" id="driveDogButton" type="button" aria-expanded="false" aria-controls="driveDogActions">Biscuit</button>
           <button class="drive-pill" id="drivePipButton" type="button" aria-expanded="false" aria-controls="driveDogActions">Pip</button>
@@ -92,10 +93,10 @@
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><circle cx="5.5" cy="12" r="3" fill="currentColor" /><path d="M8.5 10.5h3.5l8-4.5v12l-8-4.5H8.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /></svg>
           <span>Honk</span>
         </button>
-        <button class="drive-brake" id="driveBrake" type="button">Brake</button>
+        <button class="drive-brake" id="driveBrake" type="button" aria-keyshortcuts="Space B">Brake</button>
         <div class="drive-lever">
           <span>HI</span>
-          <input type="range" id="driveThrottle" min="0" max="100" step="1" value="0" aria-label="Speed, low to high" />
+          <input type="range" id="driveThrottle" min="0" max="100" step="1" value="0" aria-label="Speed, low to high" aria-keyshortcuts="R V" />
           <span>LO</span>
         </div>
       </div>
@@ -120,6 +121,20 @@
         <label>Starting weather<select data-start-weather aria-describedby="titleForecast"></select></label>
         <label>Starting time<select data-start-time aria-describedby="titleForecast"></select></label>
       </div>
+      <div class="dogs-along" role="group" aria-label="Who comes along">
+        <span>Along for the ride</span>
+        <button type="button" data-dog-along="biscuit" aria-pressed="true">Biscuit</button>
+        <button type="button" data-dog-along="pip" aria-pressed="true">Pip</button>
+      </div>
+      <details class="car-fit">
+        <summary>Fit out the car</summary>
+        <div class="trip-conditions">
+          <label>Paint<select data-car-fit="paint"><option value="">Harbor teal</option><option value="buoy">Buoy orange</option><option value="sand">Dune sand</option><option value="kelp">Kelp green</option><option value="slate">Slate</option></select></label>
+          <label>Seats<select data-car-fit="seats"><option value="">Plain canvas</option><option value="ticking">Ticking stripe</option><option value="check">Sailcloth check</option></select></label>
+          <label>Dashboard<select data-car-fit="dash"><option value="">Gull</option><option value="crab">Crab</option><option value="none">Nothing</option></select></label>
+          <label>Mirror<select data-car-fit="hang"><option value="">Cork float</option><option value="glass">Sea glass</option><option value="none">Nothing</option></select></label>
+        </div>
+      </details>
       <p class="forecast-note" id="titleForecast">Weather changes about every half minute. A full day takes six minutes while you drive or walk.</p>
       <div class="drive-ready">
         <div class="drive-wait">
@@ -135,7 +150,7 @@
         </div>
       </div>
       <select class="drive-alt" data-walk-start aria-label="Start at a parking bay" hidden></select>
-      <p class="drive-keys">WASD to drive &nbsp; · &nbsp; Space to brake &nbsp; · &nbsp; F to interact</p>
+      <p class="drive-keys">WASD to drive &nbsp; · &nbsp; R / V speed &nbsp; · &nbsp; Space or B to brake &nbsp; · &nbsp; F to interact</p>
       </div>
       <figure class="route-print"><canvas id="routeChart" role="img" aria-label="The road from South Pier crosses Skerry Sound to Cinder Pass, then loops north past Cloud Post and east through the orchard to Harbor Town."></canvas>
       <figcaption><span>01 &nbsp; / &nbsp; South Pier</span><span id="distance">Island circuit</span></figcaption></figure>
@@ -152,6 +167,7 @@
         <label>Starting weather<select data-start-weather aria-describedby="pauseForecast"></select></label>
         <label>Starting time<select data-start-time aria-describedby="pauseForecast"></select></label>
       </div>
+      <label class="trip-conditions">Cabin audio<select id="coastAudio"><option value="off">Mute</option><option value="world">Island sounds</option><option value="lofi">Harbor FM</option></select></label>
       <p class="forecast-note" id="pauseForecast">These settings apply to a new drive. Weather and time keep advancing during play.</p>
       <select class="drive-alt" data-walk-start aria-label="Start a new drive at a parking bay" hidden></select>
       <div class="drive-actions">

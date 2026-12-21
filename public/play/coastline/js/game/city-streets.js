@@ -2,6 +2,7 @@
 // carries the through traffic. Map x runs east, so x0 < x1 on every street.
 import * as T from "../vendor/three-0.186.1/three.module.js";
 import { ROUTE } from "./route.js";
+import { inPoly, touchesFootprint } from "./land.js";
 
 const streets = [];
 function street(name, x0, z0, x1, z1, width) {
@@ -23,26 +24,129 @@ street("Orchard Street", -708, 1623, -348, 1623, 7);
 street("Harbour Mews", -348, 1495, -348, 1623, 5.6);
 street("Station Lane", -564, 1495, -564, 1623, 6);
 street("West Lane", -708, 1495, -708, 1623, 5.6);
-
-export const CITY_STREETS = streets;
-// Rounded inside corners where two streets meet: a quarter of asphalt, CORNER_R round, over the
-// pavement's corner. It reaches .41 R in from the corner (2.1 m at 5 m), inside the 2.1 m
-// pavement, so the buildings keep their lots.
-const CORNER_R = 5;
-export const CITY_CORNERS = [];
+streets.find(s=>s.name==="Orchard Street").east=true;
+// A street that ends at a lane stops flush with the lane's far kerb (it stood .7-.9 m proud, a nub
+// with no line), and where both end (an L) the outside of the bend is rounded too: OUTER_R keeps
+// the curve inside the two roads.
+const STEPS = 24, OUTER_R = 11.5, cuts = [];
 for (const h of streets.filter((s) => s.horizontal)) for (const v of streets.filter((s) => !s.horizontal)) {
-  if (v.x0 < h.x0 - .01 || v.x0 > h.x1 + .01 || h.z0 < v.z0 - .01 || h.z0 > v.z1 + .01) continue;
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    if (sx > 0 ? v.x0 >= h.x1 - .01 : v.x0 <= h.x0 + .01) continue;   // the cross street goes on that way
-    if (sz > 0 ? h.z0 >= v.z1 - .01 : h.z0 <= v.z0 + .01) continue;   // and so does the lane
-    const cx = v.x0 + sx * v.r, cz = h.z0 + sz * h.r;
-    CITY_CORNERS.push({ cx, cz, sx, sz, ox: cx + sx * CORNER_R, oz: cz + sz * CORNER_R });
+  if (h.z0 < v.z0 - .01 || h.z0 > v.z1 + .01) continue;
+  for (const sx of [1, -1]) {   // sx: the way the street runs on from the lane
+    if (Math.abs((sx > 0 ? h.x0 : h.x1) - v.x0) > .01 || (sx<0 && h.east)) continue;
+    if (sx > 0) h.left = v.x0 - v.r; else h.right = v.x0 + v.r;
+    const sz = Math.abs(v.z0 - h.z0) < .01 ? 1 : Math.abs(v.z1 - h.z0) < .01 ? -1 : 0;   // the way the lane runs on, if it ends here too
+    if (!sz) continue;
+    const px = v.x0 - sx * v.r, pz = h.z0 - sz * h.r;
+    cuts.push({ px, pz, ix: px + sx * 2 * v.r, iz: pz + sz * 2 * h.r, ox: px + sx * OUTER_R, oz: pz + sz * OUTER_R, sx, sz });
   }
 }
-const inCorner = (x, z) => CITY_CORNERS.some((c) => {
-  const u = (x - c.cx) * c.sx, w = (z - c.cz) * c.sz;
-  return u >= 0 && w >= 0 && u <= CORNER_R && w <= CORNER_R && Math.hypot(x - c.ox, z - c.oz) >= CORNER_R;
-});
+// The paving outside an outer curve: in the corner's square, farther than OUTER_R from its centre.
+const inCut = (x, z) => cuts.some((c) => (x - c.px) * c.sx >= 0 && (x - c.ox) * c.sx <= 0 && (z - c.pz) * c.sz >= 0 && (z - c.oz) * c.sz <= 0 &&
+  Math.hypot(x - c.ox, z - c.oz) > OUTER_R);
+// A rectangle [x0, z0, x1, z1] less the corner squares, as rectangles.
+function minus(rect, holes) {
+  let out = [rect];
+  for (const [a0, b0, a1, b1] of holes) out = out.flatMap(([x0, z0, x1, z1]) => {
+    if (a1 <= x0 || a0 >= x1 || b1 <= z0 || b0 >= z1) return [[x0, z0, x1, z1]];
+    const r = [], cx0 = Math.max(x0, a0), cx1 = Math.min(x1, a1);
+    if (a0 > x0) r.push([x0, z0, a0, z1]);
+    if (a1 < x1) r.push([a1, z0, x1, z1]);
+    if (b0 > z0) r.push([cx0, z0, cx1, b0]);
+    if (b1 < z1) r.push([cx0, b1, cx1, z1]);
+    return r;
+  });
+  return out;
+}
+const square = (c) => [Math.min(c.px, c.ox), Math.min(c.pz, c.oz), Math.max(c.px, c.ox), Math.max(c.pz, c.oz)];
+
+export const CITY_STREETS = streets;
+// Rounded kerb corners wherever two roads meet, the through road's crossings too. Each is a fan
+// of asphalt between the two kerbs, CORNER_R round where the corner's open paving allows,
+// smaller where a building, a parking bay or its kerb would be cut.
+const CORNER_R = 9, MAIN = 3.9;
+const fans = [];
+// Within margin of a fan: inside it, or that close to one of its edges (measured to the
+// arc's points alone, 1.4 m apart, a post could stand on the curve between them).
+const segGap = (x, z, [ax, az], [bx, bz]) => { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+  return Math.hypot(x - ax - t * dx, z - az - t * dz); };
+const inFan = (x, z, margin) => fans.some((f) => x > f.x0 - margin && x < f.x1 + margin && z > f.z0 - margin && z < f.z1 + margin &&
+  (inPoly(f.poly, x, z) || (margin > 0 && f.poly.some((p, i) => segGap(x, z, p, f.poly[(i + 1) % f.poly.length]) < margin))));
+// The corner (cx, cz) and a unit ray along each kerb, away from the junction.
+function fillet(cx, cz, ax, az, bx, bz, blocked) {
+  const half = Math.acos(Math.max(-1, Math.min(1, ax * bx + az * bz))) / 2;
+  const ml = Math.hypot(ax + bx, az + bz), mx = (ax + bx) / ml, mz = (az + bz) / ml;
+  for (let R = CORNER_R; R >= 3; R -= .5) {
+    const t = R / Math.tan(half), ox = cx + mx * R / Math.sin(half), oz = cz + mz * R / Math.sin(half);
+    const a0 = Math.atan2(cz + az * t - oz, cx + ax * t - ox), a1 = Math.atan2(cz + bz * t - oz, cx + bx * t - ox);
+    let da = a1 - a0; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+    const arc = Array.from({ length: STEPS + 1 }, (_, i) => [ox + R * Math.cos(a0 + da * i / STEPS), oz + R * Math.sin(a0 + da * i / STEPS)]);
+    if (arc.some(([x, z]) => blocked(x, z) || blocked((x + cx) / 2, (z + cz) / 2))) continue;
+    return shaped([[cx - mx * .3, cz - mz * .3], ...arc], R, ox, oz, a0, da);
+  }
+  return null;
+}
+// A fan's outline, bounds and triangles (its outline need not be convex).
+function shaped(poly, R, ox, oz, a0, da) {
+  const xs = poly.map((q) => q[0]), zs = poly.map((q) => q[1]);
+  const tris = T.ShapeUtils.triangulateShape(poly.map(([x, z]) => new T.Vector2(x, z)), []);
+  return { poly, tris, R, ox, oz, a0, da, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
+}
+// A street's kerb (z = kz, the street on the -sz side) meets the through road's edge on side sd.
+// The road bends, so the circle is fitted to its real edge (fitted to a straight
+// line, the curve met the edge a metre off on the long acute corners and left a step in the line).
+function roadFillet(path, gate, h, sd, sz, blocked) {
+  const kz = h.z0 + sz * h.r;
+  const inset = (z) => cityStation(path, z, sd * (MAIN - .3), gate);
+  for (let R = CORNER_R; R >= 3; R -= .5) {
+    const so = cityStation(path, kz + sz * R, sd * (MAIN + R), gate), o = path.point(so, sd * (MAIN + R)), t1 = path.point(so, sd * MAIN);
+    if (o.x < h.x0 || o.x > h.x1) return null;                      // the street doesn't go on this side
+    const a0 = Math.atan2(t1.z - o.z, t1.x - o.x), a1 = Math.atan2(-sz * R, 0);
+    let da = a1 - a0; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+    const arc = Array.from({ length: STEPS + 1 }, (_, i) => [o.x + R * Math.cos(a0 + da * i / STEPS), o.z + R * Math.sin(a0 + da * i / STEPS)]);
+    const sc = cityStation(path, kz, sd * MAIN, gate), c = path.point(sc, sd * MAIN);
+    if (c.x < h.x0 - 1 || c.x > h.x1 + 1) return null;               // the road doesn't cross it here
+    if (arc.some(([x, z]) => blocked(x, z) || blocked((x + c.x) / 2, (z + c.z) / 2))) continue;
+    // Along the road edge (just inside it) from the kerb to the curve, round the curve, back along the kerb.
+    const s0 = inset(kz - sz * .3), n = Math.max(1, Math.ceil(Math.abs(so - s0)));
+    const edge = Array.from({ length: n + 1 }, (_, i) => { const p = path.point(s0 + (so - s0) * i / n, sd * (MAIN - .3)); return [p.x, p.z]; });
+    return shaped([...edge, ...arc, [o.x, kz - sz * .3]], R, o.x, o.z, a0, da);
+  }
+  return null;
+}
+// Call once the buildings and the fixed bays are known, before the kerbside bays are chosen
+// (they keep 2.3 m from any street, so they now keep off the corners too).
+export function roundCorners(path, buildings, bays) {
+  fans.length = 0;
+  const lot = (x, z) => buildings.some((b) => touchesFootprint(x, z, .6, b));
+  const bay = (x, z) => { const m = path.nearest(x, z), q = path.sample(m.s), d = (x - q.x) * -q.tz + (z - q.z) * q.tx;
+    return bays.some((b) => Math.sign(d) === b.side && m.s > b.start - 1 && m.s < b.end + 1 && Math.abs(d) > parking.inner - .2); };
+  const blocked = (x, z) => lot(x, z) || bay(x, z);
+  const add = (...a) => { const f = fillet(...a); if (f) fans.push(f); };
+  for(const side of [-1,1])add(-637+side*3.15,1626.5,side,0,0,1,lot);
+  // The outside of each L: the asphalt inside OUTER_R of the corner's centre (the road is inside this curve).
+  for (const c of cuts) {
+    const a0 = Math.atan2(0, -c.sx); let da = Math.atan2(-c.sz, 0) - a0;
+    while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+    const arc = Array.from({ length: STEPS + 1 }, (_, i) => [c.ox + OUTER_R * Math.cos(a0 + da * i / STEPS), c.oz + OUTER_R * Math.sin(a0 + da * i / STEPS)]);
+    fans.push({ ...shaped([[c.ix, c.iz], [c.ix, c.oz], ...arc, [c.ox, c.iz]], OUTER_R, c.ox, c.oz, a0, da), outer: true });
+  }
+  // Street meets street: the kerbs run along x and z.
+  for (const h of streets.filter((s) => s.horizontal)) for (const v of streets.filter((s) => !s.horizontal)) {
+    if (v.x0 < h.x0 - .01 || v.x0 > h.x1 + .01 || h.z0 < v.z0 - .01 || h.z0 > v.z1 + .01) continue;
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      if (sx > 0 ? !h.east && v.x0 >= h.x1 - .01 : v.x0 <= h.x0 + .01) continue;   // the cross street goes on that way
+      if (sz > 0 ? h.z0 >= v.z1 - .01 : h.z0 <= v.z0 + .01) continue;   // and so does the lane
+      add(v.x0 + sx * v.r, h.z0 + sz * h.r, sx, 0, 0, sz, lot);
+    }
+  }
+  // A street crosses the through road at a slant: its kerb and the road's edge.
+  const gate = path.nearest(...ROUTE.terrain.cityGate).s;
+  for (const h of crossStreets) for (const sd of [-1, 1]) for (const sz of [-1, 1]) {
+    const f = roadFillet(path, gate, h, sd, sz, blocked);
+    if (f) fans.push(f);
+  }
+}
+export const cityCorners = () => fans.map((f) => ({ R: f.R, x: +f.poly[0][0].toFixed(1), z: +f.poly[0][1].toFixed(1) }));
 const crossStreets = streets.filter(s => s.horizontal);
 const streetBounds = {
   left: Math.min(...streets.map(s => s.left)), right: Math.max(...streets.map(s => s.right)),
@@ -53,8 +157,10 @@ function gap(s, x, z) {
   return Math.max(s.left - x, x - s.right, s.top - z, z - s.bottom);
 }
 export function onCityStreet(x, z, margin = 0) {
+  if(Math.abs(x+637)<=3.15+margin && z>=1623-margin && z<=1646+margin)return true;
+  if(inFan(x,z,margin))return true;
   if (gap(streetBounds, x, z) > margin) return false;
-  return streets.some(s => gap(s, x, z) <= margin) || inCorner(x, z);
+  return streets.some(s => gap(s, x, z) <= margin) && (margin > 0 || !inCut(x, z));
 }
 
 export const parking = { stall: 6, inner: 3.85, outer: 6.45, walk: 1.1 };
@@ -105,14 +211,18 @@ export function cityStation(path, z, lateral = 0, start = path.nearest(...ROUTE.
 }
 
 // Break the through road's white edge at each mouth, including the skew of the junction.
+// Call after roundCorners: the line also opens across each rounded corner's mouth on its side.
 export function cityEdgeRanges(path, side, start, end) {
+  const gaps = crossStreets.map((s) => [cityStation(path, s.top, side * 3.625), cityStation(path, s.bottom, side * 3.625)]);
+  for (const f of fans) {
+    const near = f.poly.map(([x, z]) => { const m = path.nearest(x, z), q = path.sample(m.s); return { s: m.s, d: (x - q.x) * -q.tz + (z - q.z) * q.tx }; })
+      .filter((q) => Math.sign(q.d) === side && Math.abs(q.d) < 6);
+    if (near.length > 1) gaps.push([Math.min(...near.map((q) => q.s)), Math.max(...near.map((q) => q.s))]);   // the corner's own line takes over
+  }
   const ranges = [];
   let cursor = start;
-  for (const s of crossStreets) {
-    ranges.push([cursor, cityStation(path, s.top, side * 3.625)]);
-    cursor = cityStation(path, s.bottom, side * 3.625);
-  }
-  ranges.push([cursor,end]);
+  for (const [a, b] of gaps.sort((p, q) => p[0] - q[0])) { if (a > cursor) ranges.push([cursor, a]); cursor = Math.max(cursor, b); }
+  if (end > cursor) ranges.push([cursor, end]);
   return ranges;
 }
 
@@ -214,21 +324,55 @@ export function buildCityStreets(add, mats, path, obstacle, buildings, parkingBa
   }
   for (const s of streets) {
     paving(walk, s.left-2.1, s.top-2.1, s.right+2.1, s.bottom+2.1, .068);
-    paving(surface, s.left, s.top, s.right, s.bottom, .078);
+    for (const [x0, z0, x1, z1] of minus([s.left, s.top, s.right, s.bottom], cuts.map(square))) paving(surface, x0, z0, x1, z1, .078);
   }
   // The rounded corners: a fan from the corner to the arc, facing up.
-  for (const c of CITY_CORNERS) {
-    const arc = [];
-    for (let i = 0; i <= 8; i++) {
-      const a = i / 16 * Math.PI;   // from the cross street's edge round to the lane's
-      arc.push([c.ox - c.sx * CORNER_R * Math.sin(a), .078, c.oz - c.sz * CORNER_R * Math.cos(a)]);
+  for (const { poly, tris } of fans) for (const [i, j, k] of tris) {
+    const base = surface.pos.length / 3, [c, a, b] = [poly[i], poly[j], poly[k]];
+    surface.pos.push(c[0], .078, c[1], a[0], .078, a[1], b[0], .078, b[1]);
+    const up = (a[0] - c[0]) * (b[1] - c[1]) - (a[1] - c[1]) * (b[0] - c[0]) < 0;   // counter-clockwise seen from above
+    surface.ix.push(base, up ? base + 1 : base + 2, up ? base + 2 : base + 1);
+  }
+
+  // An edge line along each kerb, round each
+  // rounded corner, and meeting the through road's own line where a corner's curve meets it.
+  const gate = path.nearest(...ROUTE.terrain.cityGate).s;
+  const tarmac = (x, z) => { if (onCityStreet(x, z)) return true; const q = path.sample(cityStation(path, z, 0, gate));
+    return Math.abs((x - q.x) * -q.tz + (z - q.z) * q.tx) < MAIN; };
+  for (const s of streets) for (const side of [-1, 1]) {
+    const len = s.horizontal ? s.x1 - s.x0 : s.z1 - s.z0;
+    const at = (t, d) => s.horizontal ? [s.x0 + t, s.z0 + side * d] : [s.x0 + side * d, s.z0 + t];
+    // From end to end of its asphalt (it stopped at the centre of the lane it ends at).
+    const t0 = s.horizontal ? s.left - s.x0 : s.top - s.z0, t1 = len + (s.horizontal ? s.right - s.x1 : s.bottom - s.z1);
+    const ends = [];
+    for (const f of fans) for (const angle of [f.a0, f.a0 + f.da]) {
+      const x = f.ox + f.R * Math.cos(angle) - s.x0, z = f.oz + f.R * Math.sin(angle) - s.z0;
+      if (Math.abs((s.horizontal ? z : x) - side * s.r) < .001) ends.push(s.horizontal ? x : z);
     }
-    for (let i = 0; i < 8; i++) {
-      const base = surface.pos.length / 3, a = arc[i], b = arc[i + 1];
-      surface.pos.push(c.cx, .078, c.cz, ...a, ...b);
-      const up = (a[0] - c.cx) * (b[2] - c.cz) - (a[2] - c.cz) * (b[0] - c.cx) < 0;   // counter-clockwise seen from above
-      surface.ix.push(base, up ? base + 1 : base + 2, up ? base + 2 : base + 1);
+    const snap = t => ends.find(e => Math.abs(t-e)<.6) ?? t;
+    const bare = (t) => !tarmac(...at(t, s.r - .0001));   // no kerb here: round an outer curve, or past the end
+    const open = (t) => bare(t) || tarmac(...at(t, s.r + .0001));   // or the kerb opens: a junction or a corner
+    let from = open(t0 + .01) ? null : t0 + .2;
+    for (let t = t0 + .5; t <= t1 + 1e-6; t += .5) {
+      const tt = Math.min(t, t1);
+      if ((from === null) === open(tt)) continue;
+      let lo = tt - .5, hi = tt;   // the edge, to a centimetre
+      for (let k = 0; k < 6; k++) { const mid = (lo + hi) / 2; if (open(mid) === open(lo)) lo = mid; else hi = mid; }
+      if (from === null) from = hi + (bare(lo) ? .2 : 0); else { line(from, lo - (bare(hi) ? .2 : 0)); from = null; }
     }
+    if (from !== null) line(from, t1 - (s.east?0:.2));
+    function line(a, b) {
+      a = snap(a); b = snap(b);
+      if (b - a < .3) return;
+      const [x0, z0] = at(a, s.r - .35), [x1, z1] = at(b, s.r - .2);
+      paving(paint, Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1), .101);
+    }
+  }
+  for (const { R, ox, oz, a0, da, outer } of fans) for (let i = 0; i < STEPS; i++) {
+    const p = (r, k) => { const a = a0 + da * k / STEPS; return [ox + r * Math.cos(a), .101, oz + r * Math.sin(a)]; };
+    const [r0, r1] = outer ? [R - .35, R - .2] : [R + .2, R + .35];   // on the road's side of the curve
+    const quadUp = [p(r0, i), p(r1, i), p(r1, i + 1), p(r0, i + 1)];
+    quad(paint, ...(da > 0 ? quadUp.reverse() : quadUp));
   }
 
   const art = streetAtlas();
@@ -278,6 +422,7 @@ export function buildCityStreets(add, mats, path, obstacle, buildings, parkingBa
       strip(paint,a,a+.11,parking.inner+.25,parking.outer-.13,.101);
     }
     strip(paint,end-.11,end,parking.inner+.25,parking.outer-.13,.101);
+    strip(paint,start,end,parking.outer-.35,parking.outer-.2,.101);   // and along its kerb, like any edge
   }
   for (const [i,s] of crossStreets.entries()) {
     // Place one post on each side of the main street at each junction.
@@ -313,6 +458,13 @@ export function buildCityStreets(add, mats, path, obstacle, buildings, parkingBa
         paving(boards,x-.57,z-.25,x+.57,z+.25,.102); uv(art.drain);
       }
     }
+  }
+  paving(surface,-640.15,1626.5,-633.85,1645.5,.078);
+  for(const side of [-1,1]){
+    const cx=-637+side*3.15;
+    const corner=fans.find(f=>Math.abs(f.ox-cx-side*f.R)<.01 && Math.abs(f.oz-1626.5-f.R)<.01);
+    const x=cx-side*.275;
+    paving(paint,x-.075,1626.5+(corner?.R??0),x+.075,1645.5,.101);
   }
   finish(surface,mats.road,"City side streets");
   finish(walk,new T.MeshLambertMaterial({color:"#c9b8a6"}),"City sidewalks");

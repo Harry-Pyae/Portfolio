@@ -122,7 +122,7 @@ function companion(name, kitPart, joint, mesh, box, limb) {
     spine.rotation.set(lean.x, 0, lean.z);
     if (head) head.rotation.set(headBase.x + look.x, headBase.y + look.y, headBase.z + look.z);
   }
-  return {root, legsPose, upper, hand: arms[1].elbow, name, act: "idle", actT: 0, actDur: 2, gaze: 0, yaw: 0};
+  return {root, legsPose, upper, head, hand: arms[1].elbow, name, act: "idle", actT: 0, actDur: 2, gaze: 0, yaw: 0};
 }
 
 // A gesture is a target for both arms ([forward, outward, elbow] each, the
@@ -183,7 +183,7 @@ function gesture(p, act, mode, s, toPartner, toDog, dogSide, still) {
   return g;
 }
 
-export function createOverlook(world, path, kitPart, obstacle, ground = () => 0) {
+export function createOverlook(world, path, kitPart, obstacle, ground = () => 0, rocks = null) {
   const root = new T.Group();
   root.position.set(TOP.x, TOP.h, TOP.z); world.add(root);
   let place = null, seat = BENCH, lawn = LAWN;
@@ -248,6 +248,42 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0)
     });
     const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); g.setIndex(ix); g.computeVertexNormals();
     const strip = new T.Mesh(g, new T.MeshLambertMaterial({color: "#a39570", side: T.DoubleSide})); strip.receiveShadow = true; root.add(strip);
+    // Follow the trail grade with low slate treads and a broken line of
+    // sea grass. Keep the lawn opening clear beside the shelter.
+    if (rocks) {
+      const treads=[], edging=[], grass=[];
+      function place(list,x,z,angle,width,height,depth,base) {
+        const up = new T.Vector3(ground(x-.3,z)-ground(x+.3,z),.6,ground(x,z-.3)-ground(x,z+.3)).normalize();
+        const q = new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),up);
+        q.multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),angle));
+        list.push(new T.Matrix4().compose(new T.Vector3(x-TOP.x,ground(x,z)-TOP.h+base,z-TOP.z),q,
+          new T.Vector3(width,height,depth)));
+      }
+      for (let i=3;i<P.length-6;i++) {
+        const [x,z]=P[i], [nx,nz]=P[i+1], a=Math.atan2(nx-x,nz-z);
+        const side=i%2 ? -1 : 1;
+        place(treads,x+.17*side*Math.cos(a),z-.17*side*Math.sin(a),a+Math.sin(i)*.19,.52,.123,.39,.022);
+        if (i%3) continue;
+        const ex=x+side*Math.cos(a), ez=z-side*Math.sin(a);
+        place(edging,ex,ez,i,.31,.24,.24,0);
+        place(grass,ex+.13,ez+.14,i,.16,.28,.15,.09);
+      }
+      for (let i=2;i<26;i++) {
+        const angle=i*Math.PI/14;
+        const x=TOP.x+LAWN.x+(LAWN.r+.13)*Math.cos(angle);
+        const z=TOP.z+LAWN.z+(LAWN.r*.8+.15)*Math.sin(angle);
+        place(edging,x,z,angle,.24,.19,.19,.01);
+        if(i%2) place(grass,x+.19,z-.14,i,.11,.2,.1,.08);
+      }
+      function batch(list,geometry,material) {
+        const im=new T.InstancedMesh(geometry,material,list.length);
+        list.forEach((m,i)=>im.setMatrixAt(i,m));
+        im.receiveShadow=true; root.add(im);
+      }
+      batch(treads,rocks.shapes[2].geometry,rocks.material);
+      batch(edging,rocks.shapes[1].geometry,rocks.material);
+      batch(grass,new T.ConeGeometry(.52,1,5),mat("#799969"));
+    }
   }
   // Signs on the coast road, 25 m either side of the stalls.
   const signCanvas = document.createElement("canvas"); signCanvas.width = 128; signCanvas.height = 48;
@@ -619,8 +655,9 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0)
     }
     const seats = people.map((person, i) => {
       if (v.resting) {
-        const offset = (i ? 1 : -1) * (benchSeat ? .43 : .62), front = benchSeat ? .025 : -.5;
-        return {x: x + cs * offset + sn * front, z: z - sn * offset + cs * front, yaw: yaw + (benchSeat ? 0 : (i ? -.22 : .26))};
+        const offset = (i ? 1 : -1) * (benchSeat ? seat.spread ?? .43 : .62), front = benchSeat ? .025 : -.5;
+        // A seat with turn (the seesaw): the two face each other along it.
+        return {x: x + cs * offset + sn * front, z: z - sn * offset + cs * front, yaw: yaw + (benchSeat ? (seat.turn ? (i ? -1 : 1) * seat.turn : 0) : (i ? -.22 : .26))};
       }
       if (!i) return buddy;
       const turned = v.idle > 1.2 && !still ? .45 * wrapA(Math.atan2(buddy.x-x, buddy.z-z) - yaw) : 0;
@@ -749,7 +786,7 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0)
       }
       p.upper(g, blend);
       p.root.position.set(s.x, localGround(s.x, s.z), s.z);
-      if (benchSeat && seat.motion) p.root.position.add(seat.motion);
+      if (benchSeat && (seat.motions || seat.motion)) p.root.position.add(seat.motions ? seat.motions[i] : seat.motion);
       p.root.rotation.y = p.yaw;
     }
     if (picnicMode) { picnic.position.set(x, localGround(x, z), z); picnic.rotation.y = yaw; }
@@ -806,7 +843,7 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0)
     tail.rotation.x += ((cue === "trot" ? .75 : sniffing ? .55 : lying ? .2 : .42) - tail.rotation.x) * dogBlend;
     woof.visible = woofing && !still && Math.sin(t * 9) > -.2;
     if (woof.visible) woof.position.set(d.x, dog.position.y + .78, d.z);
-    leash.visible = mode === "walk" && !v.throwing;
+    leash.visible = mode === "walk" && !v.throwing && dog.visible;
     if (leash.visible) {
       hand.set(0, -.3, 0); driver.hand.localToWorld(hand); party.worldToLocal(hand);
       collar.copy(dog.position); collar.y += .22 * 1.05 - d.low;
@@ -828,7 +865,24 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0)
     if (!place) { root.localToWorld(focus); root.localToWorld(eye); }
     else place.camera?.(focus,eye);
   }
-  return {enter, leave, arrange, look, act, askDog, actionLabel, canReturn, canFetch, focus, eye, root,
+  const footprint=new T.Vector3();
+  let dogs;
+  // Who came along: a dog left at home is not drawn (and has no lead).
+  function along(biscuit, withPip) { if (dog) dog.visible = biscuit; if (pip) pip.root.visible = withPip; }
+  return {along, enter, leave, arrange, look, act, askDog, actionLabel, canReturn, canFetch, focus, eye, root,
+    anchorSkipper(obj){
+      const a=visit.orbit;
+      within(obj.position,visit.x-1.35*Math.sin(a),visit.z-1.35*Math.cos(a));
+      party.localToWorld(obj.position);obj.rotation.y=a;obj.position.y+=.025;
+    },
+    winterStep(dt,fog,mist,coat){
+      if(coat.cover.value>.55)for(let i=0;i<2;i++){
+        people[i].root.getWorldPosition(footprint);coat.mark(footprint.x,footprint.z,people[i].yaw,i);
+      }
+      if(!mist)return;
+      dogs??=[{neck:dogNeck},[{rig:{neck:pip.root.children.find(p=>p.isGroup)||pip.root}}]];
+      mist(dt,fog,people,dogs[0],dogs[1]);
+    },
     set night(m) { night = m; eaveLights.visible = m > .35; },
     // Sitting on the bench by day, time runs on to the sunset.
     get watching() { return !place && mode === "bench" && !!visit?.resting; },

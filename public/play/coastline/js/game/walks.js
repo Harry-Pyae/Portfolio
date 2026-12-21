@@ -1,6 +1,7 @@
 import { picnicShelter } from "./picnic-shelter.js";
 import * as T from "../vendor/three-0.186.1/three.module.js";
 import { parking } from "./city-streets.js";
+import { makeGreen } from "./green.js";
 
 const clamp = T.MathUtils.clamp;
 
@@ -70,6 +71,10 @@ export function createWalks(world, meadow, river, kitPart, obstacle, coast, wate
     }
     const g=new T.BufferGeometry();
     g.setAttribute("position",new T.Float32BufferAttribute(pos,3)); g.setIndex(indices); g.computeVertexNormals();
+    // Keep positions precise on the long coastal footpaths.
+    const normals=g.getAttribute("normal");
+    g.setAttribute("normal",new T.BufferAttribute(Int8Array.from(normals.array,
+      v=>Math.round(clamp(v,-1,1)*127)),3,true));
     if (!pathMaterials.has(tint)) pathMaterials.set(tint,new T.MeshLambertMaterial({color:tint,side:T.DoubleSide}));
     const path=new T.Mesh(g,pathMaterials.get(tint)); path.receiveShadow=true; world.add(path);
   }
@@ -86,6 +91,7 @@ export function createWalks(world, meadow, river, kitPart, obstacle, coast, wate
         if (along<6.82) {out.x+=(6.82-along)*stop.dx;out.z+=(6.82-along)*stop.dz;}
         for (const seat of stop.seats) avoidBox(out,seat.x,seat.z,1.19,.62,seat.yaw);
         if (stop.shelter) for (const post of stop.shelter.postFeet) avoidPost(out,post.x,post.z,.32);
+        for (const b of stop.avoid || []) avoidBox(out,b.x,b.z,b.w,b.d,b.yaw);
         avoidPost(out,stop.post.x,stop.post.z,.43);
       }
     };
@@ -175,12 +181,25 @@ export function createWalks(world, meadow, river, kitPart, obstacle, coast, wate
   };
   cove.actions.push({...toPoint(coast+5,-9.35),r:2,label:()=>castle.visible?"Rebuild the castle":"Build a sandcastle",
     run(){castle.visible=true; castle.rotation.y+=.35; return "A castle by the sea.";}});
-  return {stops,bays,mastBay,
-    reserved(x,z) { return stops.some(stop=>closest(stop.line,x,z,sample)<4.4); },
+  // Bandstand Green, across the road from Willow Bank: trucks, a band, a playground.
+  const gp=meadow.sample(510), theta=Math.atan2(gp.tz,-gp.tx), gs=Math.sin(theta), gc=Math.cos(theta);
+  const frame={group:new T.Group(),yaw:theta,toWorld:(lx,lz)=>({x:gp.x+lx*gc+lz*gs,z:gp.z-lx*gs+lz*gc})};
+  frame.group.position.set(gp.x,0,gp.z); frame.group.rotation.y=theta; frame.group.name="Bandstand Green";
+  const green=trail("green","Bandstand Green",518,-1,[toPoint(517,-13),toPoint(510,-24),toPoint(510,-33)],theta,10);
+  green.clearance=15;
+  const park=makeGreen(world,frame,obstacle,makeSwing);
+  green.avoid=park.avoid; green.actions.push(...park.actions);
+  seatAt(green,{...frame.toWorld(-3.2,29.5),y:.054},"Listen from the bench");
+  seatAt(green,{...frame.toWorld(3.2,29.5),y:.054},"Listen from the bench");
+  green.seats.push(park.swing.seat,park.seat);
+  green.seated=seat=>{park.swing.riding=seat===park.swing.seat;park.riding=seat===park.seat;};
+  green.leave=()=>{park.swing.riding=park.riding=false;};
+  return {chickens:farm.flock,stops,bays,mastBay,
+    reserved(x,z) { return stops.some(stop=>closest(stop.line,x,z,sample)<(stop.clearance ?? 4.4)); },
     step(dt,car,still) {
       mast.step(dt,car.wind,still);
       orchard.shelter.eaveLights.visible = riverside.shelter.eaveLights.visible = car.mix > .35;
-      farm.flock.step(dt,car,still); swing.step(dt,still); stones.step(dt,still);
+      farm.flock.step(dt,car,still); swing.step(dt,still); stones.step(dt,still); park.step(dt,car,still);
     }
   };
 }
@@ -267,6 +286,10 @@ function makeCastle(world,p) {
   castle.position.set(p.x,p.y,p.z); castle.visible=false; world.add(castle);
   const mound=new T.Mesh(new T.CylinderGeometry(.73,1.18,.48,10),new T.MeshLambertMaterial({color:"#c9a67a"}));
   mound.position.y=-.24;castle.add(mound);
+  // A turquoise tide line around the fort, just below the top of the sandbar.
+  const pool=new T.Mesh(new T.RingGeometry(.76,1.08,24).rotateX(-Math.PI/2),
+    new T.MeshLambertMaterial({color:"#68bcb4",side:T.DoubleSide}));
+  pool.position.y=-.014; castle.add(pool);
   const core=new T.Mesh(new T.BoxGeometry(.9,.38,.66),sand);
   core.position.y=.18; castle.add(core);
   const towers=new T.InstancedMesh(new T.CylinderGeometry(.13,.18,.55,10),sand,4);
@@ -292,7 +315,7 @@ function makeHens(world,centre) {
     [feathers,feathers,"#ce3929","#edaf48","#ab6928","#ab6928"].forEach((c,j)=>parts.setColorAt(i*6+j,new T.Color(c)));
   }
   let t=0, remaining=0, gather=0;
-  return {action:{...centre,r:4,label:()=>remaining>0?"Scatter more grain":"Scatter grain",
+  return {birds:flock,get eating(){return remaining>0;},action:{...centre,r:4,label:()=>remaining>0?"Scatter more grain":"Scatter grain",
     run(v){remaining=9; v.orbit=Math.atan2(v.x-centre.x,v.z-centre.z); v.pitch=.55; return "The hens come running.";} },
     step(dt,car,still) {
       birds.visible=Math.hypot(car.x-centre.x,car.z-centre.z)<110;
@@ -308,6 +331,7 @@ function makeHens(world,centre) {
         const phase=t+hen.phase, angle=hen.angle+.34*Math.sin(phase*.7)*(1-gather);
         const radius=T.MathUtils.lerp(2.5+.55*Math.sin(phase),.93,gather);
         position.set(radius*Math.sin(angle),0,radius*Math.cos(angle));
+        hen.x=position.x+centre.x;hen.z=position.z+centre.z;
         base.makeRotationAxis(up,angle+Math.PI+.4*Math.cos(phase)*(1-gather)).setPosition(position);
         const peck=still?0:Math.max(0,Math.sin(phase*5))**4, step=still?0:.044*Math.sin(phase*8);
         part(0,.235,0,.135,.15,.21); part(0,.375-.24*peck,.16+.09*peck,.083,.094,.087);

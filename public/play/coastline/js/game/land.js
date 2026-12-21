@@ -279,7 +279,7 @@ export function touchesFootprint(x, z, radius, box) {
 */
 // keep(lot): a last say on each finished lot, after every random draw, so
 // the lots it keeps are exactly the ones there would have been.
-export function cityBlocks(polys, ok, tall, keep = () => true) {
+export function cityBlocks(polys, ok, tall, keep = () => true, fitted = null) {
   let seed = 61; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const boxes = [];
   for (const poly of polys) {
@@ -300,14 +300,17 @@ export function cityBlocks(polys, ok, tall, keep = () => true) {
   // One geometry per facade style (CITY_STYLES), and the trims: a band at
   // street level in the style's accent, a parapet, and on some roofs a
   // water tank or a little machine room (vertex colours, one material).
-  const box = ({ x, z, w, d, h, yaw }) => {
+  const box = ({ x, z, w, d, h, yaw, style }) => {
     const g = new T.BoxGeometry(w, h, d), uv = g.getAttribute("uv");
     // Faces: +x, -x, +y, -y, +z, -z (four vertices each).
     for (let f = 0; f < 6; f++) for (let k = 0; k < 4; k++) {
       const i = f * 4 + k, across = f < 2 ? d : w;
       if (f === 2 || f === 3) uv.setXY(i, .02, .02);          // roofs: plain wall colour
-      else uv.setXY(i, uv.getX(i) * across / 4 / 8, uv.getY(i) * h / 3.4 / 8);
+      else uv.setXY(i, uv.getX(i)*Math.max(1,Math.round(across/(style===3?1.5:4)))/8, uv.getY(i) * h / 3.4 / 8);
     }
+    const home=new T.Float32BufferAttribute(new Float32Array(uv.count*2),2);
+    for(let j=0;j<uv.count;j++)home.setXY(j,h,Math.abs(Math.sin(x*5.86-z*.72)*402.7)%1);
+    g.setAttribute("house",home);
     g.rotateY(yaw); g.translate(x, h / 2, z);
     return g;
   };
@@ -341,10 +344,54 @@ export function cityBlocks(polys, ok, tall, keep = () => true) {
     trims.push(piece(b, b.w + .3, .6, b.d + .3, 0, b.h + .3, 0, st.parapet));            // the parapet
     if (hash < .55) trims.push(piece(b, 2.6, 1.8, 2.6, (hash - .27) * b.w, b.h + .9, b.d * .18, "#8f9aa3"));   // a machine room
     if (hash > .4) trims.push(piece(b, 1.8, 2.4, 1.8, -b.w * .22, b.h + 1.2, -b.d * .2, "#6f5a48"));            // a water tank
+    {
+      for(let y=6.8;y<b.h-.4;y+=3.4)
+        trims.push(piece(b,b.w+.21,.125,b.d+.21,0,y,0,st.parapet));
+      trims.push(piece(b,b.w+.52,.28,b.d+.52,0,b.h-.18,0,st.accent));
+      if(!fitted)trims.push(piece(b,b.w+.51,.16,b.d+.51,0,b.h+.62,0,st.plaster));
+      const back={x:b.x,z:b.z,yaw:b.yaw+((b.front||0)+2)*Math.PI/2};
+      const d=(b.front%2?b.w:b.d)/2,w=(b.front%2?b.d:b.w)/2;
+      trims.push(piece(back,.14,b.h,.15,.57-w,b.h*.5,d+.09,"#665e56"));
+      if(hash<.26 && b.h>7){
+        trims.push(piece(back,1.12,.64,.52,w-.98,6.28,d+.24,"#c4c5bd"));
+        for(let k=0;k<3;k++)trims.push(piece(back,.75,.068,.03,w-.98,6.13+k*.14,d+.51,"#626c71"));
+      }
+      if(hash>.74){
+        trims.push(piece(b,.075,3.9,.075,2,b.h+1.94,2,"#555363"));
+        trims.push(piece(b,1.5,.08,.09,2,b.h+3.28,2,"#555363"));
+      }
+    }
+    if(fitted){
+      trims.push(piece(b,b.w+.58,.18,b.d+.58,0,b.h+.61,0,st.accent));
+      if(b.front!=null){
+        const depth=b.front%2?b.w:b.d, width=b.front%2?b.d:b.w;
+        const face={x:b.x,z:b.z,yaw:b.yaw+b.front*Math.PI/2};
+        const strip=(x,y,z,w,h,d,c)=>trims.push(piece(face,w,h,d,x,y,depth/2+z,c));
+
+        if(b.h>=10 && b.style===2){
+          strip(0,7.2,.47,3.85,.16,.99,st.plaster);
+          for(const side of [-1,1])strip(side*1.86,7.69,.48,.12,.92,.97,st.accent);
+          strip(0,7.71,.93,3.62,.87,.09,st.accent);
+        }
+      }
+    }
     if (b.front == null) continue;
     const end = b.front % 2 === 0, width = end ? b.w : b.d, depth = end ? b.d : b.w;
     const front = { x: b.x, z: b.z, yaw: b.yaw + b.front * Math.PI / 2 };
     const detail = (w,h,d,x,y,z,col) => trims.push(piece(front,w,h,d,x,y,depth/2+z,col));
+    if (width > 9 && hash < .32 && b.h > 7) {
+      const centre = 2 - width / 2;
+      detail(3.06,.13,.78,centre,4.08,.38,"#f6cb92");
+      detail(3.04,.066,.075,centre,4.94,.73,"#264952");
+      for (const j of [-1,0,1]) detail(.065,.87,.065,centre+j*1.46,4.5,.73,"#264952");
+    }
+    if (hash > .73 && width > 10) {
+      for (const side of [-1,1]) detail(.075,.71,.08,2.8+side*.46,.36,.52,"#247d80");
+      detail(1,.085,.08,2.8,.71,.52,"#247d80");
+      detail(.54,.72,.46,-3.1,.36,.35,"#376a65");
+      detail(.57,.10,.5,-3.1,.76,.35,"#eda34c");
+    }
+    if (fitted && width>=11 && fitted(front,depth)) { b.arcade=true; continue; }
     if (b.z < 1400 || (b.style === 1 && hash < .6)) {
       // Recessed-looking frames, glazed shopfront and projecting canvas valance.
       const span = width * .80;
@@ -364,6 +411,54 @@ export function cityBlocks(polys, ok, tall, keep = () => true) {
   return { boxes, styles, trims };
 }
 
+export function streetKit(scene,world,lamp,nearby) {
+  const enamel=new T.MeshLambertMaterial({vertexColors:true});
+  const piece=name=>scene.getObjectByName(name).geometry;
+  const cloth=piece("Arcade").attributes.color;
+  if(cloth)for(let i=0;i<cloth.count;i++){
+    if(cloth.getX(i)>cloth.getY(i)*2)cloth.setXYZ(i,.035,.31,.32);
+  }
+  const lantern=new T.Group();
+  lantern.name="LampPost";
+  lantern.add(new T.Mesh(piece("Lantern"),enamel),new T.Mesh(piece("Pane"),lamp));
+  function batch(name,list,reach){
+    if(!list.length)return;
+    const mesh=new T.InstancedMesh(piece(name),enamel,list.length);
+    list.forEach((m,i)=>mesh.setMatrixAt(i,m));
+    mesh.name=name;mesh.receiveShadow=true;world.add(mesh);
+    nearby?.(mesh,reach);
+  }
+  return {
+    lamp:()=>lantern.clone(),
+    farms(){
+      for(const type of ["House","Barn"]){
+        const models=[];
+        world.updateMatrixWorld(true);
+        world.traverse(o=>{if(o.name===type && !o.isInstancedMesh)models.push(o.matrixWorld.clone())});
+        batch(type+"Edge",models,160);
+      }
+    },
+    city(blocks,clear){
+      const shop=[],seats=[];
+      for(const b of blocks){
+        if(!b.arcade)continue;
+        const a=b.yaw+b.front*Math.PI/2, w=b.front%2?b.d:b.w, d=(b.front%2?b.w:b.d)/2;
+        const base=new T.Matrix4().makeRotationY(a).setPosition(b.x,0,b.z);
+        const at=(x,z)=>base.clone().multiply(new T.Matrix4().makeTranslation(x,0,d+z));
+        const fits=(x,z)=>{
+          const p=at(x,z).elements;
+          return clear(p[12],p[14]);
+        };
+        shop.push(at(0,.04));
+        if(w>=14 && seats.length<10 && [-2,0,2].every(o=>fits(-4.6+o,2.6)))
+          seats.push(at(-4.6,1.25));
+      }
+      batch("Arcade",shop,125);batch("Pocket",seats,90);
+    }
+  };
+}
+
+
 /*
   THE TOWN'S FACADE STYLES: terracotta, slate, sand and blue-grey glass. Each building takes one from its position (so
   the layout never moves): a window pattern (facadeTextures draws it, in
@@ -380,76 +475,115 @@ export const CITY_STYLES = [
 ];
 const styleAt = (x, z) => Math.floor(Math.abs(Math.sin(x * .0131 + z * .0217) * 1000)) % CITY_STYLES.length;
 
-/** Facade textures: a wall with windows (day) and which of them are lit (night).
-    `styles` has one { map, glow } per CITY_STYLES entry; map/glow are the first. */
-export function facadeTextures() {
-  const make = (draw, size = 128) => {
-    const c = document.createElement("canvas");
-    c.width = c.height = size;
-    const ctx = c.getContext("2d");
-    ctx.scale(size / 256, size / 256);
-    draw(ctx);
-    const t = new T.CanvasTexture(c);
-    t.wrapS = t.wrapT = T.RepeatWrapping;
-    t.colorSpace = T.SRGBColorSpace;
-    t.anisotropy = 4;
-    return t;
-  };
-  let seed = 5; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const lit = Array.from({ length: 64 }, () => rnd() < .32), warm = Array.from({ length: 64 }, () => rnd());
-  const map = make((x) => {
-    x.fillStyle = "#f3eee6"; x.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 64; i++) {
-      const left = (i % 8) * 32 + 8, top = Math.floor(i / 8) * 32 + 9;
-      x.fillStyle = "#d9cfc0"; x.fillRect(left - 2, top - 3, 20, 19);
-      x.fillStyle = "#798997"; x.fillRect(left, top, 16, 15);
-      x.fillStyle = "#bec4bd"; x.fillRect(left + 7, top, 2, 15);
-      x.fillRect(left, top + 4, 16, 2);
-      x.fillStyle = "#b5afa0"; x.fillRect(left - 2, top + 15, 20, 2);
-      if (i % 7 === 2) {
-        x.fillStyle = "#798860"; x.fillRect(left + 1, top + 12, 13, 3);
-        x.fillStyle = "#bb856d"; x.fillRect(left, top + 15, 15, 3);
+// Painted shutters and blue-grey glazing along the waterfront.
+export function facadeTextures(){
+  const c=document.createElement("canvas");c.width=c.height=512;
+  const ctx=c.getContext("2d");
+  const rect=(x,y,w,h,color)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h);};
+  const sizes=[[39,32],[30,41],[42,44],[61,48]];
+  for(let style=0;style<4;style++){
+    const [w,h]=sizes[style], glass=style===3;
+    for(let row=0;row<4;row++)for(let col=0;col<4;col++){
+      ctx.save();ctx.translate(style%2*256+col*64,style<2?256:0);ctx.translate(0,(3-row)*64);
+      const id=4*row+col, hash=(id*13+style*3)%17;
+      const kind=(col*3+row*2+style)%7;
+      const top=Math.floor((64-h)/2),left=Math.floor((64-w)/2);
+      const plaster=ctx.createLinearGradient(0,0,0,64);
+      plaster.addColorStop(0,glass?"#657989":"#c4b8a9");
+      plaster.addColorStop(.12,glass?"#7c95a9":"#f7f3ed");
+      plaster.addColorStop(1,glass?"#56697a":"#e5dbcd");
+      rect(0,0,64,64,plaster);
+      if(!glass){
+        for(let j=0;j<6;j++)rect(left+j*(w/6),top+h,w/7,4+((j*7+hash)%10),"#634d3c15");
+        rect(left-4,top-4,w+8,h+9,"#b4a79a");
+        rect(left-3,top-3,w+6,h+6,"#fff6dd");
+        rect(left-5,top+h+3,w+10,3,"#fffbef");rect(left-5,top+h+6,w+10,2,"#948572");
+        rect(left-4,top-5,w+8,2,"#fffdf2");rect(left-4,top-3,w+8,1,"#ada497");
       }
-    }
-    x.fillStyle = "#dcd5ca"; for (let r = 0; r < 8; r++) x.fillRect(0, r * 32 + 30, 256, 2);
-  });
-  const glow = make((x) => {
-    x.fillStyle = "#000"; x.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 64; i++) if (lit[i]) { x.fillStyle = warm[i] < .7 ? "#ffcf86" : "#fff0c8"; x.fillRect((i % 8) * 32 + 8, Math.floor(i / 8) * 32 + 9, 16, 15); }
-  }, 64);
-  // The other styles' windows, as rectangles in a 256 tile (8 floors).
-  const windows = {
-    tall: (r, c) => [[c * 32 + 11, r * 32 + 4, 10, 24]],
-    balcony: (r, c) => [[c * 32 + 6, r * 32 + 6, 20, 14]],
-    glass: (r, c) => (c % 2 ? [] : [[c * 32 + 3, r * 32 + 5, 58, 21]])
-  };
-  const style = (name, extra) => {
-    const rects = []; for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) rects.push(...windows[name](r, c).map((q) => [...q, r * 8 + c]));
-    return {
-      map: make((x) => {
-        x.fillStyle = "#f3eee6"; x.fillRect(0, 0, 256, 256);
-        for (const [a, b, w, h, i] of rects) {
-          x.fillStyle = "#cec9be"; x.fillRect(a - 2, b - 2, w + 4, h + 4);
-          x.fillStyle = name === "glass" ? "#8ea4b8" : "#7d8a96"; x.fillRect(a, b, w, h);
-          if (name === "glass") {
-            x.fillStyle = "#a6bac6"; x.fillRect(a, b, w, 4);
-            x.fillStyle = "#718590"; x.fillRect(a + w * .5, b, 2, h);
-            x.fillRect(a, b + h - 6, w, 2);
-          } else if (i % 5 === 1) {
-            x.fillStyle = "#cfbfa9"; x.fillRect(a, b, Math.max(3, w * .32), h - 2);
-          }
+      rect(left-1,top-1,w+2,h+2,"#384650");
+      const lit=id===4||kind!==5&&hash<10, alpha=lit?.14+hash%4*.103:1;
+      const pane=ctx.createLinearGradient(0,top,0,top+h);
+      pane.addColorStop(0,kind===5?"#384554":"#48808b");pane.addColorStop(1,glass?"#8baabc":"#294f61");
+      ctx.clearRect(left,top,w,h);ctx.globalAlpha=alpha;rect(left,top,w,h,pane);ctx.globalAlpha=1;
+      if(kind<3)rect(left,top,w,5+kind*7,"#eda47ac8");
+      if(kind===3||kind===0){
+        rect(left+1,top,6,h,"#f7cf74b8");rect(left+5,top,2,h,"#fff0dc7d");
+      }
+      if(kind===4){
+        rect(36,top+h-6,8,6,"#ca5a39");
+        for(let i=0;i<4;i++)rect(34+i*3,top+h-9-i%2*4,3,5+i%2*4,"#527959");
+      }
+      if(kind===6){rect(39,top+h-12,2,12,"#44392d");rect(35,top+h-14,10,6,"#ffc36d8c");}
+      if(!glass){
+        const frame=style===2?"#334658":"#efe8d5";
+        rect(31,top,2,h,frame);
+        rect(left,top+(style?10:16),w,2,frame);
+        if(style===2){
+          for(let j=0;j<11;j++)rect(7+j*5,39,1,18,"#343e47");
+          rect(6,38,52,2,"#242e38");rect(5,56,54,3,"#fff6dc");
         }
-        extra?.(x);
-      }),
-      glow: make((x) => {
-        x.fillStyle = "#000"; x.fillRect(0, 0, 256, 256);
-        for (const [a, b, w, h, i] of rects) if (lit[i % 64]) { x.fillStyle = warm[i % 64] < .7 ? "#ffcf86" : "#fff0c8"; x.fillRect(a, b, w, h); }
-      }, 64)
-    };
-  };
-  const styles = [{ map, glow },
-    style("tall", (x) => { x.fillStyle = "#e2d6c8"; for (let r = 0; r < 8; r++) x.fillRect(0, r * 32 + 29, 256, 3); }),
-    style("balcony", (x) => { x.fillStyle = "#c8c2b8"; for (let r = 0; r < 8; r++) x.fillRect(0, r * 32 + 22, 256, 4); x.fillStyle = "#9a948a"; for (let r = 0; r < 8; r++) for (let c = 0; c < 32; c++) x.fillRect(c * 8 + 3, r * 32 + 20, 1.5, 6); }),
-    style("glass", (x) => { x.fillStyle = "#d8dde2"; for (let c = 0; c < 4; c++) x.fillRect(c * 64 + 61, 0, 3, 256); })];
-  return { map, glow, styles };
+      }else{
+        rect(0,0,2,64,"#384d62");rect(2,0,1,64,"#b5cbd0");
+        rect(0,59,64,2,"#a3b9c9");
+      }
+      ctx.restore();
+    }
+  }
+  const map=new T.CanvasTexture(c);
+  map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;map.name="Harbor windows";
+  const pulse={value:new T.Vector4(0,0,0,0)},sky={value:new T.Color()},horizon={value:new T.Color()};
+  const clockPhase={value:0};
+  return {light(m,phase){clockPhase.value=phase;},map,glow:null,styles:sizes.map(()=>({map,glow:null})),pulse,sky,horizon,
+    fit(material,i){
+      const [w,h]=sizes[i], width=i===3?1.5:4;
+      material.customProgramCacheKey=()=>"upper"+i;
+      material.onBeforeCompile=sh=>{
+        Object.assign(sh.uniforms,{clockPhase,pulse,roofSky:sky,roofHaze:horizon});
+        sh.vertexShader="attribute vec2 house; varying vec2 lot; varying vec3 facadePoint, facadeNormal;\n"+sh.vertexShader.replace("#include <begin_vertex>",
+          "#include <begin_vertex>\nlot=house; facadePoint=position; facadeNormal=normal;");
+        sh.fragmentShader="varying vec2 lot; uniform float clockPhase; uniform vec4 pulse; uniform vec3 roofSky,roofHaze; varying vec3 facadePoint,facadeNormal;\n"+sh.fragmentShader.replace("#include <map_fragment>",`
+          vec2 cell=vMapUv*8.;
+          vec2 uv=fract(cell);
+          vec2 extent=vec2(${w}.,${h}.)/128.;
+          vec2 border=extent-abs(uv-.5);
+          vec3 ray=cameraPosition-facadePoint;
+          vec3 side=vec3(facadeNormal.z,0.,-facadeNormal.x);
+          float fadeNear=1.-smoothstep(36.,116.,length(ray));
+          vec2 shift=vec2(dot(ray,side),ray.y)*.1/(vec2(${width.toFixed(1)},3.4)*max(.42,dot(ray,facadeNormal)))*fadeNear;
+          vec2 st=vec2(${i%2*.5},${i>1?.5:0})+fract(cell*.25)*.5;
+          vec2 dx=dFdx(cell)*.125,dy=dFdy(cell)*.125;
+          vec4 wall=textureGrad(map,st,dx,dy);
+          bool vertical=abs(facadeNormal.y)<.1;
+          bool glazed=vertical && min(border.x,border.y)>0.;
+          float room=1.-wall.a;
+          float level=facadePoint.y/max(1.,lot.x);
+          float sunFace=.5+.5*dot(facadeNormal,vec3(.8,0.,-.6));
+          wall.rgb*=mix(vec3(.92,.99,1.12),vec3(1.12,1.03,.92),sunFace);
+          wall.rgb*=(.93+.3*level)*(.74+.26*smoothstep(.03,.61,lot.x-facadePoint.y));
+          float seed=fract(sin(dot(floor(cell),vec2(7.252,45.831))+lot.y*14.)*3237.);
+          if(glazed){
+            vec2 view=(uv-.5)/extent;
+            vec2 rear=view-shift/extent;
+            float shade=step(.6,fract(seed*15.))*smoothstep(.27,.35,view.x);
+            float lamp=1.-smoothstep(.02,.42,length((rear-vec2(-.1,.52))*vec2(1.,2.5)));
+            wall.rgb=mix(wall.rgb,mix(roofHaze,roofSky,.5+.5*view.y),.29);
+            if(mod(clockPhase+floor(seed*854.),193.)<9.)room=.92-room;
+            room*= (.57+.25*seed+.69*lamp)*(.99-.5*shade);
+            vec2 inset=extent-abs(uv-.5-shift);
+            vec4 inside=textureGrad(map,st-shift*.125,dx,dy);
+            float shadow=smoothstep(.0,.036,min(inset.x,inset.y));
+            float edge=1.-smoothstep(.0,.052,min(border.x,border.y));
+            wall.rgb=mix(wall.rgb,inside.rgb,.32*fadeNear);
+            wall.rgb*=mix(.33,1.,shadow)*(1.-edge*(uv.x<.5?.34:.17)*fadeNear);
+            room*=shadow;
+            ${i===3?`float reflected=smoothstep(-.5,.62,-normalize(ray).y);
+            wall.rgb=mix(wall.rgb,mix(roofHaze,roofSky,reflected),.48);`:""}
+          }else if(!vertical){wall.rgb=vec3(.58);room=0.;}
+          wall.rgb*=.8+.2*smoothstep(2.8,6.,facadePoint.y);
+          diffuseColor.rgb*=wall.rgb;
+          vec3 centre=facadePoint-side*((uv.x-.5)*${width.toFixed(1)})-vec3(0.,(uv.y-.5)*3.4,0.);
+          room*=1.-pulse.w*(1.-step(.62,distance(centre,pulse.xyz)));
+        `).replace("#include <emissivemap_fragment>", "totalEmissiveRadiance*=mix(vec3(1.,.62,.29),vec3(.5,.8,.94),step(.743,seed))*max(0.,room)+vec3(.022,.045,.073)*level*emissive.r;");
+      };
+    }};
 }

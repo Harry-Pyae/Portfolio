@@ -184,7 +184,7 @@ export function caldera(world,road,loop,add,mats,obstacle) {
     },
     tick(dt,still,wind) {
       if(!still)for(const rotor of rotors)rotor.rotation.z-=dt*(.12+.72*wind);
-      terrace.tick(dt,still);
+      terrace.tick(dt,still,wind);
     }
   };
 }
