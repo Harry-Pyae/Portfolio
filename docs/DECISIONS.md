@@ -25,3 +25,4 @@ One line each, dated.
 - 2026-12-21: Every part of a case study is a section with its own heading and a line above it, media right after the summary.
 - 2026-12-21: CV education line: UIT, 4th year, expected graduation 2028 (owner). The main button also sits under the project title (owner left it to judgment).
 - 2026-12-21: CV: degree is B.C.Sc.; no hackathon awards to list; black and white design chosen over the teal accent (owner).
+- 2026-12-21: CV rewritten: dark navy accent (replaces black and white); English is professional working proficiency; IGNIS says 6-person team and 280 tests (317 could not be confirmed); no coursework line for now (owner).
