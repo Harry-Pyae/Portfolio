@@ -4,8 +4,7 @@ Check here before proposing something; don’t re-propose what was rejected.
 
 ## Open
 
-- CV: it has no Education section, because the site states no degree, year or dates (only that InternshipJP was a University of Information Technology course project). Options: (a) the owner supplies degree, university and dates; (b) leave it out; (c) the owner's own CV file replaces it. Recommendation: (a).
-- Case study links sit in the last section, so Coastline's "Drive it" is a long scroll down. Options: (a) keep; (b) also show the main button under the title. Recommendation: (b).
+- CV: the Education line names no degree, because the owner has not stated it. Recommendation: add its exact name to `education` in profile.js.
 
 ## Settled
 
@@ -25,3 +24,4 @@ One line each, dated.
 - 2026-12-12: Coastline’s screenshots were reshot from the Caldera Circuit build (bridge, night town, pass, rain); reshoot after each big game update.
 - 2026-12-21: In a case study, boxes and borders are only for things that can be pressed; technologies, skills, statuses, problem and solution are plain text (owner reported the technology chips looked tappable).
 - 2026-12-21: Every part of a case study is a section with its own heading and a line above it, media right after the summary.
+- 2026-12-21: CV education line: UIT, 4th year, expected graduation 2028 (owner). The main button also sits under the project title (owner left it to judgment).
