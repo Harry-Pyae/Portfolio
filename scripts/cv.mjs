@@ -1,6 +1,6 @@
 // Builds the downloadable CV (`npm run cv`): public/Pyae-Sone-Htut-CV.pdf, one A4 page, printed by an
-// installed Edge or Chrome (set BROWSER to use another). Every line comes from src/content, so the CV
-// never says anything the site doesn't. Run it again after editing profile.js or projects.js.
+// installed Edge or Chrome (set BROWSER to use another). Every line comes from src/content, so it
+// is edited in one place. Run it again after editing profile.js or projects.js.
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -38,16 +38,16 @@ const { core, general, exploring } = profile.skills
 
 const html = `<!doctype html><html lang="en"><meta charset="utf-8"><title>${profile.name}, CV</title>
 <style>
-  @page { size: A4; margin: 10mm 14mm; }
+  @page { size: A4; margin: 9mm 14mm; }
   * { box-sizing: border-box; }
   body { margin: 0; color: #1b2430; font: 8.9pt/1.36 'Segoe UI', Arial, sans-serif; }
   h1 { margin: 0; font-size: 21pt; line-height: 1.1; letter-spacing: -0.02em; }
   .role { margin: 3pt 0 5pt; font-size: 11.5pt; color: #0f5f70; }
-  h2 { margin: 8pt 0 4pt; padding-bottom: 2pt; border-bottom: 0.8pt solid #b9c5d0; font-size: 11pt; color: #0f5f70; break-after: avoid; }
+  h2 { margin: 6.5pt 0 3pt; padding-bottom: 2pt; border-bottom: 0.8pt solid #b9c5d0; font-size: 11pt; color: #0f5f70; break-after: avoid; }
   h3 { margin: 0; font-size: 10pt; }
   h3 span { font-weight: 400; color: #55636f; font-size: 9pt; }
   p { margin: 1pt 0; }
-  article { margin-bottom: 4.5pt; break-inside: avoid; }
+  article { margin-bottom: 4pt; break-inside: avoid; }
   a { color: #0f5f70; text-decoration: none; }
   .small { color: #55636f; font-size: 8.3pt; }
   .small a, .contact a { text-decoration: underline; text-underline-offset: 1.5pt; }
@@ -61,6 +61,8 @@ const html = `<!doctype html><html lang="en"><meta charset="utf-8"><title>${prof
 </header>
 <h2>Profile</h2>
 <p>${esc(profile.intro)} ${esc(profile.about[1])}</p>
+<h2>Education</h2>
+<p><b>${esc(profile.education.school)}:</b> ${esc(profile.education.detail)}</p>
 <h2>Skills</h2>
 <table>
   ${core.map((g) => row(g.group, esc(g.items.join(', ')))).join('')}

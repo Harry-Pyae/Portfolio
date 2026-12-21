@@ -16,6 +16,9 @@ export const profile = {
   // The CV, downloaded from the navbar and the hero. Built from this file and projects.js: `npm run cv`. null hides it.
   cv: 'Pyae-Sone-Htut-CV.pdf',
 
+  // Shown in the CV. Update `detail` each academic year.
+  education: { school: 'University of Information Technology (UIT)', detail: '4th-year student, expected graduation 2028' },
+
   // Square photo in /public/profile (shown in a circle in the hero and About). null shows the monogram.
   portrait: 'profile/pyae-sone-htut.jpg',
 
