@@ -4,7 +4,6 @@ Check here before proposing something; don’t re-propose what was rejected.
 
 ## Open
 
-- CV: the Education line names no degree, because the owner has not stated it. Recommendation: add its exact name to `education` in profile.js.
 
 ## Settled
 
@@ -25,3 +24,4 @@ One line each, dated.
 - 2026-12-21: In a case study, boxes and borders are only for things that can be pressed; technologies, skills, statuses, problem and solution are plain text (owner reported the technology chips looked tappable).
 - 2026-12-21: Every part of a case study is a section with its own heading and a line above it, media right after the summary.
 - 2026-12-21: CV education line: UIT, 4th year, expected graduation 2028 (owner). The main button also sits under the project title (owner left it to judgment).
+- 2026-12-21: CV: degree is B.C.Sc.; no hackathon awards to list; black and white design chosen over the teal accent (owner).
