@@ -218,24 +218,6 @@ h2 {
   }
 }
 
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.chips li {
-  padding: 0.4em 0.7em;
-  border: 1px solid var(--line-strong);
-  border-radius: 5px;
-  background: var(--surface-2);
-  color: var(--ink-2);
-  font: 500 13px/1.2 var(--font-body);
-  white-space: nowrap;
-}
-
 .sr-only {
   position: absolute !important;
   width: 1px;

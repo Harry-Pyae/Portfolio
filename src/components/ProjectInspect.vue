@@ -73,6 +73,7 @@ const apps = computed(() => (shown.value?.apps ? appsOf(shown.value) : null))
 const parentSuite = computed(() => suites.find((x) => x.id === shown.value?.suite))
 const storyHere = computed(() => story.published && story.project && story.project === shown.value?.id)
 const highlights = computed(() => (shown.value ? highlightsOf(shown.value) : []))
+const mediaTitle = computed(() => (!shown.value?.video ? 'Screenshots' : shown.value.gallery?.length ? 'Video and screenshots' : 'Video'))
 const shotIndex = computed(() => shown.value?.gallery?.indexOf(media.value) ?? -1)
 function load(p) {
   if (viewer.value?.open) viewer.value.close()
@@ -587,7 +588,9 @@ watch(phase, (ph) => ph === 'closed' && ((map.value = 'off'), clearTimeout(mapTi
 
       <Transition name="swap" mode="out-in" @after-enter="keepFocus(), cueRows()">
         <div v-if="shown" :key="shown.id" class="inner">
-          <!-- What it is and who did what come first; the media, the details and the links follow. -->
+          <!-- Every part of a case study is a section with its own heading and a line above it: what it is,
+               the media, what I did, the problem and its solution, then the details and the links. Boxes
+               and borders are kept for what can be pressed; everything that only informs is plain text. -->
           <div class="intro">
             <p class="meta">
               <img v-if="shown.icon" class="logo" :src="shown.icon" alt="" />
@@ -598,12 +601,94 @@ watch(phase, (ph) => ph === 'closed' && ((map.value = 'off'), clearTimeout(mapTi
             <h2 id="modal-title" tabindex="-1">{{ shown.title }}</h2>
             <p class="lead">{{ shown.tagline }}</p>
             <p v-if="shown.context" class="context">{{ shown.context }}</p>
-            <button v-if="parentSuite" type="button" class="suite-link" @click="showProject(parentSuite)">Part of the {{ parentSuite.title }} suite</button>
-            <section v-if="shown.contribution" class="contribution" aria-labelledby="contribution-title">
-              <h3 id="contribution-title" class="sub">My contribution</h3>
-              <p>{{ shown.contribution }}</p>
-            </section>
+            <button v-if="parentSuite" type="button" class="suite-link" @click="showProject(parentSuite)">
+              Part of the {{ parentSuite.title }} suite
+              <svg class="go" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" /></svg>
+            </button>
           </div>
+
+          <section v-if="media" class="part" aria-labelledby="media-title">
+            <h3 id="media-title" class="part-title">{{ mediaTitle }}</h3>
+            <div class="media">
+              <video
+                v-if="media === 'video'"
+                ref="vid"
+                :key="shown.id"
+                :src="shown.video"
+                :poster="shown.image"
+                :autoplay="autoplay"
+                muted
+                playsinline
+                controls
+                preload="none"
+                :aria-label="`${shown.title} walkthrough video`"
+              ></video>
+              <!-- a screenshot opens larger in the viewer -->
+              <button v-else ref="zoomBtn" type="button" class="zoom" :aria-label="`Enlarge screenshot ${shotIndex + 1} of ${shown.gallery.length}`" @click="openViewer">
+                <img :src="media" :alt="`${shown.title} screenshot ${shotIndex + 1}`" />
+                <span class="zoom-hint" aria-hidden="true">
+                  <svg viewBox="0 0 16 16" width="14" height="14"><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5 9 7M2.5 13.5 7 9" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" /></svg>
+                </span>
+              </button>
+            </div>
+            <p class="caption">
+              {{ media === 'video' ? 'Walkthrough video' : `Screenshot ${shotIndex + 1} of ${shown.gallery.length}` }}<template
+                v-if="shown.videoNote"
+              > · <span class="media-note">{{ shown.videoNote }}</span></template>
+            </p>
+            <div v-if="(shown.gallery?.length ?? 0) + (shown.video ? 1 : 0) > 1" class="thumbs" role="group" aria-label="Project media" @scroll.passive="edgeCue" @scrollend="edgeCue">
+              <button v-if="shown.video" type="button" class="is-video" :aria-pressed="media === 'video'" @click="media = 'video'">
+                <img :src="shown.image" alt="" />
+                <span class="play" aria-hidden="true">
+                  <svg viewBox="0 0 16 16" width="12" height="12"><path d="M5 3.5l8 4.5-8 4.5z" fill="currentColor" /></svg>
+                  Video
+                </span>
+                <span class="sr-only">Walkthrough video</span>
+              </button>
+              <button v-for="(g, i) in shown.gallery" :key="g" type="button" :aria-pressed="media === g" @click="media = g">
+                <img :src="g" alt="" loading="lazy" />
+                <span class="sr-only">Screenshot {{ i + 1 }}</span>
+              </button>
+            </div>
+          </section>
+          <ProjectArt v-else :project="shown" :alt="`${shown.title} preview`" class="banner" />
+
+          <section v-if="shown.contribution" class="part" aria-labelledby="contribution-title">
+            <h3 id="contribution-title" class="part-title">My contribution</h3>
+            <p class="say">{{ shown.contribution }}</p>
+          </section>
+
+          <section v-if="apps" class="part" aria-labelledby="apps-title">
+            <h3 id="apps-title" class="part-title">Applications</h3>
+            <ul class="apps">
+              <li v-for="a in apps" :key="a.id">
+                <button type="button" class="app" @click="showProject(a)">
+                  <span class="app-title">{{ a.title }}</span>
+                  <span class="app-line">{{ a.tagline }}</span>
+                  <span class="app-status">{{ a.status }}</span>
+                  <svg class="go" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" /></svg>
+                </button>
+              </li>
+            </ul>
+          </section>
+          <section v-if="shown.integration" class="part" aria-labelledby="integration-title">
+            <h3 id="integration-title" class="part-title">{{ shown.integration.label }}</h3>
+            <p class="say">{{ shown.integration.text }}</p>
+          </section>
+
+          <section v-if="shown.problem || shown.solution" class="part" aria-labelledby="problem-title">
+            <h3 id="problem-title" class="part-title">Problem and solution</h3>
+            <dl class="details">
+              <div v-if="shown.problem">
+                <dt>Problem</dt>
+                <dd>{{ shown.problem }}</dd>
+              </div>
+              <div v-if="shown.solution">
+                <dt>Solution</dt>
+                <dd>{{ shown.solution }}</dd>
+              </div>
+            </dl>
+          </section>
 
           <!-- A project's one featured moment (IGNIS: a claim the record contradicts, withheld). Plain steps;
                the technical account is one click further. -->
@@ -624,114 +709,48 @@ watch(phase, (ph) => ph === 'closed' && ((map.value = 'off'), clearTimeout(mapTi
             </a>
           </section>
 
-          <div v-if="media" class="media">
-            <video
-              v-if="media === 'video'"
-              ref="vid"
-              :key="shown.id"
-              :src="shown.video"
-              :poster="shown.image"
-              :autoplay="autoplay"
-              muted
-              playsinline
-              controls
-              preload="none"
-              :aria-label="`${shown.title} walkthrough video`"
-            ></video>
-            <!-- a screenshot opens larger in the viewer -->
-            <button v-else ref="zoomBtn" type="button" class="zoom" :aria-label="`Enlarge screenshot ${shotIndex + 1} of ${shown.gallery.length}`" @click="openViewer">
-              <img :src="media" :alt="`${shown.title} screenshot ${shotIndex + 1}`" />
-              <span class="zoom-hint" aria-hidden="true">
-                <svg viewBox="0 0 16 16" width="14" height="14"><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5 9 7M2.5 13.5 7 9" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" /></svg>
-              </span>
-            </button>
-          </div>
-          <ProjectArt v-else :project="shown" :alt="`${shown.title} preview`" class="banner" />
-          <p v-if="media" class="caption">
-            {{ media === 'video' ? 'Walkthrough video' : `Screenshot ${shotIndex + 1} of ${shown.gallery.length}` }}<template
-              v-if="shown.videoNote"
-            > · <span class="media-note">{{ shown.videoNote }}</span></template>
-          </p>
-          <div v-if="media && (shown.gallery?.length ?? 0) + (shown.video ? 1 : 0) > 1" class="thumbs" role="group" aria-label="Project media" @scroll.passive="edgeCue" @scrollend="edgeCue">
-            <button v-if="shown.video" type="button" class="is-video" :aria-pressed="media === 'video'" @click="media = 'video'">
-              <img :src="shown.image" alt="" />
-              <span class="play" aria-hidden="true">
-                <svg viewBox="0 0 16 16" width="12" height="12"><path d="M5 3.5l8 4.5-8 4.5z" fill="currentColor" /></svg>
-                Video
-              </span>
-              <span class="sr-only">Walkthrough video</span>
-            </button>
-            <button v-for="(g, i) in shown.gallery" :key="g" type="button" :aria-pressed="media === g" @click="media = g">
-              <img :src="g" alt="" loading="lazy" />
-              <span class="sr-only">Screenshot {{ i + 1 }}</span>
-            </button>
-          </div>
+          <section v-if="highlights.length" class="part" aria-labelledby="highlights-title">
+            <h3 id="highlights-title" class="part-title">Highlights</h3>
+            <ul class="highlights">
+              <li v-for="h in highlights" :key="h.text">
+                <strong v-if="h.lead">{{ h.lead }}:</strong> {{ h.text }}
+              </li>
+            </ul>
+          </section>
 
-          <div class="body">
-
-            <template v-if="apps">
-              <h3 class="sub">Applications</h3>
-              <ul class="apps">
-                <li v-for="a in apps" :key="a.id">
-                  <button type="button" class="app" @click="showProject(a)">
-                    <span class="app-title">{{ a.title }}</span>
-                    <span class="app-line">{{ a.tagline }}</span>
-                    <span class="app-status">{{ a.status }}</span>
-                  </button>
-                </li>
-              </ul>
-              <div v-if="shown.integration" class="integration">
-                <h3 class="sub">{{ shown.integration.label }}</h3>
-                <p>{{ shown.integration.text }}</p>
-              </div>
-            </template>
-
-            <dl v-if="shown.problem || shown.solution" class="details">
-              <div v-if="shown.problem">
-                <dt>Problem</dt>
-                <dd>{{ shown.problem }}</dd>
-              </div>
-              <div v-if="shown.solution">
-                <dt>Solution</dt>
-                <dd>{{ shown.solution }}</dd>
-              </div>
-            </dl>
-
-            <template v-if="highlights.length">
-              <h3 class="sub">Highlights</h3>
-              <ul class="highlights">
-                <li v-for="h in highlights" :key="h.text">
-                  <strong v-if="h.lead">{{ h.lead }}:</strong> {{ h.text }}
-                </li>
-              </ul>
-            </template>
-
-            <!-- an honest self-assessment: what the project shows, and the gaps the author knows about -->
-            <section v-if="shown.ledger" class="ledger" aria-labelledby="ledger-title">
-              <h3 id="ledger-title" class="sub">Skills and known gaps</h3>
-              <ul class="chips" aria-label="Skills it shows">
+          <!-- an honest self-assessment: what the project shows, and the gaps the author knows about -->
+          <template v-if="shown.ledger">
+            <section class="part" aria-labelledby="skills-title">
+              <h3 id="skills-title" class="part-title">Skills it shows</h3>
+              <ul class="tags">
                 <li v-for="t in shown.ledger.skills" :key="t">{{ t }}</li>
               </ul>
-              <ul class="gaps" aria-label="Known gaps">
+            </section>
+            <section class="part" aria-labelledby="gaps-title">
+              <h3 id="gaps-title" class="part-title">Known gaps</h3>
+              <ul class="gaps">
                 <li v-for="g in shown.ledger.gaps" :key="g">{{ g }}</li>
               </ul>
             </section>
+          </template>
 
-            <section v-if="storyHere" class="story" aria-labelledby="story-title">
-              <h3 id="story-title" class="sub">{{ story.title }}</h3>
-              <template v-for="[head, text] in story.parts" :key="head">
-                <h4>{{ head }}</h4>
-                <p>{{ text }}</p>
-              </template>
-            </section>
-
-            <template v-if="shown.stack?.length">
-              <h3 class="sub">Technologies</h3>
-              <ul class="chips" aria-label="Technologies">
-                <li v-for="t in shown.stack" :key="t">{{ t }}</li>
-              </ul>
+          <section v-if="storyHere" class="part story" aria-labelledby="story-title">
+            <h3 id="story-title" class="part-title">{{ story.title }}</h3>
+            <template v-for="[head, text] in story.parts" :key="head">
+              <h4>{{ head }}</h4>
+              <p>{{ text }}</p>
             </template>
+          </section>
 
+          <section v-if="shown.stack?.length" class="part" aria-labelledby="stack-title">
+            <h3 id="stack-title" class="part-title">Technologies</h3>
+            <ul class="tags">
+              <li v-for="t in shown.stack" :key="t">{{ t }}</li>
+            </ul>
+          </section>
+
+          <section v-if="shown.links?.demo || shown.links?.github || caseStudyOf(shown)" class="part" aria-labelledby="links-title">
+            <h3 id="links-title" class="part-title">{{ gameOf(shown) ? 'Play it' : 'Links' }}</h3>
             <p v-if="shown.limitation" class="limit">
               <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
                 <circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.3" />
@@ -739,8 +758,7 @@ watch(phase, (ph) => ph === 'closed' && ((map.value = 'off'), clearTimeout(mapTi
               </svg>
               <span>{{ shown.limitation }}</span>
             </p>
-            <!-- the case study is where the deeper material lives; demo and code are secondary -->
-            <div v-if="shown.links?.demo || shown.links?.github || caseStudyOf(shown)" class="links">
+            <div class="links">
               <a v-if="caseStudyOf(shown)" class="btn btn--primary" :href="caseStudyOf(shown)" target="_blank" rel="noopener noreferrer">
                 Full case study<svg class="ext" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M5 11L11 5M6 5h5v5" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" /></svg><span class="sr-only"> on the project showcase (opens in a new tab)</span>
               </a>
@@ -754,7 +772,7 @@ watch(phase, (ph) => ph === 'closed' && ((map.value = 'off'), clearTimeout(mapTi
                 Repository<svg class="ext" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M5 11L11 5M6 5h5v5" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" /></svg><span class="sr-only"> on GitHub (opens in a new tab)</span>
               </a>
             </div>
-          </div>
+          </section>
         </div>
       </Transition>
     </article>
@@ -1064,30 +1082,24 @@ h2:focus {
 }
 /* a newly shown project's sections rise in, a beat apart (decorative: never holds up a click); on the
    entrance they wait for the case study to unfold (--at) */
-.inner > *,
-.body > * {
+.inner > * {
   animation: rise 0.5s var(--ease-out) var(--at, 0s) both;
 }
 .inner > :nth-child(2) { animation-delay: calc(var(--at, 0s) + 50ms); }
 .inner > :nth-child(3) { animation-delay: calc(var(--at, 0s) + 100ms); }
 .inner > :nth-child(4) { animation-delay: calc(var(--at, 0s) + 150ms); }
 .inner > :nth-child(n + 5) { animation-delay: calc(var(--at, 0s) + 200ms); }
-.body > :nth-child(2) { animation-delay: calc(var(--at, 0s) + 250ms); }
-.body > :nth-child(3) { animation-delay: calc(var(--at, 0s) + 300ms); }
-.body > :nth-child(n + 4) { animation-delay: calc(var(--at, 0s) + 350ms); }
 @keyframes rise {
   from {
     opacity: 0;
     transform: translateY(10px);
   }
 }
-.simple .inner > *,
-.simple .body > * {
+.simple .inner > * {
   animation: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  .inner > *,
-  .body > * {
+  .inner > * {
     animation: none;
   }
 }
@@ -1332,7 +1344,7 @@ h2:focus {
 
 /* ---------- case study content ---------- */
 .caption {
-  margin: 8px clamp(20px, 4vw, 40px) 0;
+  margin: 8px 0 0;
   color: var(--ink-2);
   font-size: 13px;
   line-height: 1.5;
@@ -1379,7 +1391,7 @@ h2:focus {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  margin: 24px 0 -12px;
+  margin: 0 0 16px;
   color: var(--ink-2);
   font-size: 14px;
   line-height: 1.5;
@@ -1394,7 +1406,6 @@ h2:focus {
 }
 .media {
   aspect-ratio: 16 / 9;
-  margin: 0 clamp(20px, 4vw, 40px);
   overflow: hidden;
   border: 1px solid var(--line-strong);
   border-radius: 12px;
@@ -1431,7 +1442,7 @@ h2:focus {
 .thumbs {
   display: flex;
   gap: 8px;
-  padding: 12px clamp(20px, 4vw, 40px) 10px; /* room under the thumbnails for a mouse's scrollbar */
+  padding: 12px 0 10px; /* room under the thumbnails for a mouse's scrollbar */
   overflow-x: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--line-strong) transparent;
@@ -1497,15 +1508,58 @@ h2:focus {
 .intro {
   padding: 24px clamp(20px, 4vw, 40px) 26px;
 }
-.body {
-  padding: 24px clamp(20px, 4vw, 40px) 48px;
+.inner {
+  padding-bottom: 24px;
+}
+/* One section of the case study: a line above it, its heading, its content */
+.part {
+  margin: 0 clamp(20px, 4vw, 40px);
+  padding: 26px 0 30px;
+  border-top: 1px solid var(--line-strong);
+}
+.banner + .part {
+  border-top: 0; /* the banner's own edge is the line */
+}
+.part-title {
+  margin: 0 0 14px;
+  color: var(--ink);
+  font-size: 20px;
+  line-height: 1.3;
+}
+.say {
+  max-width: 68ch;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 15.5px;
+}
+/* Facts, not controls: plain words with a small gold mark each, as in the hero's stack. No box, so
+   nothing invites a tap. */
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ink-2);
+  font-size: 15px;
+  line-height: 1.4;
+}
+.tags li::before {
+  content: '';
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-right: 8px;
+  border-radius: 1px;
+  background: var(--accent-muted);
+  vertical-align: 2px;
 }
 /* A featured moment: a quiet card in the case study's own palette; the steps first, the screenshot
    after, the technical account behind a disclosure. */
 .demo {
-  margin: 0 clamp(20px, 4vw, 40px) 26px;
+  margin: 0 clamp(20px, 4vw, 40px) 30px;
   padding: 18px 20px 20px;
-  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line-strong));
   border-radius: var(--r-card);
   background: color-mix(in srgb, var(--accent) 4%, var(--surface-2));
 }
@@ -1610,47 +1664,24 @@ h2 {
 .details {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
-  gap: 14px;
-  margin: 22px 0 0;
-}
-.details div {
-  --tone: var(--accent);
-  position: relative;
-  padding: 16px 18px;
-  overflow: hidden;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-card);
-  background:
-    linear-gradient(90deg, transparent, color-mix(in srgb, var(--tone) 55%, transparent), transparent) top / 100% 1px no-repeat,
-    radial-gradient(80% 100% at 0% 0%, color-mix(in srgb, var(--tone) 6%, transparent), transparent 70%),
-    var(--surface-2);
+  gap: 20px 32px;
+  margin: 0;
 }
 /* the problem in amber, the answer in the tree's teal */
-.details div + div {
-  --tone: var(--glow-trunk);
+.details dt {
+  color: var(--accent);
 }
-.details div dt {
-  color: color-mix(in srgb, var(--tone) 85%, var(--ink));
+.details div + div dt {
+  color: var(--glow-trunk);
 }
 dt {
-  margin-bottom: 8px;
-  color: var(--accent-muted);
-  font: 600 13.5px/1.3 var(--font-body);
+  margin-bottom: 6px;
+  font: 600 15px/1.3 var(--font-body);
 }
 dd {
   margin: 0;
   color: var(--ink-2);
   font-size: 15px;
-}
-.sub {
-  margin: 28px 0 10px;
-  color: var(--ink);
-  font-size: 16px;
-}
-.body .sub {
-  display: flex;
-  align-items: center;
-  gap: 10px;
 }
 .highlights {
   position: relative;
@@ -1696,7 +1727,7 @@ dd {
   position: relative;
   display: grid;
   gap: 8px;
-  margin: 14px 0 0;
+  margin: 0;
   padding: 2px 0 2px 26px;
   list-style: none;
   color: var(--ink-2);
@@ -1725,26 +1756,9 @@ dd {
   border-radius: 50%;
   background: var(--surface);
 }
-/* what the author did, right under the summary: set apart by a gold rule, not a card */
-.contribution {
-  margin-top: 18px;
-  padding: 2px 0 2px 16px;
-  border-left: 2px solid var(--accent-muted);
-}
-.contribution .sub {
-  margin: 0 0 6px;
-}
-.contribution p {
-  margin: 0;
-  color: var(--ink);
-  font-size: 15.5px;
-}
+/* a label, not a button: no box */
 .status {
-  padding: 0.3em 0.6em;
-  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
-  border-radius: 4px;
   color: var(--accent);
-  font-size: 11px;
   white-space: nowrap;
 }
 .suite-link,
@@ -1755,11 +1769,26 @@ dd {
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: border-color 0.25s var(--ease);
+  transition:
+    border-color 0.25s var(--ease),
+    transform 0.14s var(--ease-out);
+}
+.suite-link:active,
+.app:active {
+  transform: scale(0.98);
+}
+/* it opens another project: a gold arrow says so */
+.go {
+  flex: none;
+  color: var(--accent);
 }
 .suite-link {
-  margin-top: 12px;
-  padding: 7px 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  margin-top: 14px;
+  padding: 7px 12px 7px 14px;
   border-radius: var(--r-ctl);
   font-size: 14px;
 }
@@ -1782,8 +1811,15 @@ dd {
   gap: 4px;
   width: 100%;
   height: 100%;
-  padding: 14px 16px;
+  position: relative;
+  padding: 14px 40px 14px 16px;
   border-radius: var(--r-card);
+}
+.app .go {
+  position: absolute;
+  right: 14px;
+  top: 50%;
+  margin-top: -8px;
 }
 .app-title {
   font: 600 17px/1.3 var(--font-head);
@@ -1797,16 +1833,10 @@ dd {
   color: var(--ink-3);
   font-size: 13px;
 }
-.integration p,
 .story p {
   margin: 0 0 10px;
   color: var(--ink-2);
   font-size: 15px;
-}
-.integration {
-  margin-top: 6px;
-  padding: 2px 16px 6px;
-  border-left: 2px dashed var(--line-strong);
 }
 .story h4 {
   margin: 14px 0 4px;
@@ -1816,10 +1846,21 @@ dd {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
-  margin-top: 28px;
 }
-.chips {
-  overflow-wrap: anywhere;
+/* the buttons read as buttons: bright label, gold icon, a lifted fill */
+.links .btn {
+  min-height: 46px;
+  border-color: color-mix(in srgb, var(--accent) 38%, var(--line-strong));
+  background: var(--surface-2);
+  color: var(--ink);
+}
+.links .btn--primary {
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  color: var(--accent);
+}
+.links .ext {
+  color: var(--accent);
+  opacity: 1;
 }
 
 /* ---------- screenshot viewer ---------- */
