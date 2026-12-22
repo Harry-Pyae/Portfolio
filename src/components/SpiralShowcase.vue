@@ -54,7 +54,10 @@ const trunk3d = shallowRef(null) // the canopy's fibres in 3D, drawn by HeroTree
 const gl3d = ref(true) // false without WebGL: the 2D strands below stay
 const hoverId = ref(null)
 const focusId = ref(null)
-const activeId = computed(() => hoverId.value ?? focusId.value)
+const dragging = ref(false)
+const gliding = ref(false) // cards still travelling after a scroll, a flick or an arrow
+// No card is held while the cards travel: it would be carried off with its zoom and its branch.
+const activeId = computed(() => (dragging.value || gliding.value ? null : (hoverId.value ?? focusId.value)))
 
 // Per-frame state is plain JS, never reactive.
 let offset = V / 2 // first project starts front and centre
@@ -67,7 +70,6 @@ const boost = projects.map(() => 0) // 0 → 1 while a card is hovered/focused (
 const written = projects.map(() => ({}))
 const writtenDim = projects.map(() => ({}))
 
-const dragging = ref(false)
 const running = () => motionOn.value && activeId.value == null && !openProject.value && !dragging.value
 
 function frame(now) {
@@ -88,6 +90,7 @@ function frame(now) {
     nudge -= step
     busy = true
   }
+  if (!nudge) gliding.value = false
   offset = mod(offset, P)
 
   const k = 1 - Math.exp(-dt / 0.09) // ≈300 ms settle, no overshoot
@@ -105,6 +108,11 @@ function frame(now) {
 
 function schedule() {
   if (!raf && heroVisible.value && !document.hidden) raf = requestAnimationFrame(frame)
+}
+function glide(by) {
+  nudge += by
+  gliding.value = true
+  kick()
 }
 function kick() {
   if (!raf) last = 0 // first frame after any idle period gets dt = 0: no time jump
@@ -134,7 +142,9 @@ function render() {
     const near = (depth + 1) / 2
     const b = boost[i]
     const fade = ease(edge)
-    const opacity = fade + (1 - fade) * b // translucent only while fading in/out at the ends
+    // Translucent only while fading in/out at the ends. A held card is lifted out of that fade, but never
+    // at the very ends: a card waiting off-screen stays hidden.
+    const opacity = fade + (1 - fade) * b * Math.min(1, edge * 4)
     const dim = (1 - near) * (1 - minOpacity) * (1 - b) // rear cards darken, but stay solid
     const scale = minScale + (maxScale - minScale) * near
     const x = cx + Math.sin(a) * R
@@ -311,8 +321,7 @@ function step(dir) {
     nudge = 0
     render()
   } else {
-    nudge += dir * spacing
-    kick()
+    glide(dir * spacing)
   }
 }
 
@@ -363,8 +372,7 @@ function onUp(e) {
   dragging.value = false
   // a flick carries on (a quick one about a card further); released at rest, it stays where it was put
   if (!prefersReduced.value && e.timeStamp - d.lt < 80) {
-    nudge = (Math.max(-3, Math.min(3, d.v)) * 180 / DRAG_PX) * spacing
-    kick()
+    glide((Math.max(-3, Math.min(3, d.v)) * 180 / DRAG_PX) * spacing)
   }
 }
 function onClickCapture(e) {
@@ -379,11 +387,11 @@ function onWheel(e) {
   e.preventDefault() // sideways: no browser back/forward swipe
   const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? WHEEL_PX : 1
   if (prefersReduced.value) {
+    hoverId.value = null // the card moves out from under the pointer: let it go
     offset = mod(offset - ((dx * k) / WHEEL_PX) * spacing, P)
     render()
   } else {
-    nudge -= ((dx * k) / WHEEL_PX) * spacing
-    kick()
+    glide(-((dx * k) / WHEEL_PX) * spacing)
   }
 }
 
