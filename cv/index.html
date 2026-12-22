@@ -30,12 +30,12 @@
   header { display: flex; justify-content: space-between; align-items: center; }
   h1 { font-size: 25pt; line-height: 27pt; text-transform: uppercase; }
   .role { color: var(--accent); font-size: 13pt; line-height: 16pt; font-weight: 700; }
-  .contact { display: flex; gap: 13pt; margin-top: 4pt; }
+  .contact { display: flex; flex-wrap: wrap; gap: 0 7pt; margin-top: 4pt; font-size: 8.5pt; }
   .contact li, .meta { display: flex; align-items: center; gap: 3.5pt; }
   .contact a, .url { color: var(--accent); }
   .photo { display: none; width: 20mm; height: 20mm; border-radius: 50%; object-fit: cover; }
   .with-photo .photo { display: block; }
-  .with-photo .contact { gap: 10pt; font-size: 8.5pt; }
+  .with-photo .contact { gap: 0 8pt; }
 
   .columns { display: flex; justify-content: space-between; }
   .left { width: 62%; }
@@ -89,6 +89,7 @@
       <li><svg aria-hidden="true"><use href="#mail"/></svg><a href="mailto:pyae.sone.htut.99@gmail.com">pyae.sone.htut.99@gmail.com</a></li>
       <li><svg aria-hidden="true"><use href="#globe"/></svg><a href="https://harry-portfolio-tau.vercel.app/">harry-portfolio-tau.vercel.app</a></li>
       <li><svg aria-hidden="true"><use href="#code"/></svg><a href="https://github.com/Harry-Pyae">github.com/Harry-Pyae</a></li>
+      <li><svg aria-hidden="true"><use href="#link"/></svg><a href="https://www.linkedin.com/in/lighto67">linkedin.com/in/lighto67</a></li>
       <li><svg aria-hidden="true"><use href="#pin"/></svg>Yangon, Myanmar</li>
     </ul>
   </div>
@@ -113,7 +114,7 @@
       <p>Matches a spacecraft fire scenario to verified NASA microgravity experiments, and refuses to guess.</p>
       <ul class="bullets">
         <li>Led a <b>6-person</b> team; built the matching engine and Zod-validated API and data contracts against <b>31 verified experiments</b> from <b>8 NASA campaigns</b>.</li>
-        <li>Enforced evidence integrity: deterministic claim validation (no LLM), <span style="white-space:nowrap">named-reviewer</span> publication, and checks that fail if any published value drifts from its NASA source (<b>280 automated tests</b>).</li>
+        <li>Enforced evidence integrity: deterministic claim validation (no LLM), <span style="white-space:nowrap">named-reviewer</span> publication, and checks that fail if any published value drifts from its NASA source (<b>332 automated tests</b>).</li>
         <li>Owned deployment and merges; used an AI coding assistant with every change reviewed.</li>
       </ul>
       <p class="stack">React 18, TypeScript, Vite, Tailwind CSS 4, Supabase (PostgreSQL), Zod, Vercel Functions, Groq, Gemini</p>
@@ -139,7 +140,7 @@
     </article>
     <article>
       <h3><a href="https://harry-portfolio-tau.vercel.app/#/project/summarease">SummarEase</a></h3>
-      <p class="meta"><svg aria-hidden="true"><use href="#date"/></svg>Solo · release candidate · 2026 <svg aria-hidden="true"><use href="#code"/></svg><a class="url" href="https://github.com/ClariFile/SummarEase">github.com/ClariFile/SummarEase</a></p>
+      <p class="meta"><svg aria-hidden="true"><use href="#date"/></svg>Solo · Release candidate · 2026 <svg aria-hidden="true"><use href="#code"/></svg><a class="url" href="https://github.com/ClariFile/SummarEase">github.com/ClariFile/SummarEase</a></p>
       <p>Summarizes documents, pasted text and photos offline, at the level of detail you choose, with every line linked to its source.</p>
       <ul class="bullets">
         <li><b>My part:</b> My own project, built around one rule I set for it: every line of a summary must lead back to where it came from.</li>
@@ -170,7 +171,7 @@
 <aside class="right">
   <section>
     <h2>Summary</h2>
-    <p>I am a full-stack developer working across Vue/Laravel and React/TypeScript, with project experience in Spring Boot and Python. I build from scratch to understand the stack, and when I use AI tooling I review and verify every change.</p>
+    <p>I am a full-stack developer working across Vue/Laravel and React/TypeScript, with project experience in Spring Boot and Python. I build from scratch to understand the stack, and when I use AI tooling, I review and verify every change.</p>
   </section>
 
   <section>
@@ -209,11 +210,6 @@
       <li><b>Took part:</b> NASA Space Apps Challenge 2026, Cursor AI Hackathon Myanmar 2026, UNESCO Youth Hackathon 2026</li>
       <li><b>Completed:</b> JICA MJC Job-Matching Hackathon, December 2023</li>
     </ul>
-  </section>
-
-  <section>
-    <h2>Find me online</h2>
-    <p class="contact" style="margin-top:0"><a class="meta" style="font-size:inherit" href="https://www.linkedin.com/in/lighto67"><svg aria-hidden="true"><use href="#link"/></svg><span class="url">linkedin.com/in/lighto67</span></a></p>
   </section>
 </aside>
 </div>
