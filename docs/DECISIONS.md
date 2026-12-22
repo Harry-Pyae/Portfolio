@@ -4,12 +4,12 @@ Check here before proposing something; don’t re-propose what was rejected.
 
 ## Open
 
-- CV two-column version: "open to internships and remote work" is not in the new header list. Add it back after "Yangon, Myanmar"? Recommendation: yes, there is room with the photo off.
 
 ## Settled
 
 One line each, dated.
 
+- 2026-12-22: CV: "Open to internships and remote work." closes the Summary (owner).
 - 2026-12-22: CV: English shows 4 of 5 dots; phone number shown in international form (owner).
 - 2026-12-22: CV: IGNIS says 332 automated tests (full suite run at 2ca3380: 332 passed, 22 skipped), replacing 280. LinkedIn moved to the header, Find me online removed (owner).
 - 2026-12-22: The two-column CV (cv/index.html) replaces the site download; scripts/cv.mjs retired. New portrait everywhere (hero, About, the CV photo slot, which stays off) (owner).
