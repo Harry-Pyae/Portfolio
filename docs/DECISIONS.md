@@ -4,11 +4,14 @@ Check here before proposing something; don’t re-propose what was rejected.
 
 ## Open
 
-
+- CV two-column version (cv/), site download: replace the current one-column PDF or keep both? Recommendation: replace once approved, and retire scripts/cv.mjs so there is one source.
+- CV two-column version: "open to internships and remote work" is not in the new header list. Add it back after "Yangon, Myanmar"? Recommendation: yes, there is room with the photo off.
+- CV two-column version: English dots at 3 of 5 (the standard step for professional working) or 4? Recommendation: 3, it matches the label.
 ## Settled
 
 One line each, dated.
 
+- 2026-12-22: Clean the public history (old working files, a local path, two demo logins, co-author lines) by rewriting and force-pushing it. Approved, not done yet.
 - 2026-12-08: No decorative tick lines before section labels or case-study subheadings (read as AI-generated, unprofessional).
 - 2026-12-08: Repository links only for IGNIS, BloodCare, InternshipJP and SummarEase (the best projects); every other project shows no repo link.
 - 2026-12-08: On phones, picking a project from the map closes the map at once, so the jump between projects is seen instead of playing behind the map.
