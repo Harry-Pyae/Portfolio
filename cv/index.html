@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pyae Sone Htut, CV</title>
+<!-- Print to public/Pyae-Sone-Htut-CV.pdf with: npm run cv
+     Photo: add the class "with-photo" to <body> to show it, remove it to hide it. -->
+<style>
+  @page { size: A4; margin: 0; }
+  :root { --accent: #1558c0; --ink: #1a1a1a; --rule: #b8b8b8; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { background: #e9eaec; }
+  .page { width: 210mm; height: 297mm; margin: 8mm auto; background: #fff; overflow: hidden; contain: size; }
+  /* laid out at 4x, then scaled back: at print sizes the browser rounds each letter to a whole pixel,
+     which spaces the text unevenly and makes copied words split or join */
+  .sheet {
+    width: 210mm; height: 297mm; padding: 9mm 12mm; zoom: 4; transform: scale(0.25); transform-origin: 0 0;
+    color: var(--ink);
+    font: 9.5pt/11.6pt Calibri, Carlito, Arial, sans-serif;
+    font-variant-ligatures: none; /* so copied text keeps every letter */
+    print-color-adjust: exact; -webkit-print-color-adjust: exact;
+  }
+  @media print { html { background: none; } .page { margin: 0; } }
+
+  a { color: inherit; text-decoration: none; }
+  ul { list-style: none; }
+  svg { width: 8.5pt; height: 8.5pt; flex: none; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+  header { display: flex; justify-content: space-between; align-items: center; }
+  h1 { font-size: 25pt; line-height: 27pt; text-transform: uppercase; }
+  .role { color: var(--accent); font-size: 13pt; line-height: 16pt; font-weight: 700; }
+  .contact { display: flex; gap: 13pt; margin-top: 4pt; }
+  .contact li, .meta { display: flex; align-items: center; gap: 3.5pt; }
+  .contact a, .url { color: var(--accent); }
+  .photo { display: none; width: 20mm; height: 20mm; border-radius: 50%; object-fit: cover; }
+  .with-photo .photo { display: block; }
+  .with-photo .contact { gap: 10pt; font-size: 8.5pt; }
+
+  .columns { display: flex; justify-content: space-between; }
+  .left { width: 62%; }
+  .right { width: 35%; }
+  h2 { margin: 9pt 0 4pt; padding-bottom: 1.5pt; border-bottom: 0.75pt solid var(--rule); font-size: 11.5pt; line-height: 13pt; text-transform: uppercase; }
+  h3 { font-size: 11pt; line-height: 13pt; }
+
+  article + article { margin-top: 6pt; }
+  .meta, .stack, .tag { color: #4a4a4a; font-size: 8.5pt; line-height: 10.8pt; }
+  .meta svg { width: 7.5pt; height: 7.5pt; }
+  .meta svg:not(:first-child) { margin-left: 8pt; }
+  .meta .url { color: var(--accent); }
+  /* no position here: positioned items print last, so copied text would lose its order */
+  .bullets li { padding-left: 8pt; }
+  .bullets li::before { content: ""; float: left; margin: 4.6pt 0 0 -7pt; width: 2.6pt; height: 2.6pt; border-radius: 50%; background: var(--ink); }
+
+  .more li { display: flex; gap: 6pt; }
+  .more li + li { margin-top: 4pt; }
+  .more svg { width: 11pt; height: 11pt; margin-top: 1pt; }
+  .tag { font-weight: 400; }
+
+  .groups > div + div { margin-top: 4pt; padding-top: 4pt; border-top: 0.5pt solid #d9d9d9; }
+  .groups h3 { color: var(--accent); font-size: 10pt; line-height: 12pt; }
+  .lines li + li { margin-top: 3pt; }
+  .lang { display: flex; justify-content: space-between; align-items: center; }
+  .dots { display: flex; gap: 2.5pt; }
+  .dots i { width: 5.5pt; height: 5.5pt; border: 0.75pt solid var(--ink); border-radius: 50%; }
+  .dots .on { background: var(--ink); }
+</style>
+</head>
+<body>
+
+<svg style="display:none" aria-hidden="true">
+  <symbol id="mail" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m2 7 10 7 10-7"/></symbol>
+  <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2c6 6 6 14 0 20M12 2c-6 6-6 14 0 20"/></symbol>
+  <symbol id="code" viewBox="0 0 24 24"><path d="m8 6-6 6 6 6M16 6l6 6-6 6"/></symbol>
+  <symbol id="pin" viewBox="0 0 24 24"><path d="M12 22s8-7 8-13a8 8 0 0 0-16 0c0 6 8 13 8 13Z"/><circle cx="12" cy="9" r="3"/></symbol>
+  <symbol id="date" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M3 10h18M8 2v4M16 2v4"/></symbol>
+  <symbol id="link" viewBox="0 0 24 24"><path d="M10 14a5 5 0 0 0 7 0l4-4a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-4 4a5 5 0 0 0 7 7l1-1"/></symbol>
+  <symbol id="chart" viewBox="0 0 24 24"><path d="M3 3v18h18M8 17v-5M13 17V7M18 17v-8"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m21 21-5-5"/></symbol>
+  <symbol id="wheel" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="2.5"/><path d="M2.5 10.5 9.5 12M21.5 10.5 14.5 12M12 14.5V22"/></symbol>
+</svg>
+
+<div class="page"><div class="sheet">
+<header>
+  <div>
+    <h1>Pyae Sone Htut</h1>
+    <p class="role">Junior Full-Stack Developer</p>
+    <ul class="contact">
+      <li><svg aria-hidden="true"><use href="#mail"/></svg><a href="mailto:pyae.sone.htut.99@gmail.com">pyae.sone.htut.99@gmail.com</a></li>
+      <li><svg aria-hidden="true"><use href="#globe"/></svg><a href="https://harry-portfolio-tau.vercel.app/">harry-portfolio-tau.vercel.app</a></li>
+      <li><svg aria-hidden="true"><use href="#code"/></svg><a href="https://github.com/Harry-Pyae">github.com/Harry-Pyae</a></li>
+      <li><svg aria-hidden="true"><use href="#pin"/></svg>Yangon, Myanmar</li>
+    </ul>
+  </div>
+  <img class="photo" src="photo.jpg" alt="Pyae Sone Htut">
+</header>
+
+<div class="columns">
+<main class="left">
+  <section>
+    <h2>Education</h2>
+    <h3>B.C.Sc. (Bachelor of Computer Science)</h3>
+    <p>University of Information Technology (UIT)</p>
+    <p class="meta"><svg aria-hidden="true"><use href="#date"/></svg>4th-year student, expected graduation 2028</p>
+  </section>
+
+  <section>
+    <h2>Projects</h2>
+    <article>
+      <h3><a href="https://harry-portfolio-tau.vercel.app/#/project/ignis">IGNIS</a></h3>
+      <p class="meta"><svg aria-hidden="true"><use href="#date"/></svg>Team Lead · NASA Space Apps Challenge 2026</p>
+      <p class="meta"><svg aria-hidden="true"><use href="#link"/></svg><a class="url" href="https://ignis-nasa-2026.vercel.app">ignis-nasa-2026.vercel.app</a> <svg aria-hidden="true"><use href="#code"/></svg><a class="url" href="https://github.com/Harry-Pyae/IGNIS-NASA-2026">github.com/Harry-Pyae/IGNIS-NASA-2026</a></p>
+      <p>Matches a spacecraft fire scenario to verified NASA microgravity experiments, and refuses to guess.</p>
+      <ul class="bullets">
+        <li>Led a <b>6-person</b> team; built the matching engine and Zod-validated API and data contracts against <b>31 verified experiments</b> from <b>8 NASA campaigns</b>.</li>
+        <li>Enforced evidence integrity: deterministic claim validation (no LLM), <span style="white-space:nowrap">named-reviewer</span> publication, and checks that fail if any published value drifts from its NASA source (<b>280 automated tests</b>).</li>
+        <li>Owned deployment and merges; used an AI coding assistant with every change reviewed.</li>
+      </ul>
+      <p class="stack">React 18, TypeScript, Vite, Tailwind CSS 4, Supabase (PostgreSQL), Zod, Vercel Functions, Groq, Gemini</p>
+    </article>
+    <article>
+      <h3><a href="https://harry-portfolio-tau.vercel.app/#/project/bloodcare">BloodCare</a></h3>
+      <p class="meta"><svg aria-hidden="true"><use href="#date"/></svg>Solo project · 2026 <svg aria-hidden="true"><use href="#code"/></svg><a class="url" href="https://github.com/Harry-Pyae/blood-donation-card-system">github.com/Harry-Pyae/blood-donation-card-system</a></p>
+      <p>Blood donation cards, stock and hospital requests, traceable end to end by QR.</p>
+      <ul class="bullets">
+        <li>Own project idea; product design and full-stack build across the Vue front end and the Laravel API.</li>
+        <li>QR code on every card and unit label that opens its live record; Docker for local setup.</li>
+      </ul>
+      <p class="stack">Vue 3, Vuetify, Laravel 13, PHP 8.4, MySQL 8.4, Docker, vue-i18n</p>
+    </article>
+    <article>
+      <h3><a href="https://harry-portfolio-tau.vercel.app/#/project/internshipjp">InternshipJP</a></h3>
+      <p class="meta"><svg aria-hidden="true"><use href="#date"/></svg>Team project · 2026 <svg aria-hidden="true"><use href="#code"/></svg><a class="url" href="https://github.com/Harry-Pyae/InternshipJP">github.com/Harry-Pyae/InternshipJP</a></p>
+      <p>Internships matched on verified skills, in English and Myanmar. <b>Four-person</b> team project for CST-6108 at the University of Information Technology.</p>
+      <ul class="bullets">
+        <li><b>My part:</b> Project foundation, database, integration, shared components and the bilingual layer.</li>
+      </ul>
+      <p class="stack">React 19, Spring Boot 3.5, Java 24, MariaDB, Flyway, Bootstrap 5</p>
+    </article>
+    <article>
+      <h3><a href="https://harry-portfolio-tau.vercel.app/#/project/summarease">SummarEase</a></h3>
+      <p class="meta"><svg aria-hidden="true"><use href="#date"/></svg>Solo · release candidate · 2026 <svg aria-hidden="true"><use href="#code"/></svg><a class="url" href="https://github.com/ClariFile/SummarEase">github.com/ClariFile/SummarEase</a></p>
+      <p>Summarizes documents, pasted text and photos offline, at the level of detail you choose, with every line linked to its source.</p>
+      <ul class="bullets">
+        <li><b>My part:</b> My own project, built around one rule I set for it: every line of a summary must lead back to where it came from.</li>
+      </ul>
+      <p class="stack">Python 3.12, PySide6, PyMuPDF, ONNX Runtime, RapidOCR, PyInstaller</p>
+    </article>
+    <article>
+      <h3><a href="https://harry-portfolio-tau.vercel.app/#/project/chatledger">Chat to Ledger</a></h3>
+      <p class="meta"><svg aria-hidden="true"><use href="#date"/></svg>Solo hackathon build · 2026 <svg aria-hidden="true"><use href="#link"/></svg><a class="url" href="https://chat-ledger.netlify.app">chat-ledger.netlify.app</a></p>
+      <p>Turns messy Messenger and Viber sales chats into a clean order book.</p>
+      <ul class="bullets">
+        <li><b>My part:</b> Built solo in about <b>three hours</b>.</li>
+      </ul>
+      <p class="stack">React 19, Vite, Tailwind CSS 4, Supabase, Google Gemini, Netlify Functions</p>
+    </article>
+  </section>
+
+  <section>
+    <h2>More projects</h2>
+    <ul class="more">
+      <li><svg aria-hidden="true"><use href="#chart"/></svg><div><h3><a href="https://harry-portfolio-tau.vercel.app/#/project/retainiq">RetainIQ</a> <span class="tag">Data science, 2026</span></h3><p>A churn model turned into a budget decision: contact a customer only when saving them pays.</p></div></li>
+      <li><svg aria-hidden="true"><use href="#search"/></svg><div><h3><a href="https://harry-portfolio-tau.vercel.app/#/project/clickwise">ClickWise AI Tools Hub</a> <span class="tag">Hackathon project, 2026</span></h3><p>Detect AI-generated text, images and audio, with scores that explain themselves.</p></div></li>
+      <li><svg aria-hidden="true"><use href="#wheel"/></svg><div><h3><a href="https://harry-portfolio-tau.vercel.app/#/project/coastline">Coastline</a> <span class="tag">3D game, 2026</span></h3><p>Drive the Caldera Circuit across Skerry Sound, over a mountain pass and home by the harbour.</p></div></li>
+    </ul>
+  </section>
+</main>
+
+<aside class="right">
+  <section>
+    <h2>Summary</h2>
+    <p>I am a full-stack developer working across Vue/Laravel and React/TypeScript, with project experience in Spring Boot and Python. I build from scratch to understand the stack, and when I use AI tooling I review and verify every change.</p>
+  </section>
+
+  <section>
+    <h2>Skills</h2>
+    <div class="groups">
+      <div><h3>Languages</h3><p>JavaScript, TypeScript, PHP, Java, Python</p></div>
+      <div><h3>Frontend</h3><p>Vue.js, React, Tailwind CSS, Vuetify, Bootstrap, HTML5, CSS3</p></div>
+      <div><h3>Backend</h3><p>Laravel, Spring Boot, REST APIs, serverless functions</p></div>
+      <div><h3>Databases</h3><p>MySQL, PostgreSQL, MariaDB, Supabase</p></div>
+      <div><h3>DevOps &amp; tools</h3><p>Git, GitHub, Docker, Vercel, Flyway</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Certifications</h2>
+    <ul class="lines">
+      <li>CodeLab Laravel + Vue JS Full Stack, 2023</li>
+      <li>CodeLab Fullstack Developer, 2023</li>
+      <li>CodeLab Professional Web Design, 2022</li>
+      <li>ITPEC IT Passport (IP)</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Languages</h2>
+    <!-- dots follow the usual five-step scale: elementary, limited working, professional working, full professional, native -->
+    <ul class="lines">
+      <li class="lang"><div><b>Burmese</b><p>Native</p></div><span class="dots" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span></li>
+      <li class="lang"><div><b>English</b><p>Professional working proficiency</p></div><span class="dots" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></span></li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Key achievements</h2>
+    <ul class="lines">
+      <li><b>Took part:</b> NASA Space Apps Challenge 2026, Cursor AI Hackathon Myanmar 2026, UNESCO Youth Hackathon 2026</li>
+      <li><b>Completed:</b> JICA MJC Job-Matching Hackathon, December 2023</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Find me online</h2>
+    <p class="contact" style="margin-top:0"><a class="meta" style="font-size:inherit" href="https://www.linkedin.com/in/lighto67"><svg aria-hidden="true"><use href="#link"/></svg><span class="url">linkedin.com/in/lighto67</span></a></p>
+  </section>
+</aside>
+</div>
+</div></div>
+
+</body>
+</html>

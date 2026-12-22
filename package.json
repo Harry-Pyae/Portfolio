@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "check": "node scripts/check-tree.mjs",
     "sync:coastline": "node scripts/sync-coastline.mjs",
-    "cv": "node scripts/cv.mjs"
+    "cv": "node cv/print.mjs"
   },
   "dependencies": {
     "three": "^0.187.0",
