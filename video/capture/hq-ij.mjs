@@ -1,5 +1,6 @@
 import { record } from './hq.mjs'
 const out = process.argv[2], base = 'http://localhost:5174'
+if (!process.env.DEMO_PASSWORD) throw new Error('set DEMO_PASSWORD to the local demo accounts\' password')
 const ready = async (p) => {
   await p.waitForLoadState('networkidle')
   await p.waitForFunction(() => !/Loading|Checking your session/i.test(document.body.innerText), null, { timeout: 20000 }).catch(() => console.log('still loading?'))
@@ -9,7 +10,7 @@ const login = async (p, email) => {
   await p.context().clearCookies()
   await p.goto(base + '/auth/login', { waitUntil: 'networkidle' })
   await p.locator('input[type=email], input[name=email], input[autocomplete=email], input[autocomplete=username]').first().fill(email)
-  await p.locator('input[type=password]').first().fill('Practice-77x')
+  await p.locator('input[type=password]').first().fill(process.env.DEMO_PASSWORD)
   await p.locator('button[type=submit]').click()
   await p.waitForFunction(() => !location.pathname.startsWith('/auth'), null, { timeout: 20000 }); await ready(p)
 }

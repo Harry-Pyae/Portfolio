@@ -1,7 +1,8 @@
 import { record } from './hq.mjs'
 // MyMedia admin (local, sample content): create a category, search, create a post with an image, trending posts.
-// Usage: node hq-mm.mjs <hq dir> [post image path]
-const out = process.argv[2], img = process.argv[3] ?? 'C:/Users/PYAESO~1/AppData/Local/Temp/claude/C--Projects-Portfolio/793f3496-ffef-41ae-b91e-0718ec625cf8/scratchpad/apps/MyMediaProject/my_media_admin/public/postImage/649dd93e5d5c0_5d51935cfd12767ff0fe6c14eb2d203c.jpg', base = 'http://127.0.0.1:8010'
+// Usage: node hq-mm.mjs <hq dir> <post image path>
+const out = process.argv[2], img = process.argv[3], base = 'http://127.0.0.1:8010'
+if (!img) throw new Error('usage: node hq-mm.mjs <hq dir> <post image path>')
 const settle = (p) => p.waitForLoadState('networkidle')
 await record(out + '/mymedia', async (p, r) => {
   await p.goto(base + '/login', { waitUntil: 'networkidle' })

@@ -1,6 +1,6 @@
 import { record } from './hq.mjs'
 // Presentation copies (third-party images replaced with generated art, labelled on the page) served on 8090.
-const out = process.argv[2] ?? 'C:/Projects/Portfolio/video/public/hq'
+const out = process.argv[2] ?? import.meta.dirname + '/../public/hq'
 const F = 'http://127.0.0.1:8090/fhcp/html/index.html', C = 'http://127.0.0.1:8090/cmh/html/movie%20channel.html'
 const hoverMove = async (p, r, sel, ms = 500) => {
   const b = await p.locator(sel).first().boundingBox()

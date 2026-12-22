@@ -1,5 +1,6 @@
 import { record } from './hq.mjs'
 const out = process.argv[2], base = 'http://127.0.0.1:8020'
+if (!process.env.ADMIN_EMAIL || !process.env.ADMIN_PASSWORD) throw new Error('set ADMIN_EMAIL and ADMIN_PASSWORD to the local admin login')
 const settle = (p) => p.waitForLoadState('networkidle')
 const login = async (p, email, pass) => {
   await p.goto(base + '/loginPage', { waitUntil: 'networkidle' })
@@ -32,7 +33,7 @@ await record(out + '/pizza', async (p, r) => {
   await r.hold(() => settle(p))
   r.mark('Order history with status'); await r.wait(2400)
   // admin side
-  await r.hold(async () => { await p.context().clearCookies(); await login(p, 'admin@gmail.com', 'admin123'); await p.goto(base + '/order/list', { waitUntil: 'networkidle' }) })
+  await r.hold(async () => { await p.context().clearCookies(); await login(p, process.env.ADMIN_EMAIL, process.env.ADMIN_PASSWORD); await p.goto(base + '/order/list', { waitUntil: 'networkidle' }) })
   r.mark('Admin: orders, pizzas, categories, users and messages'); await r.wait(1800)
   const st = p.locator('select.statusChange').first()
   if (await st.count()) { await st.hover(); await r.wait(400); await st.selectOption('1'); await r.wait(2200) }
