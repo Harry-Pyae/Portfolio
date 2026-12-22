@@ -11,6 +11,7 @@ Check here before proposing something; don’t re-propose what was rejected.
 
 One line each, dated.
 
+- 2026-12-22: CV: IGNIS says 332 automated tests (full suite run at 2ca3380: 332 passed, 22 skipped), replacing 280. LinkedIn moved to the header, Find me online removed (owner).
 - 2026-12-22: The two-column CV (cv/index.html) replaces the site download; scripts/cv.mjs retired. New portrait everywhere (hero, About, the CV photo slot, which stays off) (owner).
 - 2026-12-22: Clean the public history (old working files, a local path, two demo logins, co-author lines) by rewriting and force-pushing it. Approved, not done yet.
 - 2026-12-08: No decorative tick lines before section labels or case-study subheadings (read as AI-generated, unprofessional).
