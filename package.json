@@ -9,6 +9,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "check": "node scripts/check-tree.mjs",
+    "smoke": "node scripts/smoke.mjs",
     "sync:coastline": "node scripts/sync-coastline.mjs",
     "cv": "node cv/print.mjs"
   },
