@@ -13,6 +13,8 @@ Check here before proposing something; don’t re-propose what was rejected.
 
 One line each, dated.
 
+- 2026-12-23: Project cards: the picture replaces the symbol, descriptions are never cut short, and In development and Where it began use the same picture cards (owner: make the cards look better).
+- 2026-12-23: The availability line has no underline and never leaves one word alone on a line (owner's phone screenshot).
 - 2026-12-23: The hero photo is 148 px on short laptop windows (it had been cut to 88); the tour link sits beside it so the buttons still fit (owner: photo too small).
 - 2026-12-23: The trunk is not drawn behind the About slides on large screens, and folding slides stop beside it on phones: no blue line through them (owner).
 - 2026-12-23: Projects have real addresses (/project/<id>); old #/project/<id> links keep working.
