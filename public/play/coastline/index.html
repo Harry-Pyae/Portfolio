@@ -63,6 +63,12 @@
 
       <p class="drive-toast" id="driveToast" role="status" aria-live="polite"></p>
 
+      <!-- A counter's dishes (the Glasshouse). -->
+      <section id="driveOrder" class="drive-order" role="dialog" aria-labelledby="driveOrderTitle" hidden>
+        <header><h2 id="driveOrderTitle"></h2><button class="drive-pill" id="driveOrderClose" type="button">Not now</button></header>
+        <div id="driveOrderList" class="drive-order-list"></div>
+      </section>
+
       <!-- Shared by the roadside trails, town walks and harbour. -->
       <div id="driveOuting" class="drive-outing" role="group" aria-label="Parking and walks" hidden>
         <button class="drive-pill" id="drivePark" type="button">Park &amp; get out</button>

@@ -118,6 +118,8 @@ export function createCityLife({world, path, poolTexture, onMainRoad, spot, obst
     for (let d = 9, n = 0; d < len - 6; d += 21, n++) {
       for (const side of [-1, 1]) {
         if ((n + (side > 0 ? 1 : 0)) % 2) continue;           // staggered, one side then the other
+        // The way to Fairfield has bays along its south kerb and car park gates on the north.
+        if (s.quiet && (side > 0 || s.gates.some((g) => Math.abs(s.x0 + d - g) < 5))) continue;
         const off = s.r + 1.35;
         const x = s.horizontal ? s.x0 + d : s.x0 + side * off, z = s.horizontal ? s.z0 + side * off : s.z0 + d;
         // Nor on a rounded corner's kerb: a metre clear of its curve.
@@ -184,7 +186,7 @@ export function createCityLife({world, path, poolTexture, onMainRoad, spot, obst
   // stopAhead), the autopilot and the side-street cars all obey them.
   const gate = path.nearest(...ROUTE.terrain.cityGate).s;
   const stationAt = (z) => { let lo = gate, hi = path.length; for (let i = 0; i < 22; i++) { const m = (lo + hi) / 2; if (path.point(m, 0).z < z) lo = m; else hi = m; } return hi; };
-  const junctions = CITY_STREETS.filter(st => st.horizontal).map((st, i) => {
+  const junctions = CITY_STREETS.filter(st => st.horizontal && !st.quiet).map((st, i) => {
     const sJ = stationAt(st.z0), p = path.point(sJ, 0);
     return {s: sJ, x: p.x, z: st.z0, r: st.r, offset: i * 4};
   }).filter(j => j.s > gate + 5 && j.s < path.length - 4);

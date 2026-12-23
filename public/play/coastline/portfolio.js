@@ -33,7 +33,7 @@ const TRACKS = { morning: 'music/morning.mp3', coast: 'music/coast.mp3', harbor:
 const LEVEL = 0.7 // under the engine and the horn
 const FADE = 4 // s, about a bar and a half at the tracks' 90 BPM
 const zoneOf = (place) => {
-  if (/harbo[u]?r|pier|bridge|quay|tower|café|observation deck/i.test(place)) return 'harbor'
+  if (/harbo[u]?r|pier|bridge|quay|tower|café|observation deck|fairfield|glasshouse|lantern market|skerry wheel/i.test(place)) return 'harbor'
   if (/sound|tunnel|coast|cove|cliff|sunset|starlit|picnic lawn/i.test(place)) return 'coast'
   return 'morning'
 }

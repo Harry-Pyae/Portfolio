@@ -7,7 +7,8 @@ import { strand, bulbMesh } from "./bulbs.js";
 export function outsidePlazas(x,z,r) {
   const overlaps=(x0,x1,z0,z1)=>x+r>x0 && x-r<x1 && z+r>z0 && z-r<z1;
   return !overlaps(-686,-632,1643,1698) && !overlaps(-643,-632,1623,1662)
-    && !overlaps(-495,-445,1240,1262) && !overlaps(-624,-600,1561,1568);
+    && !overlaps(-495,-445,1240,1262) && !overlaps(-624,-600,1561,1568)
+    && !overlaps(-1128,-874,1200,1422);
 }
 
 export function townStops(world,kitPart,buildingObstacle,obstacle) {

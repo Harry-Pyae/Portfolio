@@ -402,6 +402,7 @@ export function cityBlocks(polys, ok, tall, keep = () => true, fitted = null) {
       for (let bay=0;bay<5;bay++) detail((span+.35)/5,.27,.13,(bay-2)*(span+.35)/5,2.98,1.15,bay%2 ? "#ece0c4" : st.accent);
     } else {
       // Apartment entry and a sheltered landing. Taller blocks have a stepped crown.
+      b.entry = true;   // its shop window goes beside the door (city-streets.js)
       detail(2.45,2.8,.16,0,1.40,.04,"#495758");
       detail(3.55,.28,1.28,0,2.92,.56,st.accent);
       detail(3.25,.18,1.12,0,.12,.47,st.parapet);

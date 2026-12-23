@@ -2,6 +2,7 @@
 // carries the through traffic. Map x runs east, so x0 < x1 on every street.
 import * as T from "../vendor/three-0.186.1/three.module.js";
 import { ROUTE } from "./route.js";
+import { pictured } from "./roadside.js";
 import { inPoly, touchesFootprint } from "./land.js";
 
 const streets = [];
@@ -18,7 +19,10 @@ street("Ferry Street", -516, 1315, -346, 1315, 7);
 street("Net Lane", -346, 1237, -346, 1315, 5.6);
 street("Ferry Lane", -516, 1237, -516, 1315, 5.6);
 street("Bridge Street", -806, 1495, -348, 1495, 7);
-street("Salt Yard", -806,1495,-806,1571,6);
+street("Salt Yard", -806,1330,-806,1571,6);
+// Out to Fairfield, on the open ground west of town. It never meets the bridge road, so no signals or blades.
+street("Fairfield Way", -1121, 1330, -806, 1330, 7);
+streets.at(-1).quiet = true; streets.at(-1).gates = [-1057, -943];
 street("Tower Street", -806, 1571, -348, 1571, 7.4);
 street("Orchard Street", -708, 1623, -348, 1623, 7);
 street("Harbour Mews", -348, 1495, -348, 1623, 5.6);
@@ -147,7 +151,7 @@ export function roundCorners(path, buildings, bays) {
   }
 }
 export const cityCorners = () => fans.map((f) => ({ R: f.R, x: +f.poly[0][0].toFixed(1), z: +f.poly[0][1].toFixed(1) }));
-const crossStreets = streets.filter(s => s.horizontal);
+const crossStreets = streets.filter(s => s.horizontal && !s.quiet);
 const streetBounds = {
   left: Math.min(...streets.map(s => s.left)), right: Math.max(...streets.map(s => s.right)),
   top: Math.min(...streets.map(s => s.top)), bottom: Math.max(...streets.map(s => s.bottom))
@@ -229,13 +233,14 @@ export function cityEdgeRanges(path, side, start, end) {
 // Street furniture, shopfronts and ironwork share one mipmapped sheet.
 function streetAtlas() {
   const canvas = document.createElement("canvas");
-  canvas.width = 256; canvas.height = 384;
-  const ctx = canvas.getContext("2d");
+  const W = 256, H = 576, SHARP = 3;   // drawn in small units, three pixels to each
+  canvas.width = W*SHARP; canvas.height = H*SHARP;
+  const ctx = canvas.getContext("2d"); ctx.scale(SHARP,SHARP);
   function tile(x, y, w, h, draw) {
     ctx.save(); ctx.translate(x, y);
     ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip();
     draw(w, h); ctx.restore();
-    return [(x+.5)/canvas.width, 1-(y+h-.5)/canvas.height, (x+w-.5)/canvas.width, 1-(y+.5)/canvas.height];
+    return [(x+.5)/W, 1-(y+h-.5)/H, (x+w-.5)/W, 1-(y+.5)/H];
   }
   const rect = (x,y,w,h,color) => { ctx.fillStyle = color; ctx.fillRect(x,y,w,h); };
   function label(text, x, y, font, color) {
@@ -262,8 +267,8 @@ function streetAtlas() {
     for (let x=5; x<w-3; x+=6) rect(x,4,3,h-8,"#343935");
     rect(3,13,w-6,2,"#8e9081");
   });
-  const shopSigns = ["CAFE","BIKES","BOOKS"].map((name,i) => tile(122,221+i*18,132,17,(w,h) => {
-    rect(0,0,w,h,["#9a4a2e","#2f6a66","#3d4a57"][i]);
+  const shopSigns = ["CAFE","BIKES","RECORDS","BAKERY","GROCERY","TAILOR"].map((name,i) => tile(i<3?122:2,i<3?221+i*18:514+(i-3)*18,132,17,(w,h) => {
+    rect(0,0,w,h,["#9a4a2e","#2f6a66","#3d4a57","#8a5a2c","#4d6b3f","#5b4668"][i]);
     rect(3,2,2,h-4,"#d7ba87"); rect(w-5,2,2,h-4,"#d7ba87");
     label(name,w/2,h/2+1,14,"#fff1cf");
   }));
@@ -287,25 +292,46 @@ function streetAtlas() {
     rect(0,0,w,5,"#78857c"); rect(0,h-6,w,6,"#424c47");
     rect(w/2+4,52,3,9,"#c9c3a8");
   });
-  const shopWindow = tile(196,280,58,100,(w,h) => {
-    rect(0,0,w,h,"#414f49"); rect(2,3,w-4,h-6,"#78918a");
-    ctx.fillStyle="#9aaea0"; ctx.beginPath(); ctx.moveTo(2,6);
-    ctx.lineTo(34,6); ctx.lineTo(2,58); ctx.fill();
-    rect(2,71,54,23,"#596b5f");
-    for (const [x,y,bw,bh,col] of [[5,63,7,8,"#caa879"],[14,58,8,13,"#b58d69"],[25,65,6,6,"#c6bc91"],[39,59,10,12,"#b6a687"]])
-      rect(x,y,bw,bh,col);
-    rect(2,72,54,3,"#d1bea0"); rect(2,18,54,3,"#465c54");
-    rect(18,3,2,94,"#465c54"); rect(38,3,2,94,"#465c54");
-  });
+  // One pane of each shop. 84 x 63 is 2.2 m x 1.65.
+  const round = (x,y,r,color,sy=1) => { ctx.fillStyle=color; ctx.beginPath(); ctx.ellipse(x,y,r,r*sy,0,0,Math.PI*2); ctx.fill(); };
+  const shelf = (y,color="#8a6547") => { rect(5,y,74,2.4,color); rect(5,y+2.4,74,1.4,"rgba(30,20,14,.35)"); };
+  const wares = [
+    () => { shelf(27); shelf(46);                                             // bread
+      for(let i=0;i<5;i++){ round(13+i*14.5,23.5,6,i%2?"#c98a4b":"#dba765",.62); for(const d of [-2.5,0,2.5]) rect(12.5+i*14.5+d,20.5,.9,4.5,"#f0cf96"); }
+      for(let i=0;i<7;i++) round(11+i*10.4,42.6,4,["#b9743c","#e3b878","#a9602f"][i%3],.8);
+      rect(52,8,3,11,"#d9a35a"); rect(57,6,3,13,"#c98a4b"); rect(62,9,3,10,"#d9a35a"); },
+    () => { for(let r=0;r<2;r++) for(let c=0;c<3;c++){                         // fruit and greens in crates
+        const x=6+c*24.5,y=27+r*16; for(let i=0;i<8;i++) round(x+3.4+(i%4)*5,y-1-(i>3?3.6:0),2.9,["#c8493f","#e39a3b","#7f9d4a","#e8c553","#8b4a6a","#5f8a4c"][r*3+c]);
+        rect(x,y,22,9,"#a97d50"); rect(x,y+3.8,22,1,"#7c5936"); }
+      shelf(16); for(let i=0;i<9;i++) rect(8+i*8,8,4.4,8,["#d9c49a","#a4553f","#6e8f7c"][i%3]); },
+    () => { shelf(48); ctx.strokeStyle="#2b2f33"; ctx.lineWidth=1.7;           // a bicycle and clocks
+      for(const x of [24,50]){ ctx.beginPath(); ctx.arc(x,38,9,0,7); ctx.stroke(); }
+      ctx.strokeStyle="#b5483d"; ctx.lineWidth=2.2; ctx.beginPath(); ctx.moveTo(24,38); ctx.lineTo(31,25); ctx.lineTo(45,25); ctx.lineTo(36,38); ctx.closePath(); ctx.moveTo(45,25); ctx.lineTo(50,38); ctx.moveTo(31,25); ctx.lineTo(29.5,21); ctx.moveTo(45,25); ctx.lineTo(44,19); ctx.lineTo(48,18); ctx.stroke();
+      for(const [x,y] of [[68,17],[70,34]]){ round(x,y,6,"#7a5636"); round(x,y,4.6,"#f3e9d2"); rect(x-.4,y-3.4,.9,3.6,"#2b2f33"); rect(x,y-.4,2.8,.9,"#2b2f33"); } },
+    () => { shelf(24); for(let i=0;i<6;i++){ round(12+i*12,19.5,4,["#e9e2d0","#7fa39a","#c97f6b"][i%3],.95); rect(8.5+i*12,15,7,1.2,"#6b5a48"); round(17+i*12,19.5,1.7,"#e9e2d0"); }   // teapots and a table
+      rect(18,42,48,2.4,"#a5774c"); rect(40.5,44,3,12,"#6b4a30"); round(30,39,3.6,"#f3ecdb",.8); round(54,39,3.6,"#f3ecdb",.8); round(42,36.5,5,"#7fa39a",.95); rect(8,46,8,10,"#7c5936"); rect(68,46,8,10,"#7c5936"); },
+    () => { for(let r=0;r<2;r++) for(let c=0;c<5;c++){ const x=6+c*14.8,y=8+r*17; rect(x,y,13,13,["#c1503f","#e2a94a","#3f6f78","#7b4d73","#dfd2b2"][(c+r*2)%5]); round(x+6.5,y+6.5,4.3,"#20201f"); round(x+6.5,y+6.5,1.4,"#e9c87d"); }
+      rect(5,44,74,12,"#8a6547"); for(let i=0;i<18;i++) rect(7+i*4,41,2.6,9,["#c1503f","#dfd2b2","#3f6f78","#e2a94a"][i%4]); },
+    () => { rect(6,9,72,1.6,"#c9a867");                                        // coats on a rail and a form
+      for(let i=0;i<5;i++){ const x=9+i*9.6; ctx.fillStyle=["#7d3f3b","#3d5a6e","#c9a36a","#50634a","#59425f"][i]; ctx.beginPath(); ctx.moveTo(x,14); ctx.lineTo(x+3,11.5); ctx.lineTo(x+5,11.5); ctx.lineTo(x+8,14); ctx.lineTo(x+8.6,41); ctx.lineTo(x-.6,41); ctx.closePath(); ctx.fill(); }
+      round(68,22,5.6,"#e5d3b3",1.25); rect(63.6,26,8.8,12,"#e5d3b3"); rect(67,38,2,16,"#6b4a30"); rect(62,53,12,2,"#6b4a30"); shelf(53); },
+  ];
+  const panes = [3,2,4,0,1,5].map(k => wares[k]).map((goods,i) => tile(i%3*85,384+(i>2?64:0),84,63,(w,h) => {
+    const back=ctx.createLinearGradient(0,0,0,h); back.addColorStop(0,"#d8bd8e"); back.addColorStop(1,"#8f7355"); ctx.fillStyle=back; ctx.fillRect(0,0,w,h);
+    goods();
+    ctx.fillStyle="rgba(214,232,236,.2)"; ctx.beginPath(); ctx.moveTo(12,0); ctx.lineTo(34,0); ctx.lineTo(10,h); ctx.lineTo(-12,h); ctx.fill();
+    const wood=["#5b352c","#2c483b","#2f4354","#49395a","#62481f","#284a54"][i];
+    rect(0,0,w,3.4,wood); rect(0,h-6,w,6,wood); rect(0,0,2.6,h,wood); rect(w-2.6,0,2.6,h,wood); rect(2.6,h-6,w-5.2,1,"rgba(255,240,210,.35)");
+  }));
   const atlas = new T.CanvasTexture(canvas); atlas.colorSpace = T.SRGBColorSpace; atlas.anisotropy = 4;
-  return { atlas, blades, yieldFace, drain, shopSigns, shutter, gate, shopWindow };
+  return { atlas, blades, yieldFace, drain, shopSigns, shutter, gate, panes };
 }
 
 // Each layer shares one indexed mesh. The sidewalk also fills the corners
 // where streets meet; the higher asphalt cuts through it in both directions.
 export function buildCityStreets(add, mats, path, obstacle, buildings, parkingBays, spot) {
   const quadBatch = () => ({ pos: [], ix: [], uv: [] });
-  const surface = quadBatch(), walk = quadBatch(), paint = quadBatch(), boards = quadBatch(), posts = quadBatch();
+  const surface = quadBatch(), walk = quadBatch(), paint = quadBatch(), kerb = quadBatch(), boards = quadBatch(), posts = quadBatch();
   function quad(batch, a, b, c, d) {
     const base = batch.pos.length / 3;
     batch.pos.push(...a, ...b, ...c, ...d);
@@ -321,6 +347,14 @@ export function buildCityStreets(add, mats, path, obstacle, buildings, parkingBa
     g.setIndex(batch.ix); g.computeVertexNormals();
     g.setAttribute("normal", new T.Int8BufferAttribute(Int8Array.from(g.attributes.normal.array, n => Math.round(n*127)), 3, true));
     add(g, mat).name = name;
+  }
+  // A raised granite kerb along every edge line: the pavement used to begin at a change of colour.
+  const KERB = .14;
+  function kerbstone(x0, z0, x1, z1) {
+    const y = KERB;
+    paving(kerb, x0, z0, x1, z1, y);
+    quad(kerb, [x0,0,z1],[x1,0,z1],[x1,y,z1],[x0,y,z1]); quad(kerb, [x1,0,z0],[x0,0,z0],[x0,y,z0],[x1,y,z0]);
+    quad(kerb, [x1,0,z1],[x1,0,z0],[x1,y,z0],[x1,y,z1]); quad(kerb, [x0,0,z0],[x0,0,z1],[x0,y,z1],[x0,y,z0]);
   }
   for (const s of streets) {
     paving(walk, s.left-2.1, s.top-2.1, s.right+2.1, s.bottom+2.1, .068);
@@ -366,6 +400,8 @@ export function buildCityStreets(add, mats, path, obstacle, buildings, parkingBa
       if (b - a < .3) return;
       const [x0, z0] = at(a, s.r - .35), [x1, z1] = at(b, s.r - .2);
       paving(paint, Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1), .101);
+      const [k0, l0] = at(a, s.r), [k1, l1] = at(b, s.r + .2);
+      kerbstone(Math.min(k0, k1), Math.min(l0, l1), Math.max(k0, k1), Math.max(l0, l1));
     }
   }
   for (const { R, ox, oz, a0, da, outer } of fans) for (let i = 0; i < STEPS; i++) {
@@ -373,6 +409,11 @@ export function buildCityStreets(add, mats, path, obstacle, buildings, parkingBa
     const [r0, r1] = outer ? [R - .35, R - .2] : [R + .2, R + .35];   // on the road's side of the curve
     const quadUp = [p(r0, i), p(r1, i), p(r1, i + 1), p(r0, i + 1)];
     quad(paint, ...(da > 0 ? quadUp.reverse() : quadUp));
+    const up = (q, y) => [q[0], y, q[2]], k0 = outer ? R : R - .2, k1 = outer ? R + .2 : R;
+    const top = [p(k0, i), p(k1, i), p(k1, i + 1), p(k0, i + 1)].map((q) => up(q, KERB));
+    quad(kerb, ...(da > 0 ? top.reverse() : top));
+    const face = [up(p(R, i), 0), up(p(R, i + 1), 0), up(p(R, i + 1), KERB), up(p(R, i), KERB)];
+    quad(kerb, ...((da > 0) === outer ? face : face.reverse()));
   }
 
   const art = streetAtlas();
@@ -382,8 +423,9 @@ export function buildCityStreets(add, mats, path, obstacle, buildings, parkingBa
     quad(boards,[x-dx,y-h/2,z-dz],[x+dx,y-h/2,z+dz],[x+dx,y+h/2,z+dz],[x-dx,y+h/2,z-dz]);
     uv(tile);
   }
-  const cityStart = path.nearest(...ROUTE.terrain.cityGate).s;
-  for (const b of buildings) {
+  const cityStart = path.nearest(...ROUTE.terrain.cityGate).s, spill = [];
+  for (const [n,b] of buildings.entries()) {
+    const shop = n % 6;   // neighbours in the list are neighbours in the street
     // Loading doors use the side nearest the bridge road, or the rear if
     // that side already has shop glazing.
     const road = path.sample(cityStation(path,b.z,0,cityStart));
@@ -394,16 +436,23 @@ export function buildCityStreets(add, mats, path, obstacle, buildings, parkingBa
     const offset = Math.min(b.d*.19, (b.d-doorWidth)/2-.2);
     plaque(x+offset*dz, z-offset*dx, angle, doorWidth, 2.62, 1.35, iron ? art.gate : art.shutter);
     if (b.d > 12 && b.style < 2) {
-      plaque(x-offset*dz, z+offset*dx, angle, 2.1, 1.27, 1.72, art.shopWindow);
+      plaque(x-offset*dz, z+offset*dx, angle, 2.1, 1.27, 1.72, art.panes[shop]);
     }
-    if (b.front == null || b.z >= 1400) continue;
+    if (b.front == null) continue;
     const yaw = b.yaw + b.front*Math.PI/2, sn = Math.sin(yaw), cs = Math.cos(yaw);
     const end = b.front % 2 === 0, span = .80 * (end ? b.w : b.d), depth = (end ? b.d : b.w)/2;
     const glazing = depth + .19;
-    plaque(b.x + sn*glazing - cs*span*.18, b.z + cs*glazing + sn*span*.18,
-      yaw, span*.54, 1.65, 1.48, art.shopWindow);
-    if (b.style !== 3) plaque(b.x+sn*(depth+.27), b.z+cs*(depth+.27), yaw,
-      Math.min(4.6,span), .51, 3.6, art.shopSigns[b.style]);
+    // Left of the middle; clear of the door where the middle is an entrance.
+    const width = b.entry ? span*.47-1.6 : span*.54, middle = b.entry ? -1.6-width/2 : -span*.18;
+    spill.push([b.x+sn*(depth+.2)+cs*middle, b.z+cs*(depth+.2)-sn*middle, sn, cs, width/2]);
+    const count = Math.max(1,Math.round(width/2.2)), pane = art.panes[shop];
+    for (let i=0;i<count;i++) {
+      const along = middle + width*((i+.5)/count-.5);
+      plaque(b.x+sn*glazing+cs*along, b.z+cs*glazing-sn*along, yaw, width/count, 1.65, 1.48, i%2 ? [pane[2],pane[1],pane[0],pane[3]] : pane);
+    }
+    const over = b.entry ? middle : 0;
+    if (b.style !== 3 || b.entry) plaque(b.x+sn*(depth+.27)+cs*over, b.z+cs*(depth+.27)-sn*over, yaw,
+      Math.min(4.6,b.entry ? width : span), b.entry ? .42 : .51, b.entry ? 2.62 : 3.6, art.shopSigns[shop]);
   }
   // Parallel bays open onto the bridge road. Use the same station and side as
   // the parked car so curved sections keep the markings aligned with its tyres.
@@ -459,6 +508,7 @@ export function buildCityStreets(add, mats, path, obstacle, buildings, parkingBa
       }
     }
   }
+  for (const s of streets.filter(q => q.quiet)) for (let x=s.x0+6; x<s.x1-9; x+=8) paving(paint,x-1.5,s.z0-.065,x+1.5,s.z0+.065,.104);
   paving(surface,-640.15,1626.5,-633.85,1645.5,.078);
   for(const side of [-1,1]){
     const cx=-637+side*3.15;
@@ -467,8 +517,37 @@ export function buildCityStreets(add, mats, path, obstacle, buildings, parkingBa
     paving(paint,x-.075,1626.5+(corner?.R??0),x+.075,1645.5,.101);
   }
   finish(surface,mats.road,"City side streets");
-  finish(walk,new T.MeshLambertMaterial({color:"#c9b8a6"}),"City sidewalks");
+  for (let i=0;i<walk.pos.length;i+=3) walk.uv.push(walk.pos[i],walk.pos[i+2]);
+  const slabs = pictured(new T.MeshLambertMaterial(),new URL("./ground/city-slabs.webp",import.meta.url).href,2.4), granite = new T.MeshLambertMaterial();
+  finish(walk,slabs,"City sidewalks");
+  finish(kerb,granite,"City kerbs");
+  // The windows' light on the pavement: a soft warm patch before each shop, only after dark.
+  const pool = {pos:[],col:[],ix:[]};
+  for (const [x,z,sn,cs,half] of spill) {
+    const base = pool.pos.length/3;
+    for (const [out,k] of [[0,1],[1.1,.42],[3,0]]) for (const [u,e] of [[-half-1.2,0],[-half*.8,1],[half*.8,1],[half+1.2,0]]) {
+      pool.pos.push(x+sn*out+cs*u,.15,z+cs*out-sn*u); pool.col.push(.42*k*e,.27*k*e,.11*k*e);
+    }
+    for (let r=0;r<2;r++) for (let c=0;c<3;c++) { const a=base+r*4+c; pool.ix.push(a,a+4,a+5,a,a+5,a+1); }
+  }
+  const glowing = new T.BufferGeometry();
+  glowing.setAttribute("position",new T.Float32BufferAttribute(pool.pos,3)); glowing.setAttribute("color",new T.Float32BufferAttribute(pool.col,3)); glowing.setIndex(pool.ix);
+  glowing.computeVertexNormals();
+  const pools = add(glowing,new T.MeshBasicMaterial({vertexColors:true,transparent:true,blending:T.AdditiveBlending,depthWrite:false,fog:false}));
+  pools.name = "Shop light"; pools.receiveShadow = false;
   finish(paint,mats.mark,"City crossings");
   finish(posts,new T.MeshLambertMaterial({color:"#3d4a57"}),"Street sign posts");
-  finish(boards,new T.MeshLambertMaterial({map:art.atlas,alphaTest:.45}),"Street signs and details");
+  // After dark the shop windows are lit from inside: only the panes' part of the sheet glows.
+  const lit = {value:0}, signs = new T.MeshLambertMaterial({map:art.atlas,alphaTest:.45});
+  signs.onBeforeCompile = (sh) => {
+    sh.uniforms.lit = lit;
+    sh.fragmentShader = "uniform float lit;\n"+sh.fragmentShader.replace("#include <emissivemap_fragment>",`#include <emissivemap_fragment>
+      totalEmissiveRadiance += diffuseColor.rgb*vec3(1.,.8,.52)*lit*step(${(1-511.5/576).toFixed(4)},vMapUv.y)*step(vMapUv.y,${(1-384/576).toFixed(4)});`);
+  };
+  finish(boards,signs,"Street signs and details");
+  const night = new T.Color("#414e65"), stone = new T.Color("#5d6880");
+  return { paint(m) {
+    lit.value = T.MathUtils.smoothstep(m,.1,.8); pools.visible = lit.value > .01; pools.material.opacity = lit.value;
+    slabs.color.set("#dccbb8").lerp(night,m); granite.color.set("#b9b4ab").lerp(stone,m);
+  } };
 }

@@ -3,6 +3,18 @@ import { mergeGeometries } from "../vendor/three-0.186.1/addons/utils/BufferGeom
 
 // Both tiles use the ground polygons' existing world-metre UVs and mipmaps.
 // The lawn is shared by the open ground and the hay meadow.
+// A photographed paving (Poly Haven, CC0) for a material whose uv is in metres. Until
+// it arrives, or if it never does, the material keeps the map it has, or plain white: no new shader either way.
+export function pictured(mat, url, metres) {
+  if (!mat.map) { mat.map = new T.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); mat.map.colorSpace = T.SRGBColorSpace; mat.map.needsUpdate = true; }
+  const first = mat.map;
+  new T.TextureLoader().load(url, (t) => {
+    t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.setScalar(1 / metres); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4;
+    mat.map = t; first.dispose();
+  }, undefined, () => {});
+  return mat;
+}
+
 export function groundTile(paving) {
   const size = 64, pixels = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {

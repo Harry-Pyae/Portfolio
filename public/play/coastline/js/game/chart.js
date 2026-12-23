@@ -37,7 +37,7 @@ export function chart(canvas, mini, ridge, ring, loop, meadow, water, summit, ma
     line("#132f36",18);line(r===loop?"#90dec6":"#ffd069",9);
   }
   const nodes=[[summit.x,summit.z,"Cloud Post",0,-33],[-510,1640,"South Pier",-30,8],
-    [-1670,568,"Orchard",32,-28],[-326,876,"Cove",-28,9],[-450,1320,"Harbor Town",-28,9],
+    [-1670,568,"Orchard",32,-28],[-326,876,"Cove",-28,9],[-450,1320,"Harbor Town",-28,42],[-1000,1310,"Fairfield",0,-28],
     [-1780,76,"Juniper Rim",45,-35],[-2560,1567,"Cinder Pass",0,53]];
   if (mast) nodes.push([mast.x,mast.z,"Salt Marsh",-24,32]);
   for(const [u,v]of nodes){
