@@ -7,7 +7,6 @@ import SiteNav from './components/SiteNav.vue'
 import HeroIntro from './components/HeroIntro.vue'
 import SpiralShowcase from './components/SpiralShowcase.vue'
 import ProjectTree from './components/ProjectTree.vue'
-import ProjectCrown from './components/ProjectCrown.vue'
 import AboutSection from './components/AboutSection.vue'
 import ContactSection from './components/ContactSection.vue'
 import ExplorationsSection from './components/ExplorationsSection.vue'
@@ -16,6 +15,10 @@ import ProjectInspect from './components/ProjectInspect.vue'
 import { initSound } from './audio.js'
 import TreeTrunk from './components/TreeTrunk.vue'
 import MusicPill from './components/MusicPill.vue'
+import { later } from './later.js'
+
+// without its code (a failed download), the growing tree shows the same projects
+const ProjectCrown = later(() => import('./components/ProjectCrown.vue'), ProjectTree)
 
 // One observer pauses the hero's animation work (carousel loop, trunk light, wisps) while it is off-screen.
 const hero = ref(null)
@@ -46,8 +49,10 @@ onBeforeUnmount(() => io.disconnect())
           <SpiralShowcase />
         </section>
       </div>
-      <ProjectCrown v-if="crown" />
-      <ProjectTree v-else />
+      <div id="projects">
+        <ProjectCrown v-if="crown" />
+        <ProjectTree v-else />
+      </div>
       <ExplorationsSection />
       <AboutSection />
       <ContactSection />
@@ -72,6 +77,10 @@ onBeforeUnmount(() => io.disconnect())
 </template>
 
 <style scoped>
+#projects {
+  scroll-margin-top: 84px; /* clears the sticky navbar */
+  min-height: 100svh; /* the crown arrives a moment after the text */
+}
 .page {
   position: relative; /* offset parent for every tree anchor */
 }

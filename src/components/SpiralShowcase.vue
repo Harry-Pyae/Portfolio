@@ -6,7 +6,9 @@ import { motionOn, prefersReduced, openProject, heroVisible, showProject } from 
 import { FIBRES, EXIT_ENV, TAU, heroExit, flowDuration, polyLength } from '../tree.js'
 import { useWisps } from '../wisps.js'
 import ProjectNode from './ProjectNode.vue'
-import HeroTree3D from './HeroTree3D.vue'
+import { later } from '../later.js'
+
+const HeroTree3D = later(() => import('./HeroTree3D.vue'))
 
 /*
  * Model: cards ride a looping track measured in "slots". Slots [0, V) are the visible column

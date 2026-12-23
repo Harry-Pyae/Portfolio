@@ -31,6 +31,7 @@ const groups = categories
   })
   .filter((g) => g.items.length)
 const n = groups.length
+const LEAD = 1.35 // the flagship's card is this much wider than the others
 const groupOf = (id) => groups.findIndex((g) => g.items.some((p) => p.id === id))
 
 const TILT = Math.asin(0.42) // the crown's ring seen from above: its depth shrinks to 42% on screen
@@ -258,9 +259,10 @@ function measure() {
   if (!stage.value) return
   W = stage.value.clientWidth
   cx = W / 2
-  // the cards: one row along the bottom, every card the same width (sized for the largest branch)
+  // the cards: one row along the bottom, every card the same width but the flagship's (sized for the largest branch)
   const most = Math.max(...groups.map((g) => g.items.length))
-  const cw = Math.max(200, Math.min(272, (W - 96 - 14 * (most - 1)) / most))
+  const share = Math.max(...groups.map((g) => g.items.length + (g.items.some((p) => p.flagship) ? LEAD - 1 : 0)))
+  const cw = Math.max(160, Math.min(272, (W - 64 - 14 * (most - 1)) / share))
   stage.value.style.setProperty('--card-w', `${Math.floor(cw)}px`)
   const setH = Math.max(...[...stage.value.querySelectorAll('.set-in')].map((el) => el.offsetHeight))
   // the crown above them, compact: its far branches' tips near the top, the front one's just over the cards
@@ -496,7 +498,7 @@ watch(openProject, (p) => !p && kick())
 </script>
 
 <template>
-  <section id="projects" class="section crown" aria-labelledby="projects-title">
+  <section class="section crown" aria-labelledby="projects-title">
     <span class="trunk-anchor" aria-hidden="true"></span>
     <div class="section-head">
       <p class="eyebrow">Work</p>
@@ -555,7 +557,7 @@ watch(openProject, (p) => !p && kick())
                 <span class="cap-name">{{ g.name }}</span>
                 <span class="of" aria-hidden="true">{{ i + 1 }} / {{ groups.length }}</span>
               </p>
-              <ol :aria-labelledby="`crown-${i}`" :style="{ gridTemplateColumns: `repeat(${g.items.length}, var(--card-w))` }">
+              <ol :aria-labelledby="`crown-${i}`" :style="{ gridTemplateColumns: g.items.map((p) => (p.flagship ? `calc(var(--card-w) * ${LEAD})` : 'var(--card-w)')).join(' ') }">
                 <li
                   v-for="(p, j) in g.items"
                   :key="p.id"
@@ -565,7 +567,7 @@ watch(openProject, (p) => !p && kick())
                   @focusin="focusLight($event, p.id)"
                   @focusout="blurLight"
                 >
-                  <ProjectNode :project="p" id-prefix="crown" :label="p.status ?? ''" :lit="litProject === p.id" @open="showProject(p)" />
+                  <ProjectNode cover :project="p" id-prefix="crown" :label="p.status ?? ''" :lit="litProject === p.id" @open="showProject(p)" />
                 </li>
               </ol>
             </div>
@@ -791,7 +793,26 @@ watch(openProject, (p) => !p && kick())
   list-style: none;
 }
 .set :deep(.node) {
+  --cover-h: calc(var(--card-w) * 0.52);
   height: 100%;
+}
+/* narrow windows: the cards are slim, so the symbol gives its place to the title */
+@media (max-width: 1180px) {
+  .set :deep(.covered) {
+    grid-template-columns: 0 minmax(0, 1fr);
+    column-gap: 0;
+  }
+  .set :deep(.sym) {
+    display: none;
+  }
+}
+@media (max-height: 720px) {
+  .set :deep(.node) {
+    --cover-h: calc(var(--card-w) * 0.4);
+  }
+  .set :deep(.desc) {
+    -webkit-line-clamp: 2 !important;
+  }
 }
 .set :deep(.desc) {
   display: -webkit-box;

@@ -6,6 +6,7 @@ defineProps({
   idPrefix: { type: String, required: true }, // keeps description ids unique when a project appears twice
   port: { type: String, default: 'none' }, // side of the branch connection point: 'left' | 'right' | 'none'
   lit: { type: Boolean, default: false }, // highlighted from outside (carousel hover / keyboard focus)
+  cover: { type: Boolean, default: false }, // the project's screenshot across the top (public/projects/<id>/cover.webp)
   label: { type: String, default: '' }, // optional short category line (hero cards)
 })
 defineEmits(['open'])
@@ -16,11 +17,12 @@ defineEmits(['open'])
   <button
     type="button"
     class="node"
-    :class="[`port-${port}`, { lit, flagship: project.flagship }]"
+    :class="[`port-${port}`, { lit, flagship: project.flagship, covered: cover && project.image }]"
     :aria-label="`Open ${project.title} project`"
     :aria-describedby="`${idPrefix}-${project.id}-desc`"
     @click="$emit('open')"
   >
+    <img v-if="cover && project.image" class="cover" :src="`/projects/${project.id}/cover.webp`" alt="" width="640" height="400" loading="lazy" decoding="async" />
     <ProjectArt :project="project" glyph class="sym" />
     <span class="body">
       <span class="title">{{ project.title }}<span v-if="project.flagship" class="flag">Flagship</span></span>
@@ -105,6 +107,35 @@ defineEmits(['open'])
   outline-offset: 4px;
 }
 
+/* the screenshot fills the card's top edge to edge; the text keeps its place below it */
+.cover {
+  grid-column: 1 / -1;
+  display: block;
+  width: calc(100% + 28px);
+  height: var(--cover-h, auto);
+  margin: -13px -14px 13px;
+  aspect-ratio: 16 / 9;
+  border-bottom: 1px solid var(--line-strong);
+  border-radius: calc(var(--r-card) - 1px) calc(var(--r-card) - 1px) 0 0;
+  background: var(--surface-2);
+  object-fit: cover;
+  object-position: top;
+}
+.covered {
+  align-content: start;
+}
+.covered .arrow {
+  top: auto;
+  right: 12px;
+  grid-area: 2 / 2;
+  position: relative;
+  right: -2px;
+  margin-top: 2px;
+  justify-self: end;
+}
+.covered .body {
+  grid-area: 2 / 2;
+}
 .sym {
   width: 32px;
   height: 32px;

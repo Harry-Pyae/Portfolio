@@ -46,7 +46,7 @@ const growNow = (i) => grown.value.includes(i) || (grown.value = [...grown.value
 </script>
 
 <template>
-  <section id="projects" ref="root" class="section grove" :class="{ armed }" aria-labelledby="projects-title">
+  <section ref="root" class="section grove" :class="{ armed }" aria-labelledby="projects-title">
     <span class="trunk-anchor" aria-hidden="true"></span>
     <div class="section-head">
       <p class="eyebrow">Work</p>
@@ -83,6 +83,7 @@ const growNow = (i) => grown.value.includes(i) || (grown.value = [...grown.value
         >
           <ProjectNode
             :project="p"
+            cover
             id-prefix="tree"
             :port="!narrow && k % 2 === 0 ? 'right' : 'left'"
             :label="p.status ?? ''"
