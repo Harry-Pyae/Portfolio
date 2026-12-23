@@ -39,7 +39,7 @@ void main() {
 const FRAG = /* glsl */ `
 uniform vec3 uColor;
 uniform float uAlpha, uTime, uLen, uFlow, uLit, uFocus, uFade, uRange, uMin, uClip, uGrow;
-uniform vec4 uGap, uGap2;
+uniform vec4 uGap, uGap2, uGap3;
 varying vec2 vUv;
 varying float vDepth;
 varying float vY;
@@ -62,10 +62,12 @@ void main() {
   }
   a *= clamp(1.0 - (vDepth - uFocus) / uRange, uMin, 1.0); // behind the focus plane: dimmer with depth
   // uGap (page y, down): fades out over [x, y], stays out to z, back in by w, where another scene draws its own trunk
-  // uGap2: a second such gap (the hero hand-over uses uGap, the Projects crown uGap2)
+  // uGap2: a second such gap (the hero hand-over uses uGap, the Projects crown uGap2,
+  // the About slides uGap3: they turn translucent as they fold, and no line may show through them)
   float Y = -vY;
   if (uGap.w > uGap.x) a *= 1.0 - smoothstep(uGap.x, uGap.y, Y) * (1.0 - smoothstep(uGap.z, uGap.w, Y));
   if (uGap2.w > uGap2.x) a *= 1.0 - smoothstep(uGap2.x, uGap2.y, Y) * (1.0 - smoothstep(uGap2.z, uGap2.w, Y));
+  if (uGap3.w > uGap3.x) a *= 1.0 - smoothstep(uGap3.x, uGap3.y, Y) * (1.0 - smoothstep(uGap3.z, uGap3.w, Y));
   gl_FragColor = vec4(c, a);
 }`
 
@@ -95,6 +97,7 @@ export function glow({ color, alpha, len = 1, flow = 0, range = 1100, min = 0.16
     uSeed: { value: 0 },
     uGap: { value: new THREE.Vector4() },
     uGap2: { value: new THREE.Vector4() },
+    uGap3: { value: new THREE.Vector4() },
   }
   const material = new THREE.ShaderMaterial({ uniforms: u, vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })
   return { material, u }

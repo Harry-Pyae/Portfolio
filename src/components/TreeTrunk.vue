@@ -1,7 +1,9 @@
 <script setup>
 import { ref, shallowRef, watch, onMounted, onBeforeUnmount } from 'vue'
-import TreeGL from './TreeGL.vue'
+import { later } from '../later.js'
 import { FIBRES, heroExit, litProject, pulseIn, exploreShown, grown, ease, flowDuration } from '../tree.js'
+
+const TreeGL = later(() => import('./TreeGL.vue'))
 
 /*
  * The one continuous tree below the hero. It starts exactly where the hero's fibres leave the stage
@@ -128,6 +130,7 @@ function measure() {
   // reach its top on the axis, give way to it there (gap) and take over again at its bottom
   const crownEl = page.querySelector('#projects [data-crown]')
   let gap = null
+  let deckGap = null // the stretch behind the About slides, left undrawn (a phone clips its slides beside the trunk)
   if (crownEl) {
     const top = off(crownEl, page)[1]
     const bot = top + crownEl.offsetHeight
@@ -167,6 +170,7 @@ function measure() {
     push(cx, bottom)
     const deck = at(page, '#about .deck')
     if (deck) push(cx, deck.y + deck.h + 60)
+    if (deck && !narrow) deckGap = [deck.y - 40, deck.y - 8, deck.y + deck.h + 8, deck.y + deck.h + 48]
   }
   const node = at(page, '[data-node="contact"]')
   const contactPort = port('contact')
@@ -423,11 +427,12 @@ function measure() {
     ],
     rings: rings.map((r) => ({ ...r, r: narrow ? 17 : 44 })),
     gap,
+    deckGap,
     roots: roots3d,
     lets: lets3d,
     rootBand: [rootTop, zb + 40],
   }
-  geo.value = { strands, kbranches: [...pbranches, ...kbranches], sbranches, roots, rootlets, tree3d }
+  geo.value = { strands, kbranches: [...pbranches, ...kbranches], sbranches, roots, rootlets, tree3d, mask: deckGap && `linear-gradient(#000 ${deckGap[0]}px, transparent ${deckGap[1]}px, transparent ${deckGap[2]}px, #000 ${deckGap[3]}px)` }
 }
 
 let raf = 0
@@ -455,7 +460,7 @@ watch(heroExit, schedule)
 <template>
   <div ref="root" class="tree-layer" aria-hidden="true">
 
-    <svg v-if="geo && !gl" class="tree-svg" :viewBox="`0 0 ${box.W} ${box.H}`" :width="box.W" :height="box.H">
+    <svg v-if="geo && !gl" class="tree-svg" :viewBox="`0 0 ${box.W} ${box.H}`" :width="box.W" :height="box.H" :style="{ maskImage: geo.mask }">
       <g class="fx-back">
         <path v-for="(s, i) in geo.strands" :key="i" :d="s.back" :style="{ strokeWidth: s.w, opacity: s.k }" />
       </g>
@@ -518,7 +523,7 @@ watch(heroExit, schedule)
 
     <!-- Light rising along the main strands, continuing the hero's dash pattern and timing.
          Its own layer, so the moving dashes never repaint the rest of the tree. -->
-    <svg v-if="geo && !gl" class="tree-svg flow-layer" :viewBox="`0 0 ${box.W} ${box.H}`" :width="box.W" :height="box.H">
+    <svg v-if="geo && !gl" class="tree-svg flow-layer" :viewBox="`0 0 ${box.W} ${box.H}`" :width="box.W" :height="box.H" :style="{ maskImage: geo.mask }">
       <path
         v-for="(s, k) in geo.strands.slice(0, 3)"
         :key="k"

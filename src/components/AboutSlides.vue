@@ -125,6 +125,7 @@ function go(k, moveFocus = false) {
 
 // ---- drag / swipe (horizontal only; vertical gestures scroll the page) ----
 let drag = null
+const dragging = ref(false)
 let swallow = false
 const rubber = (v) => {
   const over = v < 0 ? v : v > N - 1 ? v - (N - 1) : 0
@@ -141,6 +142,8 @@ function onMove(e) {
     if (Math.abs(dx) < 8) return
     if (Math.abs(e.clientY - drag.y) > Math.abs(dx)) return (drag = null)
     drag.moved = true
+    dragging.value = true
+    getSelection()?.removeAllRanges() // a swipe turns the slides, it never selects their text
     try {
       deck.value.setPointerCapture(e.pointerId)
     } catch {
@@ -159,6 +162,7 @@ function onMove(e) {
 }
 function onUp(e) {
   if (!drag || e.pointerId !== drag.id) return
+  dragging.value = false
   if (drag.moved) {
     if (performance.now() - drag.t > 80) vel = 0 // held still before letting go: no fling
     let k = Math.round(pos + vel * 0.2)
@@ -271,11 +275,12 @@ const openCert = (b) => {
     <div
       ref="deck"
       class="deck"
+      :class="{ dragging }"
       :style="{ height: `${height}px` }"
       @pointerdown="onDown"
       @pointermove="onMove"
       @pointerup="onUp"
-      @pointercancel="drag = null"
+      @pointercancel="onUp"
       @click.capture="onClickCapture"
       @keydown="onKey"
     >
@@ -519,6 +524,9 @@ const openCert = (b) => {
 .slide.active {
   border-color: color-mix(in srgb, var(--accent) 22%, var(--line-strong));
   user-select: text;
+}
+.deck.dragging .slide {
+  user-select: none;
 }
 @media (prefers-reduced-motion: reduce) {
   .slide {
@@ -1050,6 +1058,7 @@ button.ms-badge {
   .deck {
     --slide-w: calc(100% - 8px);
     margin-bottom: 64px; /* the arrows sit under the deck */
+    clip-path: inset(-100px -60px -100px 0); /* folding slides stop beside the trunk, never over it */
   }
   /* the rail becomes a header row above the content */
   .slide {

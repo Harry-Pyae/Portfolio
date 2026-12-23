@@ -70,6 +70,7 @@ function build() {
     if (fade) u.uGap.value.set(-1e6, -1e6 + 1, d.fadeIn[0], d.fadeIn[1])
     // the Projects crown's stretch, where its own trunk takes over (ProjectCrown)
     if (fade && d.gap) u.uGap2.value.set(...d.gap)
+    if (fade && d.deckGap) u.uGap3.value.set(...d.deckGap) // nothing behind the About slides
     disposables.push(geo, material)
     uniforms.push(u)
     group.add(new THREE.Mesh(geo, material))
