@@ -646,6 +646,17 @@ html, body { margin: 0; height: 100%; background: var(--base); overflow: hidden;
  .route-print figcaption{font-size:.65rem;}
  #miniChart {width:94px;top:calc(max(12px, env(safe-area-inset-top)) + 64px);}
 }
+/* Laptop windows (about 580 px tall): Drive and Autopilot stay on the first screen. */
+@media(max-height:700px) and (min-width:761px) {
+ .drive-cover {padding-block:16px;}
+ .drive-cover .drive-kicker {margin-bottom:4px;}
+ .drive-cover h2 {font-size:3.4rem;}
+ .drive-cover .drive-sub {margin-top:8px;font-size:.98rem;line-height:1.4;}
+ .drive-cover .seasons {margin-top:12px;}
+ .drive-cover .trip-conditions {margin-top:8px;}
+ .drive-cover .drive-ready {margin-top:10px;}
+ .drive-cover #titleForecast,.drive-cover .drive-keys {display:none;}
+}
 @media(max-height:510px) and (min-width:761px) {
  .drive-cover {align-items:flex-start;padding:22px;}
  .drive-cover .drive-sub,.drive-cover .drive-keys {display:none;}
