@@ -4,11 +4,18 @@ Check here before proposing something; don’t re-propose what was rejected.
 
 ## Open
 
+- Live demos for BloodCare and InternshipJP: they need a host for the Laravel and Spring Boot back ends and an account in your name. Options: a free tier that sleeps, a small paid server, or video only. Recommendation: BloodCare first, on a small paid server, so a visitor never meets a sleeping demo.
+- Quotes from people you worked with: needs real people and their permission. Recommendation: ask one IGNIS teammate and one teacher for two sentences each.
+- Public history clean-up: approved 2026-12-22, still not done; needs a force-push that you run yourself.
+
 
 ## Settled
 
 One line each, dated.
 
+- 2026-12-23: The hero photo is 148 px on short laptop windows (it had been cut to 88); the tour link sits beside it so the buttons still fit (owner: photo too small).
+- 2026-12-23: The trunk is not drawn behind the About slides on large screens, and folding slides stop beside it on phones: no blue line through them (owner).
+- 2026-12-23: Projects have real addresses (/project/<id>); old #/project/<id> links keep working.
 - 2026-12-22: CV: "Open to internships and remote work." closes the Summary (owner).
 - 2026-12-22: CV: English shows 4 of 5 dots; phone number shown in international form (owner).
 - 2026-12-22: CV: IGNIS says 332 automated tests (full suite run at 2ca3380: 332 passed, 22 skipped), replacing 280. LinkedIn moved to the header, Find me online removed (owner).
