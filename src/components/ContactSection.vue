@@ -216,7 +216,9 @@ async function copy(text) {
   align-items: baseline;
   margin: 14px 0 0;
   color: var(--ink);
+  font-size: 15px;
   font-weight: 500;
+  text-wrap: balance;
 }
 .avail::before {
   content: '';

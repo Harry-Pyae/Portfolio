@@ -66,31 +66,32 @@ import { profile } from '../content/profile.js'
   flex-direction: column;
   align-items: flex-start;
   min-width: 0;
+  padding-left: 18px; /* the mark hangs here, so both lines of text start on one edge */
 }
-/* availability: a link to Contact, with the site's one small gold mark */
+/* availability: a link to Contact, with the site's one small gold mark. No underline: on a phone it takes
+   two lines, balanced so no word is left alone */
 .avail {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
+  position: relative;
+  padding: 12px 0; /* tap height */
   color: var(--ink);
-  font: 500 15px/1.3 var(--font-body);
-  text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, var(--accent) 55%, transparent);
-  text-underline-offset: 5px;
-  transition: text-decoration-color 0.2s ease;
+  font: 500 15px/1.4 var(--font-body);
+  text-decoration: none;
+  text-wrap: balance;
+  transition: color 0.2s ease;
 }
 .avail::before {
   content: '';
-  flex: none;
+  position: absolute;
+  top: calc(12px + 0.7em - 4px); /* the middle of the first line */
+  left: -18px;
   width: 8px;
   height: 8px;
-  margin-right: 10px;
   border-radius: 50%;
   background: var(--accent);
 }
 @media (hover: hover) and (pointer: fine) {
   .avail:hover {
-    text-decoration-color: var(--accent);
+    color: var(--accent);
   }
 }
 .portrait {
@@ -221,6 +222,20 @@ import { profile } from '../content/profile.js'
   }
   .placeholder {
     font-size: 46px;
+  }
+}
+/* phones: the main action across the top, the other two sharing the row under it */
+@media (max-width: 480px) {
+  .actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .actions .btn {
+    justify-content: center;
+    padding-inline: 0;
+  }
+  .btn--primary {
+    grid-column: 1 / -1;
   }
 }
 /* short desktop windows (a laptop at 150% scaling): the buttons stay on the first screen */
