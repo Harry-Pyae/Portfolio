@@ -23,7 +23,8 @@ defineEmits(['open'])
     @click="$emit('open')"
   >
     <img v-if="cover && project.image" class="cover" :src="`/projects/${project.id}/cover.webp`" alt="" width="640" height="400" loading="lazy" decoding="async" />
-    <ProjectArt :project="project" glyph class="sym" />
+    <!-- the symbol stands in for a picture; beside one it would only narrow the text -->
+    <ProjectArt v-else :project="project" glyph class="sym" />
     <span class="body">
       <span class="title">{{ project.title }}<span v-if="project.flagship" class="flag">Flagship</span></span>
       <span :id="`${idPrefix}-${project.id}-desc`" class="desc">{{ project.tagline }}</span>
@@ -46,7 +47,7 @@ defineEmits(['open'])
   column-gap: 12px;
   align-items: start;
   width: 100%;
-  padding: 13px 14px 14px;
+  padding: var(--py, 13px) var(--px, 14px) 14px;
   border: 1px solid var(--line-strong);
   border-radius: var(--r-card);
   background: color-mix(in srgb, var(--surface) 97%, transparent); /* strands behind never show through text */
@@ -111,30 +112,44 @@ defineEmits(['open'])
 .cover {
   grid-column: 1 / -1;
   display: block;
-  width: calc(100% + 28px);
+  width: calc(100% + 2 * var(--px, 14px));
   height: var(--cover-h, auto);
-  margin: -13px -14px 13px;
+  margin: calc(-1 * var(--py, 13px)) calc(-1 * var(--px, 14px)) 12px;
   aspect-ratio: 16 / 9;
   border-bottom: 1px solid var(--line-strong);
   border-radius: calc(var(--r-card) - 1px) calc(var(--r-card) - 1px) 0 0;
   background: var(--surface-2);
   object-fit: cover;
   object-position: top;
+  filter: brightness(0.84); /* white screens don't glare out of the night; the lit card's shows in full */
+  transition: filter 0.25s ease;
+}
+.flagship .cover {
+  object-position: 0 26%; /* past its toolbar, to its headline */
+}
+.node.lit .cover,
+.node:focus-visible .cover {
+  filter: none;
+}
+@media (hover: hover) {
+  .node:hover .cover {
+    filter: none;
+  }
 }
 .covered {
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
 }
 .covered .arrow {
   top: auto;
-  right: 12px;
-  grid-area: 2 / 2;
+  grid-area: 2 / 1;
   position: relative;
   right: -2px;
   margin-top: 2px;
   justify-self: end;
 }
 .covered .body {
-  grid-area: 2 / 2;
+  grid-area: 2 / 1;
 }
 .sym {
   width: 32px;

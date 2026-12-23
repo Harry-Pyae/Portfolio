@@ -53,6 +53,7 @@ watch(shown, (v) => v && (exploreShown.value = true), { immediate: true })
           @focusout="blurLight"
         >
           <ProjectNode
+            cover
             :project="p"
             id-prefix="explore"
             :port="narrow || i ? 'left' : 'right'"

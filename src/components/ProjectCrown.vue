@@ -259,14 +259,17 @@ function measure() {
   if (!stage.value) return
   W = stage.value.clientWidth
   cx = W / 2
-  // the cards: one row along the bottom, every card the same width but the flagship's (sized for the largest branch)
-  const most = Math.max(...groups.map((g) => g.items.length))
-  const share = Math.max(...groups.map((g) => g.items.length + (g.items.some((p) => p.flagship) ? LEAD - 1 : 0)))
-  const cw = Math.max(160, Math.min(272, (W - 64 - 14 * (most - 1)) / share))
-  stage.value.style.setProperty('--card-w', `${Math.floor(cw)}px`)
+  // the cards: one row along the bottom, each branch's as wide as its own number allows (the flagship's wider),
+  // inside the page's side margins, where the music button floats
+  stage.value.querySelectorAll('.set').forEach((el, i) => {
+    const { items } = groups[i]
+    const share = items.length + (items.some((p) => p.flagship) ? LEAD - 1 : 0)
+    const cw = Math.max(150, Math.min(272, (W - 156 - 14 * (items.length - 1)) / share))
+    el.style.setProperty('--card-w', `${Math.floor(cw)}px`)
+  })
   const setH = Math.max(...[...stage.value.querySelectorAll('.set-in')].map((el) => el.offsetHeight))
   // the crown above them, compact: its far branches' tips near the top, the front one's just over the cards
-  const crownH = Math.round(Math.min(340, Math.max(230, innerHeight * 0.45)))
+  const crownH = Math.round(Math.min(340, Math.max(230, innerHeight * (innerHeight > 720 ? 0.45 : 0.39))))
   // the turn control sits between the crown and the cards
   const TURN = 50
   H = crownH + TURN + setH + 24
@@ -796,29 +799,14 @@ watch(openProject, (p) => !p && kick())
   --cover-h: calc(var(--card-w) * 0.52);
   height: 100%;
 }
-/* narrow windows: the cards are slim, so the symbol gives its place to the title */
-@media (max-width: 1180px) {
-  .set :deep(.covered) {
-    grid-template-columns: 0 minmax(0, 1fr);
-    column-gap: 0;
-  }
-  .set :deep(.sym) {
-    display: none;
-  }
-}
 @media (max-height: 720px) {
   .set :deep(.node) {
-    --cover-h: calc(var(--card-w) * 0.4);
+    --cover-h: calc(var(--card-w) * 0.38);
   }
   .set :deep(.desc) {
-    -webkit-line-clamp: 2 !important;
+    font-size: 13.5px;
+    line-height: 1.45;
   }
-}
-.set :deep(.desc) {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
 }
 /* a set comes forward as its branch arrives, each card a beat after the last; the one leaving fades
    out quicker, softened by a little blur so the two never read as a hard swap */

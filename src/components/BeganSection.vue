@@ -36,7 +36,7 @@ const { classes, reveal } = useSection(root)
         @focusin="focusLight($event, p.id)"
         @focusout="blurLight"
       >
-        <ProjectNode :project="p" id-prefix="began" :port="narrow || i % 2 ? 'left' : 'right'" :lit="litProject === p.id" @open="showProject(p)" />
+        <ProjectNode cover :project="p" id-prefix="began" :port="narrow || i % 2 ? 'left' : 'right'" :lit="litProject === p.id" @open="showProject(p)" />
       </li>
     </ol>
   </section>
@@ -78,7 +78,8 @@ const { classes, reveal } = useSection(root)
 }
 /* Quieter than recent work, still clearly openable. */
 .card :deep(.node) {
-  padding: 11px 12px 12px;
+  --py: 11px;
+  --px: 12px;
   box-shadow: none;
 }
 .card :deep(.title) {
