@@ -4,11 +4,21 @@ import { profile } from '../content/profile.js'
 
 <template>
   <div class="intro">
+    <div class="top">
     <div class="portrait">
       <img v-if="profile.portrait" :src="profile.portrait" :alt="`Portrait of ${profile.name}`" width="148" height="148" />
       <span v-else class="placeholder" role="img" :aria-label="`Portrait placeholder for ${profile.name}`">
         {{ profile.monogram }}
       </span>
+    </div>
+      <!-- beside the photo: what I am open to, and the film -->
+      <div class="aside">
+      <a v-if="profile.availability" class="avail" href="#contact">{{ profile.availability }}</a>
+      <!-- the film of this portfolio (YouTube): styled like the site's other text links -->
+      <a v-if="profile.film" class="film" :href="profile.film.href" target="_blank" rel="noopener">
+        <span class="film-label">{{ profile.film.label }}</span><svg class="ext" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M5 11L11 5M6 5h5v5" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" /></svg><span class="sr-only">: a 1-minute video on YouTube (opens in a new tab)</span>
+      </a>
+      </div>
     </div>
     <h1 id="hero-name" class="name">{{ profile.name }}</h1>
     <p class="title">{{ profile.title }}</p>
@@ -32,10 +42,6 @@ import { profile } from '../content/profile.js'
         <span class="sr-only">(PDF)</span>
       </a>
       <a class="btn" href="#contact">Get in Touch</a>
-      <!-- the film of this portfolio (YouTube): a third, quieter action, styled like the site's other text links -->
-      <a v-if="profile.film" class="film" :href="profile.film.href" target="_blank" rel="noopener">
-        <span class="film-label">{{ profile.film.label }}</span><svg class="ext" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M5 11L11 5M6 5h5v5" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" /></svg><span class="sr-only">: a 1-minute video on YouTube (opens in a new tab)</span>
-      </a>
     </div>
   </div>
 </template>
@@ -47,10 +53,50 @@ import { profile } from '../content/profile.js'
   min-width: 0;
   padding: clamp(24px, 4vh, 48px) 0;
 }
+.top {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  margin-bottom: 32px;
+}
+/* beside the photo, wrapping its text there rather than dropping below it */
+.aside {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+/* availability: a link to Contact, with the site's one small gold mark */
+.avail {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--ink);
+  font: 500 15px/1.3 var(--font-body);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  text-underline-offset: 5px;
+  transition: text-decoration-color 0.2s ease;
+}
+.avail::before {
+  content: '';
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-right: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+@media (hover: hover) and (pointer: fine) {
+  .avail:hover {
+    text-decoration-color: var(--accent);
+  }
+}
 .portrait {
   width: 160px;
   height: 160px;
-  margin-bottom: 32px;
+  flex: none;
   padding: 4px;
   border: 1px solid var(--line-strong);
   border-radius: 50%;
@@ -111,7 +157,7 @@ import { profile } from '../content/profile.js'
   background: var(--accent);
   vertical-align: 2px;
 }
-/* The third action: no button chrome, the same quiet underline as the site's other text links. */
+/* No button chrome, the same quiet underline as the site's other text links. */
 .film {
   display: inline-flex;
   align-items: center;
@@ -169,10 +215,53 @@ import { profile } from '../content/profile.js'
   .portrait {
     width: 124px;
     height: 124px;
+  }
+  .top {
     margin-bottom: 24px;
   }
   .placeholder {
     font-size: 46px;
+  }
+}
+/* short desktop windows (a laptop at 150% scaling): the buttons stay on the first screen */
+@media (min-width: 861px) and (max-height: 720px) {
+  .intro {
+    padding: 12px 0;
+  }
+  .portrait {
+    width: 148px;
+    height: 148px;
+  }
+  .placeholder {
+    font-size: 54px;
+  }
+  .top {
+    margin-bottom: 14px;
+  }
+  .name {
+    font-size: clamp(40px, 4.4vw, 58px);
+  }
+  .title {
+    margin-top: 10px;
+  }
+  .lede {
+    max-width: 54ch;
+    margin-top: 10px;
+    font-size: 16px;
+    line-height: 1.55;
+  }
+  .stack {
+    margin-top: 14px;
+  }
+  .actions {
+    gap: 8px;
+    margin-top: 18px;
+  }
+  .actions .btn {
+    gap: 7px;
+    padding-inline: 13px; /* the three stay on one row */
+    font-size: 14.5px;
+    white-space: nowrap;
   }
 }
 </style>

@@ -1,12 +1,27 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
 import { sound, toggleSound } from '../audio.js'
 
 // The music control: one round button that turns the theme on and off, floating in the bottom-right
 // corner, or `inline` in a toolbar (where a floating one would cover text). Level bars while it plays,
 // a note when it's off.
-defineProps({ inline: { type: Boolean, default: false } })
+const props = defineProps({ inline: { type: Boolean, default: false } })
 const on = computed(() => sound.state === 'playing')
+
+// On phones the floating button would sit on the text being read: it steps aside while the visitor scrolls
+// down and returns on the way up (and always at the top).
+const away = ref(false)
+const phone = matchMedia('(max-width: 860px)')
+let lastY = 0
+function onScroll() {
+  const y = scrollY
+  if (!phone.matches || y < 200) away.value = false
+  else if (Math.abs(y - lastY) < 6) return
+  else away.value = y > lastY
+  lastY = y
+}
+onMounted(() => props.inline || addEventListener('scroll', onScroll, { passive: true }))
+onBeforeUnmount(() => removeEventListener('scroll', onScroll))
 </script>
 
 <template>
@@ -14,7 +29,7 @@ const on = computed(() => sound.state === 'playing')
     v-if="sound.state !== 'idle' && sound.state !== 'unavailable'"
     type="button"
     class="music"
-    :class="{ on, inline }"
+    :class="{ on, inline, away }"
     :aria-pressed="on"
     aria-label="Theme music"
     :title="on ? 'Turn music off' : 'Turn music on'"
@@ -52,7 +67,14 @@ const on = computed(() => sound.state === 'playing')
   transition:
     color 0.2s ease,
     border-color 0.2s ease,
+    opacity 0.2s ease,
+    visibility 0.2s,
     transform 0.16s cubic-bezier(0.23, 1, 0.32, 1);
+}
+.music.away {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(8px);
 }
 .music.inline {
   position: static;

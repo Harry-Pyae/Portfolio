@@ -17,6 +17,19 @@ const icon = (label) => ICONS[label.toLowerCase()] ?? 'M8 12l4-4M7 9.5L5.5 11a2.
 // Only channels with a real link are shown.
 const channels = profile.contact.filter((c) => c.href)
 
+// Copy the email address: for visitors whose mailto: opens nothing. The button says what happened.
+const copied = ref('')
+let copyTimer = 0
+async function copy(text) {
+  clearTimeout(copyTimer)
+  try {
+    await navigator.clipboard.writeText(text)
+    copied.value = 'Copied'
+  } catch {
+    copied.value = 'Not copied'
+  }
+  copyTimer = setTimeout(() => (copied.value = ''), 2000)
+}
 </script>
 
 <template>
@@ -46,6 +59,7 @@ const channels = profile.contact.filter((c) => c.href)
         <p class="lede rv" style="--d: 2">
           {{ profile.contactLede }}
         </p>
+        <p v-if="profile.availability" class="avail rv" style="--d: 2">{{ profile.availability }}</p>
         <ul class="channels rv" style="--d: 3">
           <li v-for="c in channels" :key="c.label">
             <a
@@ -56,9 +70,13 @@ const channels = profile.contact.filter((c) => c.href)
             >
               <svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><path :d="icon(c.label)" /></svg>
               <span class="name">{{ c.label }}</span>
-              <span class="value">{{ c.text || c.href.replace(/^mailto:/, '') }}</span>
+              <!-- a narrow phone may break the address, but only before its @ -->
+              <span class="value"><template v-for="(part, i) in c.text.split(/(?=@)/)" :key="i"><wbr v-if="i" />{{ part }}</template></span>
               <span v-if="c.href.startsWith('http')" class="sr-only">(opens in a new tab)</span>
             </a>
+            <button v-if="c.href.startsWith('mailto:')" type="button" class="copy" aria-label="Copy email address" @click="copy(c.text)">
+              <span aria-live="polite">{{ copied || 'Copy' }}</span>
+            </button>
           </li>
         </ul>
       </div>
@@ -193,8 +211,50 @@ const channels = profile.contact.filter((c) => c.href)
   padding: 0;
   list-style: none;
 }
+.avail {
+  display: flex;
+  align-items: baseline;
+  margin: 14px 0 0;
+  color: var(--ink);
+  font-weight: 500;
+}
+.avail::before {
+  content: '';
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-right: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+  transform: translateY(-1px);
+}
 .channels li {
   display: flex;
+  gap: 8px;
+}
+.copy {
+  flex: none;
+  min-width: 68px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-ctl);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font: 500 14px/1 var(--font-body);
+  cursor: pointer;
+  transition:
+    color 0.2s ease,
+    border-color 0.2s ease,
+    transform 0.14s var(--ease-out);
+}
+.copy:active {
+  transform: scale(0.97);
+}
+@media (hover: hover) and (pointer: fine) {
+  .copy:hover {
+    color: var(--ink);
+    border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+  }
 }
 .channel {
   display: grid;
@@ -254,6 +314,29 @@ a.channel:active {
   .signal {
     display: none;
   }
+}
+/* phones: the address goes under its name, in full */
+@media (max-width: 560px) {
+  .contact {
+    padding: 28px 16px;
+  }
+  .channel {
+    grid-template-columns: 20px minmax(0, 1fr);
+    gap: 3px 12px;
+    padding: 11px 12px;
+  }
+  .ico {
+    grid-row: span 2;
+  }
+  .value {
+    grid-column: 2;
+    font-size: 14px;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 860px) {
   .body h2 > .tree-port {
     display: block;
   }
