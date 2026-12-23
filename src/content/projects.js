@@ -39,8 +39,10 @@ export const featured = ['ignis', 'bloodcare', 'coastline', 'internshipjp', 'cla
 //   suite         id of the suite an app belongs to (see `suites`)
 //   ledger        optional honest self-assessment in the details: { skills: [...], gaps: [...] }
 //   sim           true on RetainIQ: its campaign simulator runs in the details (RetainSim.vue)
+//   deep          optional closer look in the details: { flow: [[part, what it does]], decision: [title, text],
+//                 result: [title, text] }, each from the project's own docs or test runs
 //   links.demoLabel  optional text for the demo button (default 'Live demo')
-const shots = (id, n) => Array.from({ length: n }, (_, i) => `projects/${id}/${i + 1}.jpg`)
+const shots = (id, n) => Array.from({ length: n }, (_, i) => `/projects/${id}/${i + 1}.jpg`)
 
 export const projects = [
   {
@@ -49,10 +51,10 @@ export const projects = [
     title: 'BloodCare',
     category: 'Recent projects',
     year: 2026,
-    icon: 'projects/bloodcare/icon.svg',
-    image: 'projects/bloodcare/2.jpg',
+    icon: '/projects/bloodcare/icon.svg',
+    image: '/projects/bloodcare/2.jpg',
     gallery: shots('bloodcare', 5),
-    video: 'projects/bloodcare/reel.mp4',
+    video: '/projects/bloodcare/reel.mp4',
     tagline: 'Blood donation cards, stock and hospital requests, traceable end to end by QR.',
     problem:
       'A national blood service needs donors, staff, the laboratory and hospitals in one system, with every unit of blood traceable from donation to transfusion.',
@@ -64,6 +66,19 @@ export const projects = [
       'Live inventory by blood group, donation cards and CSV reports with a full audit history',
       'English and Myanmar, light and dark themes, Docker for local setup',
     ],
+    deep: {
+      flow: [
+        ['Four Vue workspaces', 'the donor site, staff, laboratory and hospital screens, plus the QR trace pages.'],
+        ['One Laravel API', 'one session cookie for every workspace; every rule a screen shows is enforced here.'],
+        ['Actions', 'receiving, allocating and dispatching a unit each run in a transaction with row locks.'],
+        ['MySQL', 'donors, units, requests and the audit history.'],
+      ],
+      decision: [
+        'Printed QR codes never change address',
+        'A donation card lasts five years, so its code has to outlive any change of website host. The code keeps the API’s own address, which redirects to the trace page wherever the site lives by then.',
+      ],
+      result: ['372 backend and 396 frontend tests', 'The size of the two suites on 29 September 2026. They cover the QR links and the first-expiry-first-out rule, among others.'],
+    },
     contribution: 'Own project idea; product design and full-stack build across the Vue front end and the Laravel API.',
     context: null,
     stack: ['Vue 3', 'Vuetify', 'Laravel 13', 'PHP 8.4', 'MySQL 8.4', 'Docker', 'vue-i18n'],
@@ -76,10 +91,10 @@ export const projects = [
     title: 'InternshipJP',
     category: 'Recent projects',
     year: 2026,
-    icon: 'projects/internshipjp/icon.svg',
-    image: 'projects/internshipjp/1.jpg',
+    icon: '/projects/internshipjp/icon.svg',
+    image: '/projects/internshipjp/1.jpg',
     gallery: shots('internshipjp', 5),
-    video: 'projects/internshipjp/reel.mp4',
+    video: '/projects/internshipjp/reel.mp4',
     tagline: 'Internships matched on verified skills, in English and Myanmar.',
     problem:
       'Matching students to internships only works if employers can trust the skills shown and every score explains itself, for a bilingual audience.',
@@ -103,10 +118,10 @@ export const projects = [
     category: 'Hackathon projects',
     flagship: true,
     year: 2026,
-    icon: 'projects/ignis/icon.png',
-    image: 'projects/ignis/1.jpg',
+    icon: '/projects/ignis/icon.png',
+    image: '/projects/ignis/1.jpg',
     gallery: shots('ignis', 4),
-    video: 'projects/ignis/reel.mp4',
+    video: '/projects/ignis/reel.mp4',
     tagline: 'Matches a spacecraft fire scenario to verified NASA microgravity experiments, and refuses to guess.',
     problem:
       'Fire behaves differently in microgravity, and the evidence is spread across decades of NASA reports. Mission planners need what was actually observed, and an honest line where the evidence stops.',
@@ -118,6 +133,20 @@ export const projects = [
       ['Evidence Map and Gap Radar', 'runs plotted by oxygen and airflow, with untested regions marked rather than guessed.'],
       ['Open dataset', 'JSON and CSV export, and tests that compare every published value with its NASA source.'],
     ],
+    deep: {
+      flow: [
+        ['Scenario', 'a mission described in plain words; a language model only turns it into conditions.'],
+        ['Matching engine', 'fixed rules, no model: picks eligible runs from the human-verified catalog.'],
+        ['Draft Brief', 'the model writes claims, each naming the record, field, value and unit it relies on.'],
+        ['Validator', 'the server compares every reference with the cited record and withholds what disagrees.'],
+        ['Mission Brief', 'accepted claims with their NASA quotes, and the gaps marked as gaps.'],
+      ],
+      decision: [
+        'What to say when nothing matches',
+        'A curated catalog cannot prove that NASA never tested something. So a gap reads “No matching verified evidence in the current IGNIS catalog”, never “what NASA has never tested”.',
+      ],
+      result: ['332 automated tests passed', 'The full run on 22 December 2026, with 22 skipped. One test compares the catalog’s values with their recorded NASA source values. The checks do not prove a free-form interpretation right, so that text is labelled as interpretation.'],
+    },
     contribution:
       'Team lead: the matching engine, API and data contracts, deployment and merges, directing an AI coding assistant and reviewing every change.',
     context:
@@ -129,7 +158,7 @@ export const projects = [
         ['The record:', 'its verified card, quoting the NASA report, says 5 cm/s.'],
         ['The result:', 'IGNIS withholds the claim and shows the source row instead of passing it on.'],
       ],
-      image: 'projects/ignis/4.jpg',
+      image: '/projects/ignis/4.jpg',
       alt: 'IGNIS 60-second case: the claim that GMT96-T8 ran at 10 cm/s is marked WITHHELD; the cited card says 5 cm/s, with the source table row highlighted.',
       technical:
         'The check is deterministic: the server compares each value in a claim with the value on the verified card it cites, and withholds any claim that does not match. Every Brief passes the same check before it is shown. No AI decides the result: the language models only turn a typed scenario into fields the user confirms and narrate the retrieved evidence.',
@@ -145,11 +174,11 @@ export const projects = [
     title: 'FlavourWave',
     category: 'Hackathon projects',
     year: 2023,
-    icon: 'projects/flavourwave/icon.png',
-    image: 'projects/flavourwave/1.jpg',
-    gallery: ['projects/flavourwave/1.jpg', 'projects/flavourwave/3.jpg', 'projects/flavourwave/4.jpg'], // 2.jpg (a map pin with coordinates and a blurred teammate avatar) left out
+    icon: '/projects/flavourwave/icon.png',
+    image: '/projects/flavourwave/1.jpg',
+    gallery: ['/projects/flavourwave/1.jpg', '/projects/flavourwave/3.jpg', '/projects/flavourwave/4.jpg'], // 2.jpg (a map pin with coordinates and a blurred teammate avatar) left out
     videoNote: 'Composed from the repository’s own screenshots, not a recording of the running app.',
-    video: 'projects/flavourwave/reel.mp4',
+    video: '/projects/flavourwave/reel.mp4',
     tagline: 'A drinks storefront with Stripe pre-orders and a delivery-tracking back office.',
     problem: 'Connect a consumer storefront to the operations behind it, from pre-order and payment to production, stock and delivery.',
     solution:
@@ -172,11 +201,11 @@ export const projects = [
     category: 'Hackathon projects',
     year: 2026,
     icon: null,
-    image: 'projects/clickwise/2.jpg',
+    image: '/projects/clickwise/2.jpg',
     gallery: shots('clickwise', 5),
     videoNote: 'Detection screenshots show the app’s demo mode with sample results.',
     limitation: 'A hackathon prototype: live text detection is currently unavailable because its Supabase backend is inactive.',
-    video: 'projects/clickwise/reel.mp4',
+    video: '/projects/clickwise/reel.mp4',
     tagline: 'Detect AI-generated text, images and audio, with scores that explain themselves.',
     problem: 'People need a clear read on whether text, images or audio were AI-generated, not a single opaque percentage.',
     solution:
@@ -198,10 +227,10 @@ export const projects = [
     title: 'AstroCare AI',
     category: 'Hackathon projects',
     year: 2026,
-    icon: 'projects/astrocare/icon.png',
-    image: 'projects/astrocare/2.jpg',
+    icon: '/projects/astrocare/icon.png',
+    image: '/projects/astrocare/2.jpg',
     gallery: shots('astrocare', 4),
-    video: 'projects/astrocare/reel.mp4',
+    video: '/projects/astrocare/reel.mp4',
     tagline: 'Astronaut health trends measured against each crew member’s own baseline.',
     problem: 'Surface meaningful health changes for crew without alarming them or pretending to diagnose, even when data is missing or stale.',
     solution:
@@ -223,9 +252,9 @@ export const projects = [
     category: 'Hackathon projects',
     year: 2026,
     icon: null,
-    image: 'projects/chatledger/2.jpg',
+    image: '/projects/chatledger/2.jpg',
     gallery: shots('chatledger', 2),
-    video: 'projects/chatledger/reel.mp4',
+    video: '/projects/chatledger/reel.mp4',
     tagline: 'Turns messy Messenger and Viber sales chats into a clean order book.',
     problem: 'Small Myanmar businesses take orders in informal, mixed Burmese and English chats that are hard to turn into a reliable record of sales and unpaid amounts.',
     solution:
@@ -249,7 +278,7 @@ export const projects = [
     status: 'In development',
     year: 2026,
     icon: null,
-    image: 'projects/coastline/1.jpg',
+    image: '/projects/coastline/1.jpg',
     gallery: shots('coastline', 6),
     videoNote: 'Screenshots of the game running in the browser, with its controls hidden: the bridge over Skerry Sound, Bandstand Green, Cloud Post in winter, and Fairfield: the Glasshouse arcade, the Lantern Market at night and the view from the big wheel.',
     tagline: 'Drive the Caldera Circuit across Skerry Sound, over a mountain pass and home by the harbour.',
@@ -273,6 +302,19 @@ export const projects = [
       ['Sound from code', 'optional island sounds, synthesised with no samples: up to eight voices at once, placed left or right and faded by distance, with an echo in the tunnel. The car radio plays its own station.'],
       ['Tested without a browser', 'Node runs the real game against a stub renderer: a layout audit, full autopilot laps both ways, and every parking bay and activity.'],
     ],
+    deep: {
+      flow: [
+        ['Route data', 'the whole map is plain data: roads, streets and terrain outlines.'],
+        ['Sampled curves', 'a point every half metre, so everything has a distance along the road and across it.'],
+        ['Simulation', 'your car, the autopilot and the traffic all drive in those coordinates.'],
+        ['Renderer', 'instanced scenery and custom shaders, at one of three quality tiers.'],
+      ],
+      decision: [
+        'Quality only ever steps down',
+        'The game guesses a tier from the device and lowers it when frames run slow. It never raises it again, because switching back and forth would flicker. The cost: a game that has stepped down stays there.',
+      ],
+      result: ['880 s out, 810 s back, no crashes', 'The autopilot’s laps in game time, from the test run on 23 December 2026. The same run parked in all 29 bays and got back into the car at each one.'],
+    },
     ledger: {
       skills: ['3D scene design', 'GLSL shaders', 'Planar reflections', 'Instancing', 'Inverse kinematics', 'Traffic AI', 'Web Audio synthesis', 'Adaptive quality', 'Headless tests'],
       gaps: [
@@ -294,7 +336,7 @@ export const projects = [
     category: 'Beyond the web',
     year: 2026,
     icon: null,
-    image: 'projects/retainiq/1.jpg',
+    image: '/projects/retainiq/1.jpg',
     gallery: shots('retainiq', 4),
     videoNote: 'The project’s own interactive site and notebook charts. Financial figures are simulations under stated assumptions.',
     tagline: 'A churn model turned into a budget decision: contact a customer only when saving them pays.',
@@ -322,11 +364,11 @@ export const projects = [
     title: 'MyMedia',
     category: 'Earlier work',
     year: 2022,
-    icon: 'projects/mymedia/icon.png',
-    image: 'projects/mymedia/1.jpg',
+    icon: '/projects/mymedia/icon.png',
+    image: '/projects/mymedia/1.jpg',
     gallery: shots('mymedia', 3),
     videoNote: 'Walkthrough uses sample categories and posts.',
-    video: 'projects/mymedia/reel.mp4',
+    video: '/projects/mymedia/reel.mp4',
     tagline: 'A news and media admin with categories, posts and trending stats.',
     problem: 'Separate content management from reading: a dashboard for editors and a public API for a single-page client.',
     solution:
@@ -348,10 +390,10 @@ export const projects = [
     category: 'Earlier work',
     year: 2022,
     icon: null,
-    image: 'projects/pizza/1.jpg',
+    image: '/projects/pizza/1.jpg',
     gallery: shots('pizza', 5),
     videoNote: 'Walkthrough uses a sample menu with generated pizza images.',
-    video: 'projects/pizza/reel.mp4',
+    video: '/projects/pizza/reel.mp4',
     tagline: 'Browse pizzas, fill a cart and order, with an admin to run the shop.',
     problem: 'Serve customers and shop admins from one app, and keep the cart and ordering responsive without full page reloads.',
     solution:
@@ -373,10 +415,10 @@ export const projects = [
     suite: 'clarifile',
     status: 'In development',
     year: 2026,
-    icon: 'projects/classifile/icon.svg',
-    image: 'projects/classifile/1.jpg',
+    icon: '/projects/classifile/icon.svg',
+    image: '/projects/classifile/1.jpg',
     gallery: shots('classifile', 4),
-    video: 'projects/classifile/reel.mp4',
+    video: '/projects/classifile/reel.mp4',
     tagline: 'Sorts documents by their content: files a copy when sure, asks when not, and learns from the answers.',
     problem:
       'Sorting folders of mixed documents takes time, and an automatic sorter only helps if it knows when to ask and never loses or alters the originals.',
@@ -403,10 +445,10 @@ export const projects = [
     suite: 'clarifile',
     status: 'Release candidate',
     year: 2026,
-    icon: 'projects/summarease/icon.svg',
-    image: 'projects/summarease/1.jpg',
+    icon: '/projects/summarease/icon.svg',
+    image: '/projects/summarease/1.jpg',
     gallery: shots('summarease', 4),
-    video: 'projects/summarease/reel.mp4',
+    video: '/projects/summarease/reel.mp4',
     tagline: 'Summarizes documents, pasted text and photos offline, at the level of detail you choose, with every line linked to its source.',
     problem: 'A long document needs a quick read you can trust, so every line of a summary should lead back to where it came from.',
     solution:
@@ -434,10 +476,10 @@ export const projects = [
     category: 'Where it began',
     year: 2022,
     icon: null,
-    image: 'projects/fhcp/1.jpg',
+    image: '/projects/fhcp/1.jpg',
     gallery: shots('fhcp', 4),
     videoNote: 'Presentation copy: the original film and series images are replaced with generated artwork.',
-    video: 'projects/fhcp/reel.mp4',
+    video: '/projects/fhcp/reel.mp4',
     tagline: 'My first HTML and CSS page: a one-page fan site for the series Supernatural.',
     highlights: [
       'Hand-written HTML and CSS, no JavaScript',
@@ -455,11 +497,11 @@ export const projects = [
     title: 'CineMagicHub',
     category: 'Where it began',
     year: 2023,
-    icon: 'projects/cinemagichub/icon.png',
-    image: 'projects/cinemagichub/1.jpg',
+    icon: '/projects/cinemagichub/icon.png',
+    image: '/projects/cinemagichub/1.jpg',
     gallery: shots('cinemagichub', 4),
     videoNote: 'Presentation copy: the original film images are replaced with generated artwork.',
-    video: 'projects/cinemagichub/reel.mp4',
+    video: '/projects/cinemagichub/reel.mp4',
     tagline: 'An early movie-themed landing page with dropdown menus and hover effects.',
     highlights: [
       'Bootstrap 4 navbar with Movies and Guest dropdowns',
@@ -483,7 +525,7 @@ export const suites = [
     category: 'In development',
     kind: 'Desktop suite',
     status: 'In development',
-    icon: 'projects/clarifile/icon.svg',
+    icon: '/projects/clarifile/icon.svg',
     tagline: 'Companion desktop tools for organizing documents and creating source-linked summaries.',
     apps: ['classifile', 'summarease'],
     integration: {

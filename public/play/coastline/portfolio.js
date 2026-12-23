@@ -17,7 +17,7 @@ x.title = 'Back to the project'
 x.innerHTML =
   '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none" /></svg>'
 x.addEventListener('click', () =>
-  framed ? parent.postMessage({ type: 'coastline:exit' }, location.origin) : location.assign('/#/project/coastline'),
+  framed ? parent.postMessage({ type: 'coastline:exit' }, location.origin) : location.assign('/project/coastline'),
 )
 game.append(x)
 const css = document.createElement('style')

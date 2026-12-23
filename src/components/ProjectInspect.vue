@@ -6,9 +6,11 @@ import { suites, appsOf, story, caseStudyOf, kindOf, highlightsOf, inspectable, 
 import { soundTo, hushSound } from '../audio.js'
 import ProjectArt from './ProjectArt.vue'
 import MusicPill from './MusicPill.vue'
-import InspectTree from './InspectTree.vue'
+import { later } from '../later.js'
 import { warp as makeWarp } from '../warp.js'
 import RetainSim from './RetainSim.vue'
+
+const InspectTree = later(() => import('./InspectTree.vue'))
 
 /*
  * Project inspection: a scene over the portfolio, which stays mounted (and keeps its scroll, carousel
@@ -17,7 +19,7 @@ import RetainSim from './RetainSim.vue'
  * hanging from its branch. Below 1000×520 there is no room beside the case study: a row of branches and a
  * row of that branch's projects sit above it, the whole scene scrolls as one page, and the tree opens on
  * demand as a full-screen map.
- * Each project is a history entry (#/project/<id>), so Back/Forward and direct links work.
+ * Each project is a history entry (/project/<id>), so Back/Forward and direct links work.
  */
 // Travelling to a project is a jump through space (warp.js), and any click or key skips it. On the way
 // in, the portfolio falls away and the chosen card shrinks into the distance, stars stream past and
@@ -140,13 +142,18 @@ function toTop() {
 }
 
 // ---------- history: one entry per inspected project ----------
-const ROUTE = /^#\/project\/([\w-]+)(\/play)?$/
+// Each project has its own address, /project/<id>, built as a page of its own (scripts/pages.mjs) for link
+// previews and search. The older #/project/<id> links (the CV, GitHub) keep working.
+const ROUTE = /^#?\/project\/([\w-]+)(\/play)?\/?$/
+const route = () => location.hash.match(ROUTE) ?? location.pathname.match(ROUTE)
+const home = () => '/' + location.search
+const TITLE = 'Pyae Sone Htut · IT Student and Junior Full-Stack Developer'
 let fromHistory = false
 let goingBack = false // a history step back is under way (ignore repeated Escape)
 const depth = () => (history.state?.inspect ? (history.state.depth ?? 0) : 0)
 function fromLocation() {
   goingBack = false
-  const m = location.hash.match(ROUTE)
+  const m = route()
   const p = m ? byId(m[1]) : null
   setPlaying(!!m?.[2] && !!gameOf(p))
   if ((p?.id ?? null) === (openProject.value?.id ?? null)) return
@@ -162,7 +169,7 @@ function requestClose() {
     history.go(-d)
   }
   else {
-    history.replaceState(null, '', location.pathname + location.search)
+    history.replaceState(null, '', home())
     closeProject()
   }
 }
@@ -172,8 +179,9 @@ const step = (dir) => {
 }
 
 watch(openProject, (p, prev) => {
-  if (p && !fromHistory) history.pushState({ inspect: p.id, depth: depth() + 1 }, '', `#/project/${p.id}`)
+  if (p && !fromHistory) history.pushState({ inspect: p.id, depth: depth() + 1 }, '', `/project/${p.id}`)
   fromHistory = false
+  document.title = p ? `${p.title} · Pyae Sone Htut` : TITLE
   soundTo(p?.id ?? null)
   if (p && (phase.value === 'closed' || phase.value === 'leave')) enter(p)
   else if (p) swap(p)
@@ -414,9 +422,9 @@ onMounted(() => {
   wp = makeWarp(warpCv.value)
   addEventListener('popstate', fromLocation)
   // Direct link to a project: a portfolio entry underneath, so closing (or Back) lands on the page.
-  const m0 = location.hash.match(ROUTE)
+  const m0 = route()
   if (m0 && byId(m0[1])) {
-    history.replaceState(null, '', location.pathname + location.search)
+    history.replaceState(null, '', home())
     showProject(byId(m0[1]))
     if (m0[2]) nextTick(openGame)
   }
@@ -430,7 +438,7 @@ onBeforeUnmount(() => {
 
 // ---------- a game played in place (Coastline) ----------
 // A demo link to the site's own /play/ folder opens the game over the case study, in this tab: a history
-// entry (#/project/<id>/play), so Back leaves the game too. The game's own X (added to the portfolio's
+// entry (/project/<id>/play), so Back leaves the game too. The game's own X (added to the portfolio's
 // copy, scripts/sync-coastline.mjs) posts 'coastline:exit' to come back here. The page's music hushes
 // while the game plays its own.
 const gameOf = (p) => (p?.links?.demo?.startsWith('/play/') ? p.links.demo : null)
@@ -447,7 +455,7 @@ function openGame(e) {
   if (e && (e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1)) return // a new tab, if asked for
   e?.preventDefault()
   if (!gameOf(shown.value) || playing.value) return
-  history.pushState({ inspect: shown.value.id, depth: depth() + 1, play: true }, '', `#/project/${shown.value.id}/play`)
+  history.pushState({ inspect: shown.value.id, depth: depth() + 1, play: true }, '', `/project/${shown.value.id}/play`)
   setPlaying(true)
 }
 const closeGame = () => (history.state?.play ? history.back() : setPlaying(false))
@@ -604,7 +612,7 @@ watch(phase, (ph) => ph === 'closed' && ((map.value = 'off'), clearTimeout(mapTi
             <!-- the one main thing to open, in reach without scrolling: the game or demo, else the full case
                  study; a demo's known limitation sits with it. All the links are in the last section. -->
             <div v-if="shown.links?.demo || caseStudyOf(shown)" class="links main-link">
-              <a v-if="gameOf(shown)" class="btn btn--primary" data-play :href="`#/project/${shown.id}/play`" @click="openGame">
+              <a v-if="gameOf(shown)" class="btn btn--primary" data-play :href="`/project/${shown.id}/play`" @click="openGame">
                 {{ shown.links.demoLabel ?? 'Play' }}<svg class="ext" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M5.5 3.5l7 4.5-7 4.5z" fill="currentColor" /></svg>
               </a>
               <a v-else class="btn btn--primary" :href="shown.links?.demo || caseStudyOf(shown)" target="_blank" rel="noopener noreferrer">
@@ -726,6 +734,24 @@ watch(phase, (ph) => ph === 'closed' && ((map.value = 'off'), clearTimeout(mapTi
             </a>
           </section>
 
+          <!-- a closer look: how the parts connect, one hard decision and one measured result -->
+          <section v-if="shown.deep" class="part" aria-labelledby="deep-title">
+            <h3 id="deep-title" class="part-title">How it is built</h3>
+            <ol class="flow">
+              <li v-for="[head, text] in shown.deep.flow" :key="head"><strong>{{ head }}</strong><span>{{ text }}</span></li>
+            </ol>
+            <dl class="details">
+              <div>
+                <dt>One hard decision</dt>
+                <dd><strong>{{ shown.deep.decision[0] }}.</strong> {{ shown.deep.decision[1] }}</dd>
+              </div>
+              <div>
+                <dt>One measured result</dt>
+                <dd><strong>{{ shown.deep.result[0] }}.</strong> {{ shown.deep.result[1] }}</dd>
+              </div>
+            </dl>
+          </section>
+
           <section v-if="highlights.length" class="part" aria-labelledby="highlights-title">
             <h3 id="highlights-title" class="part-title">Highlights</h3>
             <ul class="highlights">
@@ -772,7 +798,7 @@ watch(phase, (ph) => ph === 'closed' && ((map.value = 'off'), clearTimeout(mapTi
               <a v-if="caseStudyOf(shown)" class="btn btn--primary" :href="caseStudyOf(shown)" target="_blank" rel="noopener noreferrer">
                 Full case study<svg class="ext" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M5 11L11 5M6 5h5v5" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" /></svg><span class="sr-only"> on the project showcase (opens in a new tab)</span>
               </a>
-              <a v-if="gameOf(shown)" class="btn" data-play :class="{ 'btn--primary': !caseStudyOf(shown) && shown.links.demoLabel }" :href="`#/project/${shown.id}/play`" @click="openGame">
+              <a v-if="gameOf(shown)" class="btn" data-play :class="{ 'btn--primary': !caseStudyOf(shown) && shown.links.demoLabel }" :href="`/project/${shown.id}/play`" @click="openGame">
                 {{ shown.links.demoLabel ?? 'Play' }}<svg class="ext" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M5.5 3.5l7 4.5-7 4.5z" fill="currentColor" /></svg>
               </a>
               <a v-else-if="shown.links.demo" class="btn" :class="{ 'btn--primary': !caseStudyOf(shown) && shown.links.demoLabel }" :href="shown.links.demo" target="_blank" rel="noopener noreferrer">
@@ -1581,6 +1607,52 @@ h2:focus {
 .demo-title {
   margin: 0 0 12px;
   font-size: 18px;
+}
+/* The parts in the order the work passes through them, down one lit strand. Plain text, no boxes:
+   nothing here can be pressed. */
+.flow {
+  margin: 0 0 26px;
+  padding: 0;
+  list-style: none;
+}
+.flow li {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  padding: 0 0 18px 28px;
+  color: var(--ink-2);
+  font-size: 15px;
+}
+.flow li:last-child {
+  padding-bottom: 0;
+}
+.flow li::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 8px;
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--glow-trunk);
+  border-radius: 50%;
+}
+.flow li:last-child::before {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.flow li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: 6px;
+  top: 21px;
+  bottom: -5px;
+  width: 1px;
+  background: color-mix(in srgb, var(--glow-trunk) 55%, transparent);
+}
+.flow strong,
+.details dd strong {
+  color: var(--ink);
+  font-weight: 600;
 }
 .demo-steps {
   display: grid;

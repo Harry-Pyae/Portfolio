@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="#030712" />
+    <title>Page not found · Pyae Sone Htut</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <style>
+      @font-face { font-family: 'Inter'; font-weight: 400 700; font-display: swap; src: url('/fonts/inter-latin.woff2') format('woff2'); }
+      :root { color-scheme: dark; }
+      body { margin: 0; min-height: 100vh; min-height: 100svh; display: grid; align-items: center; background: #030712; color: #f1f5f9; font: 400 17px/1.65 Inter, system-ui, sans-serif; }
+      main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px; align-items: center; max-width: 960px; margin: 0 auto; padding: 32px 24px; }
+      h1 { margin: 0; font-size: clamp(34px, 5vw, 52px); line-height: 1.1; letter-spacing: -0.035em; }
+      p { max-width: 40ch; margin: 18px 0 28px; color: #a6b4c6; }
+      a { display: inline-flex; align-items: center; min-height: 46px; padding: 0 20px; border: 1px solid #c89b3c; border-radius: 8px; background: #2b2412; color: #f5c451; font-weight: 600; text-decoration: none; transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+      a:active { transform: scale(0.97); }
+      a:focus-visible { outline: 2px solid #f5c451; outline-offset: 3px; }
+      svg { width: 100%; max-height: 70vh; fill: none; stroke: #4fb3c4; stroke-width: 2; stroke-linecap: round; }
+      .thin { stroke: #5fae9c; stroke-width: 1.4; opacity: 0.8; }
+      .end { fill: #f5c451; stroke: none; }
+      .gone { stroke: #5fae9c; stroke-dasharray: 2 8; }
+      @media (max-width: 640px) { main { grid-template-columns: minmax(0, 1fr); gap: 12px; } svg { order: -1; max-height: 38vh; } }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div>
+        <h1>This branch ends here</h1>
+        <p>There is no page at this address. The projects are all on the tree.</p>
+        <a href="/">Back to the portfolio</a>
+      </div>
+      <!-- the site's tree, with one branch that stops short -->
+      <svg viewBox="0 0 360 420" aria-hidden="true">
+        <path d="M176 420C150 340 206 290 182 214S196 96 184 24" />
+        <path d="M188 420C214 340 158 290 184 214S172 96 188 24" />
+        <path class="thin" d="M181 300C140 280 104 282 70 252M70 252C56 240 46 236 34 236M70 252C60 236 58 222 60 208" />
+        <path class="thin" d="M184 170C150 150 128 150 104 118M104 118C92 104 84 100 72 98M104 118C100 100 102 92 106 80" />
+        <path class="thin" d="M186 90C206 72 226 70 246 46" />
+        <path class="thin" d="M184 236C224 220 240 214 262 200" /><path class="gone" d="M262 200C288 184 304 180 330 158" />
+        <circle class="end" cx="34" cy="236" r="4" /><circle class="end" cx="60" cy="208" r="4" /><circle class="end" cx="72" cy="98" r="4" /><circle class="end" cx="106" cy="80" r="4" /><circle class="end" cx="246" cy="46" r="4" />
+      </svg>
+    </main>
+  </body>
+</html>

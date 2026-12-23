@@ -1,5 +1,5 @@
 // A certificate shown as a cleaned-up copy, with the photo of the paper original beside it.
-const cleaned = (id) => ({ file: `certificates/${id}.jpg`, photo: `certificates/${id}-photo.jpg` })
+const cleaned = (id) => ({ file: `/certificates/${id}.jpg`, photo: `/certificates/${id}-photo.jpg` })
 
 // Everything personal lives here. Edit freely; the layout adapts.
 export const profile = {
@@ -8,16 +8,18 @@ export const profile = {
   title: 'IT Student · Junior Full-Stack Developer',
   intro:
     'I build web applications with Vue.js on the front end and Laravel and PHP behind it, from my own projects to hackathon prototypes.',
+  // Shown in the hero and in Contact, the same words as the CV. null hides it.
+  availability: 'Open to internships and remote work',
   focusStack: ['Vue.js', 'Laravel', 'PHP', 'MySQL'],
 
   // A short film of this portfolio, linked after the hero's two buttons. null hides it.
   film: { href: 'https://youtu.be/qzsSEy04Rj0', label: 'Watch the tour' },
 
   // The CV, downloaded from the navbar and the hero. Written in cv/index.html, printed by `npm run cv`. null hides it.
-  cv: 'Pyae-Sone-Htut-CV.pdf',
+  cv: '/Pyae-Sone-Htut-CV.pdf',
 
   // Square photo in /public/profile (shown in a circle in the hero and About). null shows the monogram.
-  portrait: 'profile/pyae-sone-htut.jpg',
+  portrait: '/profile/pyae-sone-htut.jpg',
 
   // The About narrative, first person, one short paragraph per entry.
   about: [
@@ -47,9 +49,9 @@ export const profile = {
       title: 'Hackathons',
       text: 'Building under a deadline, again and again.',
       badges: [
-        { by: 'NASA', name: 'Space Apps Challenge 2026', file: 'certificates/nasa-space-apps-2026.jpg' },
-        { by: 'Cursor', name: 'AI Hackathon Myanmar 2026', file: 'certificates/cursor-ai-hackathon-myanmar-2026.jpg' },
-        { by: 'UNESCO', name: 'Youth Hackathon 2026', file: 'certificates/unesco-youth-hackathon-2026.jpg' },
+        { by: 'NASA', name: 'Space Apps Challenge 2026', file: '/certificates/nasa-space-apps-2026.jpg' },
+        { by: 'Cursor', name: 'AI Hackathon Myanmar 2026', file: '/certificates/cursor-ai-hackathon-myanmar-2026.jpg' },
+        { by: 'UNESCO', name: 'Youth Hackathon 2026', file: '/certificates/unesco-youth-hackathon-2026.jpg' },
         { by: 'JICA', name: 'MJC Job-Matching Hackathon, December 2023', ...cleaned('jica-mjc-job-matching-hackathon') },
       ],
       // each certificate's event project, in the same order as the badges (AstroCare was a practice round)
