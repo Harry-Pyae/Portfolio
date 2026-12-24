@@ -82,14 +82,14 @@ html {
 .page,
 .nav-wrap {
   transition:
-    opacity 0.3s var(--ease),
-    transform 0.45s var(--ease);
+    opacity 0.4s var(--ease),
+    transform 0.65s var(--ease);
 }
 .page {
   transform-origin: var(--push-origin, 50% 0); /* kept after closing, so the return eases back in place */
 }
 .sky {
-  transition: transform 0.6s var(--ease);
+  transition: transform 0.9s var(--ease);
 }
 html.inspecting .page {
   opacity: 0;

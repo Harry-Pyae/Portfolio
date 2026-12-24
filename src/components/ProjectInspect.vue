@@ -27,11 +27,11 @@ const InspectTree = later(() => import('./InspectTree.vue'))
 // Switching project is a shorter jump, of one of two kinds so it never wears thin: to a project on the
 // same branch, a glide sideways along the branch past the projects between; to another branch, a climb
 // up or down the trunk to that branch's limb. Returning to the portfolio pulls back out of the tree to the card it started from.
-const ENTER = 2100 // ms, until the tree has finished growing (the case study is readable from ~0.9s)
-const JUMP_IN = 0.95 // s, the entrance's jump; it arrives at ARRIVE of it (~0.7s: --sheet-at in CSS)
-const JUMP = 0.7 // s, to another branch (a climb)
-const GLIDE = 0.55 // s, along the same branch
-const BACK = 0.6 // s, back out to the portfolio
+const ENTER = 2450 // ms, until the tree has finished growing (the case study is readable from ~1.3s)
+const JUMP_IN = 1.35 // s, the entrance's jump; it arrives at ARRIVE of it (~1s: --sheet-at in CSS)
+const JUMP = 1.1 // s, to another branch (a climb)
+const GLIDE = 0.95 // s, along the same branch
+const BACK = 1 // s, back out to the portfolio
 const LEAVE = 260 // ms; the scene recedes quickly, then the portfolio finishes settling on its own
 
 // Everything inspectable, in page order (the suite sits before its apps). Same objects as the page.
@@ -278,7 +278,7 @@ function swap(p) {
     onLoad: arrive,
     onArrive: () => {
       jump.value = 'arrive'
-      arriveTimer = setTimeout(() => jump.value === 'arrive' && (jump.value = null), 350)
+      arriveTimer = setTimeout(() => jump.value === 'arrive' && (jump.value = null), 450)
     },
   })
 }
@@ -305,7 +305,7 @@ function leave() {
     pulling.value = true
     const r = card?.getBoundingClientRect()
     wp.play({ duration: BACK, mode: 'back', at: r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null })
-    leaveTimers = [setTimeout(() => html.classList.remove('inspecting'), 180), card && setTimeout(() => flyGhost(card, true, 300), 300)]
+    leaveTimers = [setTimeout(() => html.classList.remove('inspecting'), 300), card && setTimeout(() => flyGhost(card, true, 460), 500)]
     timer = setTimeout(done, BACK * 1000)
     return
   }
@@ -362,7 +362,7 @@ function flyGhost(el, back, ms = LEAVE) {
   }
   ghost?.cancel()
   // on-screen travel: a strong ease-in-out
-  ghost = g.animate(kf, { duration: back ? ms : 360, easing: back ? 'cubic-bezier(0.45, 0, 0.2, 1)' : 'cubic-bezier(0.77, 0, 0.175, 1)', fill: 'both' })
+  ghost = g.animate(kf, { duration: back ? ms : 500, easing: back ? 'cubic-bezier(0.45, 0, 0.2, 1)' : 'cubic-bezier(0.77, 0, 0.175, 1)', fill: 'both' })
   const a = ghost
   a.finished.catch(() => {}).finally(() => g.remove())
 }
@@ -525,7 +525,7 @@ watch(phase, (ph) => ph === 'closed' && ((map.value = 'off'), clearTimeout(mapTi
     <!-- The explorer: the portfolio's tree in miniature, every project hanging from its branch (InspectTree). -->
     <section ref="stage" class="stage" aria-labelledby="tree-title">
       <h2 id="tree-title" class="sr-only">Explore projects by branch</h2>
-      <InspectTree ref="tree" :current="shown?.id" :branch="activeBranch" :grow="phase === 'enter' && !simple" :delay="0.5" :scroll="compact" @pick="pick" @branch="openBranch" />
+      <InspectTree ref="tree" :current="shown?.id" :branch="activeBranch" :grow="phase === 'enter' && !simple" :delay="0.85" :scroll="compact" @pick="pick" @branch="openBranch" />
     </section>
 
     <!-- The case study: the visual focus, solid and readable, never under the tree. -->
@@ -991,8 +991,8 @@ h2:focus {
 }
 
 /* ---------- entering / leaving ---------- */
-/* The entrance: the jump through space (0–0.95s, JUMP_IN) arrives at ~0.7s, as the tree starts to grow
-   (InspectTree, at 0.5s) and the case study unfolds, then its sections rise one after another. Skipping
+/* The entrance: the jump through space (0–1.35s, JUMP_IN) arrives at ~1s, as the tree starts to grow
+   (InspectTree, at 0.85s) and the case study unfolds, then its sections rise one after another. Skipping
    it (any click or key) ends .is-enter: the delays below fall to zero and everything finishes at once. */
 .warp {
   position: fixed;
@@ -1004,8 +1004,8 @@ h2:focus {
   pointer-events: none;
 }
 .is-enter {
-  --sheet-at: 0.6s;
-  --at: 0.65s; /* the sections' first rise */
+  --sheet-at: 0.9s;
+  --at: 0.98s; /* the sections' first rise */
 }
 /* switching project to another branch: the view climbs the trunk, so the case study is carried off
    (a strong ease-in-out, on-screen travel) and the next one rises or sinks into place as the climb
@@ -1019,23 +1019,23 @@ h2:focus {
 }
 .jump-go .stage,
 .jump-go .sheet {
-  animation: climb-off 0.2s cubic-bezier(0.77, 0, 0.175, 1) both;
+  animation: climb-off 0.32s cubic-bezier(0.77, 0, 0.175, 1) both;
 }
 .jump-arrive .stage,
 .jump-arrive .sheet {
-  animation: climb-on 0.3s var(--ease-out) both;
+  animation: climb-on 0.4s var(--ease-out) both;
 }
 /* along the same branch: the case study slides away the way the view travels, and the next comes in
    from the side it is headed */
 .kind-glide.jump-go .stage,
 .kind-glide.jump-go .sheet {
   animation-name: slide-off;
-  animation-duration: 0.16s;
+  animation-duration: 0.27s;
 }
 .kind-glide.jump-arrive .stage,
 .kind-glide.jump-arrive .sheet {
   animation-name: slide-on;
-  animation-duration: 0.28s;
+  animation-duration: 0.38s;
 }
 @keyframes slide-off {
   to {
@@ -1070,7 +1070,7 @@ h2:focus {
 /* back to the portfolio: the scene dwindles into the distance as the view pulls out */
 .is-leave.going-back .stage,
 .is-leave.going-back .sheet {
-  animation: recede 0.25s cubic-bezier(0.77, 0, 0.175, 1) both;
+  animation: recede 0.4s cubic-bezier(0.77, 0, 0.175, 1) both;
 }
 @keyframes recede {
   to {
@@ -1080,7 +1080,7 @@ h2:focus {
   }
 }
 .is-enter .sheet {
-  animation: unfold 0.4s var(--ease-out) var(--sheet-at) both;
+  animation: unfold 0.45s var(--ease-out) var(--sheet-at) both;
 }
 .is-leave .sheet {
   animation: fold 0.22s ease-in both;
