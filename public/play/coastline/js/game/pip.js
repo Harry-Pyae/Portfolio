@@ -45,20 +45,24 @@ export function makePip() {
   }
   tail.position.set(0,.34,-.26);root.add(tail);
   oval(coat,0,.043,-.075,.098,.11,.207);oval(bib,0,.075,-.158,.093,.09,.104);bake(tail);
+  let low=0, last=0;
   function pose(t,stride,gait,act,still) {
-    const low=act==="lie"?.135:act==="sit"?.066:0;
+    // Down and up take a moment; walking is as quick as the stride.
+    const b=still || t<=last || t-last>.5 ? 1 : 1-Math.exp(-9*(t-last)), legsB=gait>.2 ? 1 : b; last=t;
+    low+=((act==="lie"?.135:act==="sit"?.066:0)-low)*b;
     root.scale.y=1-low*1.6;
-    root.rotation.x=act==="sit"?-.31:act==="bow"?.24:0;
+    root.rotation.x+=((act==="sit"?-.31:act==="bow"?.24:0)-root.rotation.x)*b;
     head.rotation.x=act==="sniff"?.92:act==="woof"?-.4:still?0:.08*Math.sin(t*2.4);
     head.rotation.y=still?0:.38*Math.sin(t*1.71);
     head.rotation.z=act==="paw"?.23:0;
     tail.rotation.y=still?0:Math.sin(t*12)*.71;
     legs.forEach((leg,i)=>{
-      leg.rotation.x=act==="paw" && i===2 ? -1.28:act==="lie"?(i<2?1:-1):
+      const to=act==="paw" && i===2 ? -1.28:act==="lie"?(i<2?1:-1):
         act==="sit" && i<2?-.96:Math.sin(stride+(i===0||i===3?0:Math.PI))*.57*gait-root.rotation.x;
+      leg.rotation.x+=(to-leg.rotation.x)*legsB;
     });
   }
-  return {root,pose};
+  return {root,pose,get down(){return low>.012;}};
 }
 
 // Follow the second traveller, ranging ahead on long walks. Stay inside
@@ -71,22 +75,37 @@ export function trailDog(pip,visit,within,height,dt,still,point) {
   const angle=b.yaw+Math.sin(t*.82)*.78;
   const distance=visit.resting?1.46:1.12+.47*Math.cos(t*.91);
   let x=b.x+Math.sin(angle)*distance,z=b.z+Math.cos(angle)*distance;
-  if(cue){x=visit.x+Math.cos(visit.yaw)*1.1;z=visit.z-Math.sin(visit.yaw)*1.1;}
+  if(cue || visit.resting){x=visit.x+Math.cos(visit.yaw)*1.1;z=visit.z-Math.sin(visit.yaw)*1.1;}
   for(const peer of [visit,visit.dog,b]){
     const dx=x-peer.x,dz=z-peer.z,r=Math.hypot(dx,dz);
     if(r<.72){x+=dx*(.72-r)/(r||1);z+=dz*(.72-r)/(r||1);}
   }
+  // Asked for something, or resting with the others: one spot, kept while they stay near it. Pip walks
+  // there, stops, and only then sits or lies down.
+  const want=cue?d.ask:visit.resting?"lie":"";
+  // Walking away from it calls the request off.
+  if(cue && d.spot && d.spotFor===want && Math.hypot(d.spot[0]-visit.x,d.spot[1]-visit.z)>3.2){d.timer=0;return trailDog(pip,visit,within,height,dt,still,point);}
+  if(!want)d.spot=null;
+  else if(!d.spot || d.spotFor!==want || Math.hypot(d.spot[0]-visit.x,d.spot[1]-visit.z)>3.2){
+    within(point,x,z);d.spot=[point.x,point.z];d.spotFor=want;d.held=0;
+  }
+  if(d.spot)[x,z]=d.spot;
   within(point,x,z);
   const dx=point.x-d.x,dz=point.z-d.z,r=Math.hypot(dx,dz);
   const jump=gap>7 || still || !dt;
-  const speed=jump?0:Math.min(4.15,r*3.5);
+  const there=!!want && (jump || r<.1 || d.held>.4);
+  if(cue && !there)d.timer+=dt;   // the time asked for starts when it gets there
+  // Up on its feet before it goes anywhere.
+  const speed=jump || there || pip.down?0:Math.min(4.15,r*3.5), wasX=d.x, wasZ=d.z;
   const step=jump?1:Math.min(1,dt*speed/(r||1));
   within(point,d.x+dx*step,d.z+dz*step,jump?null:d);
-  d.x=point.x;d.z=point.z;
-  const bearing=r>.33 ? Math.atan2(dx,dz):Math.atan2(visit.x-d.x,visit.z-d.z);
+  if(jump || speed){d.x=point.x;d.z=point.z;}
+  // Something in the way of the spot: here will do.
+  if(want && speed)d.held=Math.hypot(d.x-wasX,d.z-wasZ)<speed*dt*.3?(d.held||0)+dt:0;
+  const bearing=there ? d.yaw : r>.33 ? Math.atan2(dx,dz):Math.atan2(visit.x-d.x,visit.z-d.z);
   d.yaw+=Math.atan2(Math.sin(bearing-d.yaw),Math.cos(bearing-d.yaw))*(jump?1:1-Math.exp(-9*dt));
   d.stride+=speed*dt*7;
-  d.act=cue?d.ask:visit.resting?"lie":speed>1?"trot":still?"heel":Math.sin(t*.97)>.22?"sniff":"watch";
+  d.act=there?want:speed>1?"trot":still?"heel":Math.sin(t*.97)>.22?"sniff":"watch";
   const gait=Math.min(1,speed/1.85);
   pip.root.position.set(d.x,height(d.x,d.z)+.028*gait*Math.abs(Math.sin(d.stride)),d.z);
   pip.root.rotation.order="YXZ";pip.root.rotation.y=d.yaw;

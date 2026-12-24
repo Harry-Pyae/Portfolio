@@ -739,9 +739,10 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0,
     const top = d.act === "heel" || v.throwing ? 3.9 : d.act === "sniff" ? 1.1 : 1.9;
     const go = gap > (d.spd > .15 ? .07 : d.act === "heel" ? .28 : .12) && !still, yawWas = d.yaw;
     if (still) d.spd = 0;
+    const down = d.low > .012;   // lying or sitting: it gets up first, and nobody drags it
     if (dt > 0 && !still) {
       let want = 0;
-      if (go) {
+      if (go && !down) {
         const err = wrapA(Math.atan2(ddx, ddz) - d.yaw);
         d.yaw += clamp(err * (1 - Math.exp(-8 * dt)), -6 * dt, 6 * dt);
         want = Math.min(top, .2 + gap * 2.6) * Math.max(.12, Math.cos(err));
@@ -749,7 +750,7 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0,
       d.spd += (want - d.spd) * (1 - Math.exp(-(want > d.spd ? 7 : 11) * dt));
       const stepLen = Math.min(Math.max(gap, .02), d.spd * dt), fromX = d.x, fromZ = d.z;
       let nx = d.x + Math.sin(d.yaw) * stepLen, nz = d.z + Math.cos(d.yaw) * stepLen;
-      if (!v.resting) {
+      if (!v.resting && !down) {
         // Round their legs, stepping aside early; never past the lead.
         for (const s of seats) {
           const ax = nx - s.x, az = nz - s.z, r = Math.hypot(ax, az);
@@ -764,7 +765,7 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0,
       if (nx !== d.x || nz !== d.z) { within(destination, nx, nz, d); d.x = destination.x; d.z = destination.z; }
       const moved = Math.hypot(d.x - fromX, d.z - fromZ);
       d.phase += moved * (14 - 4.5 * clamp(d.spd - 1, 0, 1));
-      d.stuck = go && moved < d.spd * dt * .3 ? d.stuck + dt : 0;
+      d.stuck = go && !down && moved < d.spd * dt * .3 ? d.stuck + dt : 0;
       // On the way to one of them: round what is in the way (a step to whichever side is open), then on.
       if (d.stuck > .4 && d.act === "nuzzle") {
         const a = Math.atan2(d.tx - d.x, d.tz - d.z); let best = null;
@@ -826,7 +827,7 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0,
     // The dog's body: trot, sit, bow, lie, or bark.
     dog.position.set(d.x, localGround(d.x, d.z), d.z);
     // Walk (four beats), trot (diagonal pairs), and a bound when catching up.
-    const cue = d.act !== "heel" ? d.act : d.stroll === "sniff" && gap < .35 && d.spd < .6 ? "sniff" : trotting ? "trot" : "heel", t = v.t, posed = !trotting;
+    const cue = d.act !== "heel" ? d.act : d.stroll === "sniff" && gap < .35 && d.spd < .6 ? "sniff" : trotting ? "trot" : "heel", t = v.t, posed = still || !go && d.spd < .04;
     const gait = still ? 0 : clamp(d.spd / .6, 0, 1), quick = clamp(d.spd - 1, 0, 1), bound = clamp((d.spd - 3) / .5, 0, 1);
     const BEAT = [0, .5 - .42 * bound, .75 - .25 * quick, .25 - .25 * quick + .58 * bound], stride = gait * (.34 + .24 * quick + .14 * bound);
     const trot = gait * quick * Math.sin(d.phase), shaking = cue === "shake" && posed && !still ? Math.sin(clamp(d.t / 1.1, 0, 1) * Math.PI) : 0;
