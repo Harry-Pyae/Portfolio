@@ -143,7 +143,7 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
   // place of the kit's first ones: hands that close on the rim, a rider's hands
   // that hold the dog, arms that pass in front of the chest. Same rule as
   // KIT_VERSION: every export gets a new number.
-  const CREW_VERSION = 1;
+  const CREW_VERSION = 2;
   let walkers = null;   // the kit's first pair: the figures on foot are made of them (overlook.js)
   const getCrew = () => new GLTFLoader().loadAsync(new URL("./models/crew.glb?v=" + CREW_VERSION, import.meta.url).href);
   const [{scene:kit},{scene:crew}] = await Promise.all([getKit().catch(getKit),getCrew().catch(getCrew)]);
@@ -2189,7 +2189,7 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
     state.mix += (state.mixTarget - state.mix) * ease(dt, .35);
     stepWobbles(dt);
     const onFoot = overlook?.mode ? overlook.feet() || [] : [];
-    cityLife.step(dt, state, reduced(), bodies, onFoot);
+    cityLife.step(dt, state, reduced(), seenByDrivers, onFoot);
     const dry = weather.rain < .1 && weather.kind !== "mist";
     starlings.step(dt, state.clock, dry && weather.wind < .7, reduced()); goats.step(dt, car.group.position, camera.position, reduced());
     kites?.step(dt, { clock: state.clock, rain: weather.rain, wind: weather.wind, x: camera.position.x, z: camera.position.z, still: reduced() });
@@ -2623,7 +2623,7 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
       const o = spawn(meadow, sW1 + 12, -1.6, 9, -1, "#2f6a66"); o.kind = "works";
     }
     spawnVan();
-    const seen = bodies();
+    const seen = seenByDrivers();
     for (const o of others.slice()) {
       // How each car moves (it sees what is ahead, queues, gives way, and
       // stops at the lights): moveCar(), with the other traffic code below.
@@ -2787,6 +2787,8 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
     if (tractor.mesh.visible) list.push(bodyOf(tractor));
     return list;
   }
+  // What a driver sees: the vehicles, and the party when they are on the road. Nobody is pushed or knocked.
+  const seenByDrivers = () => [...bodies(), ...(overlook?.place?.roam && overlook.feet() || []).map((p) => ({ ref: p, kind: "walker", x: p.x, z: p.z, yaw: 0, hl: .5, hw: .5, v: 0 }))];
   // Is a map point inside body b, widened sideways by pad?
   function inRect(b, x, z, pad) {
     const dx = x - b.x, dz = z - b.z, sn = Math.sin(b.yaw), cs = Math.cos(b.yaw);
@@ -3521,6 +3523,54 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
     return Math.abs(x - x0) + Math.abs(z - z0) > 1e-4 ? [x, z] : null;
   }
   if (overlook) overlook.solids = bodyClear;
+  if (overlook) overlook.faces = (name) => {
+    const face = kit?.getObjectByName(name + "DriveHeadMesh")?.clone(true);
+    face?.traverse((o) => { if (o.isMesh) o.material = kitMat(o.material); });
+    return face;
+  };
+  // OUT IN THE OPEN. On foot they may go anywhere a person could: over kerbs, lawns, roads and fields. What
+  // stops them can be seen: water, a hillside, a wall, a fence, a hedge. A probe at knee height finds it, so
+  // anything lower is stepped over, and they slide along what they meet. ROAM m from the car they turn back.
+  const ROAM = 90, KNEE = .45, GIRTH = .26, feetAt = new T.Vector3(), spotAt = new T.Vector3();
+  const footing = (x, z) => (!wet(x, z) || onBridge(x, z)) && hillAt(x, z) < .9;
+  function openGround(x, z, from, place) {
+    const door = overlook.door; if (!door) return null;
+    // On a place's own floor its own plan holds. Coming in from outside, only where that floor is.
+    if (place.yard?.(x, z)) {
+      if (!from || place.yard(from.x, from.z)) return null;
+      place.bound(spotAt, x, z);
+      return Math.hypot(spotAt.x - x, spotAt.z - z) < .4 ? [spotAt.x, spotAt.z] : [from.x, from.z];
+    }
+    if (from) {
+      let dx = x - from.x, dz = z - from.z, l = Math.hypot(dx, dz);
+      // Twice, for an inside corner; a third wall in the way and they stand still.
+      for (let k = 0; clearView && l > 1e-5; k++) {
+        const h = clearView.step(feetAt.set(from.x, floorAt(from.x, from.z) + KNEE, from.z), dx / l, dz / l, l + GIRTH);
+        if (!h) break;
+        if (k === 2) return [from.x, from.z];
+        const into = dx * h.x + dz * h.z; dx -= into * h.x; dz -= into * h.z; l = Math.hypot(dx, dz);
+      }
+      x = from.x + dx; z = from.z + dz;
+      const far = Math.hypot(x - door.x, z - door.z);
+      if (far > (place.far || ROAM) && far > Math.hypot(from.x - door.x, from.z - door.z)) {
+        if (from === overlook.gaze) toast("roam", say("roam", "That’s far enough from the car."), true);
+        return [from.x, from.z];
+      }
+      // Along the water's edge or the foot of a hill: whichever way is still ground.
+      if (!footing(x, z)) { if (footing(x, from.z)) z = from.z; else if (footing(from.x, z)) x = from.x; else return [from.x, from.z]; }
+    } else if (!footing(x, z)) return null;
+    const p = spotAt.set(x, 0, z); place.clear(p);
+    const out = bodyClear(p.x, p.z, place) || [p.x, p.z];
+    return footing(...out) ? out : from ? [from.x, from.z] : null;
+  }
+  // The paving underfoot, where no stop has its own.
+  function floorAt(x, z) {
+    if (!outsidePlazas(x, z, 0)) return .125;
+    const street = streetGap(x, z), road = roadGap(x, z);
+    if (street < 0 || road < 0) return .05;
+    return Math.max(0, hillAt(x, z)) + (street < 2.2 ? .13 : .04);
+  }
+  if (overlook) overlook.open = { free: openGround, floor: floorAt };
   function parkedBay() {
     if (!overlook || !state.started || state.ended || state.auto || Math.abs(state.v)>.15) return null;
     const bay = state.path===ridge ? pass.bay : state.path===loop ? walks?.mastBay : null;
@@ -3992,29 +4042,47 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
   // A player can also begin a free drive already parked. Entering and leaving
   // on foot still use the same controls and the same checks as a full drive.
   if (walks) {
-    const destinations=[pass.bay,walks.mastBay];
+    const MAIN_STOPS=["Cloud Post","Bandstand Green","Cliff lookout","Fishing quay","The Glasshouse","Lamplight Loft"];
+    const travel=$("driveTravel"); let going=null, asker=null;
+    const destinations=[{...pass.bay,area:"Hills and marsh"},{...walks.mastBay,area:"Hills and marsh"}];
     for (const b of [...parkingBays].sort((a,b)=>a.start-b.start)) {
       const name=b.stop?.name ?? "Cliff lookout";
       if (destinations.some(d=>d.name===name)) continue;
       const s=b.start+((b.free ?? 0)+.5)*parking.stall;
       const p=meadow.point(s,b.side*stallCentre);
-      destinations.push({name,x:p.x,z:p.z,yaw:Math.atan2(p.tx,p.tz)+(b.side<0?Math.PI:0)});
+      destinations.push({name,x:p.x,z:p.z,yaw:Math.atan2(p.tx,p.tz)+(b.side<0?Math.PI:0),area:"Along Orchard Road"});
     }
-    for(const place of townPlaces) destinations.push({...place.bay,name:place.name});
-    harbour?.bays.forEach((p,i)=>destinations.push({...p,yaw:0,name:["Harbor kiosk","Fishing quay","Harbor Grill"][i]}));
+    for(const place of townPlaces) destinations.push({...place.bay,name:place.name,area:visit?.places.includes(place) ? "Fairfield" : "Harbor Town"});
+    harbour?.bays.forEach((p,i)=>destinations.push({...p,yaw:0,name:["Harbor kiosk","Fishing quay","Harbor Grill"][i],area:"Harbor Town"}));
     for (const select of dialog.querySelectorAll("[data-walk-start]")) {
-      select.add(new Option("Start at a parking bay…",""));
-      destinations.forEach(({name},i)=>select.add(new Option(name,String(i))));
-      select.hidden=false;
+      const main=select.dataset.walkStart==="main", first=new Option(main ? "Start at a main stop…" : "Travel to another stop…","");
+      first.hidden=true; select.add(first);
+      // The title offers a handful; the pause and end cards have every stop, by area.
+      const groups=new Map();
+      destinations.forEach(({name,area},i)=>{
+        if(main){ if(MAIN_STOPS.includes(name)) select.add(new Option(name,String(i))); return; }
+        if(!groups.has(area)){ const g=document.createElement("optgroup"); g.label=area; groups.set(area,g); }
+        groups.get(area).append(new Option(name,String(i)));
+      });
+      for(const g of groups.values()) select.add(g);
+      select.value=""; select.hidden=false;
       select.addEventListener("change",()=>{
-        const dest=destinations[select.value];
-        if (!dest) return;
-        select.value="";
-        start(false);
-        Object.assign(state,{x:dest.x,z:dest.z,yaw:dest.yaw});
-        locate(); updatePlace(); lastPlace=""; draw();
+        going=destinations[select.value]; asker=select; select.value="";
+        if (!going) return;
+        $("travelTitle").textContent=(main ? "Start at " : "Travel to ")+going.name+"?";
+        $("travelDetail").textContent=main ? "You’ll begin parked there, with the weather and time you chose."
+          : "This ends the drive you’re on and starts a new one, parked there.";
+        travel.showModal();
       });
     }
+    $("travelStay").addEventListener("click",()=>travel.close());
+    travel.addEventListener("close",()=>{ if(!state.running) asker.focus(); });   // back to the list they came from
+    $("travelGo").addEventListener("click",()=>{
+      travel.close();
+      start(false);
+      Object.assign(state,{x:going.x,z:going.z,yaw:going.yaw});
+      locate(); updatePlace(); lastPlace=""; draw();
+    });
   }
   dialog.querySelectorAll("[data-drive-resume]").forEach((b) => b.addEventListener("click", resume));
   dialog.querySelectorAll("[data-drive-carry]").forEach((b) => b.addEventListener("click", carryOn));
@@ -4246,7 +4314,7 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
       for (let q = o; q; q = q.parent) if (own.has(q)) return true;
       if (!o.isInstancedMesh) { if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); if (o.geometry.boundingSphere.radius > 450) return true; }   // the island and its shores
       return false;
-    });
+    }, (o) => /hedge|fence|glass|parapet|rail/i.test(o.name) && !/car|cab|flower/i.test(o.name));
   } catch (e) { console.warn("camera-clear:", e); }
   updatePlace();
   {

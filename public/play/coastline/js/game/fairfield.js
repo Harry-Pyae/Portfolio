@@ -24,6 +24,9 @@ export const offPlots = (b) => !Object.values(PLOTS).some(([x0, x1, z0, z1]) => 
 
 // Where feet may go: any of these rectangles, less some circles. Rectangles that overlap join up.
 function floor(rects, off = []) {
+  return Object.assign(walk(rects, off), { off });
+}
+function walk(rects, off) {
   const near = (x, z) => { let best = null, bd = 1e9; for (const r of rects) { const a = clamp(x, r[0], r[1]), b = clamp(z, r[2], r[3]), d = Math.hypot(a - x, b - z); if (d < bd) { bd = d; best = [a, b]; } } return best; };
   return (x, z) => {
     [x, z] = near(x, z);
@@ -110,8 +113,9 @@ export function createFairfield({ world, visit, obstacle, wall, words, low, choo
     const seat = { x: 866, z: 1447.45, yaw: PI, kind: "bench", label: () => words.marketSeat, where: () => words.market }, meal = plate.geometry;
     let sip = 0, scarf = 0; const toy = () => { const won = Math.random() < .55; visit.perform(0, "point", 1.1); setTimeout(() => { if (won) { chime(990); visit.perform(1, "excited", 3); } }, 900); return won ? words.ringWon : words.ringLost; };
     const at = (x, z, label, run, r = 2.4) => ({ x, z, r, label: () => label, run });
-    place({ id: "market", x: 855, z: 1447, h: .1, name: words.market, foot: () => .1, bench: seat, seats: [seat], enter: () => [855, 1412.5], face: () => 0,
-      within: floor([[799, 911, 1421.8, 1432.2], [799, 911, 1459.8, 1470.2], [849.8, 860.2, 1408, 1487], [801, 909, 1439.4, 1452.6]], tables.map(([x, z]) => [x, z, 1.3])),
+    const lanes = floor([[799, 911, 1421.8, 1432.2], [799, 911, 1459.8, 1470.2], [849.8, 860.2, 1408, 1487], [801, 909, 1439.4, 1452.6]], tables.map(([x, z]) => [x, z, 1.3]));
+    place({ id: "market", x: 855, z: 1447, h: .1, name: words.market, yard: (x, z) => x >= 799 && x <= 911 && z >= 1408 && z <= 1487, foot: () => .1, bench: seat, seats: [seat], enter: () => [855, 1412.5], face: () => 0,
+      within: lanes,
       route(x, z, tx, tz) { const lane = (q) => (q < 1433 ? 0 : q < 1453.5 ? 1 : 2), mid = (q) => Math.abs(q - 855) < 5; if (lane(z) === lane(tz) && !(mid(x) && mid(tx))) return [tx, tz]; if (mid(x) && mid(tx)) return [tx, tz]; return mid(x) ? [clamp(x, 851, 859), tz] : [855 + Math.sign(x - 855) * 4, lane(z) === 0 ? clamp(z, 1422.5, 1431.5) : lane(z) === 1 ? clamp(z, 1440, 1452) : clamp(z, 1460.5, 1469.5)]; },
       meal: (kind) => (kind === "bench" ? meal : null),
       actions: [at(866.5, 1423.2, words.skewers, () => { visit.perform(1, "excited", 3); return words.skewersGot; }), at(843.5, 1423.2, words.tea, () => { chime(660); return words.teas[sip++ % words.teas.length]; }),
@@ -171,6 +175,7 @@ export function createFairfield({ world, visit, obstacle, wall, words, low, choo
     const shift = [0, 0, 0], floorAt = (x, z) => (Math.abs((x - CX) * side[0] + (z - CZ) * side[1]) < 1.6 && Math.abs((x - CX) * out.x + (z - CZ) * out.z) < 1.6 ? .35 : Math.hypot(x - CX, z - CZ) < 3.6 ? .25 : .1);
     const ground = floor([[929, 1043, 1409, 1474.4]], [[mx, mz, 6.9], [sx, sz, 2.4], [991, 1431, 1.8], [1026, 1420, 4.6], [1029, 1470, 4.2], ...[-4, -2.4, -.8, .8, 2.4, 4].map((e) => [1036.4, 1445 + e, 1.1]), ...cinema.off]), inWinter = floor([[929, 1043, 1409, 1474.4]], winter.round);
     const pl = place({ id: "fair", ...base, name: words.fair, bench: seat, seats: [seat, watch, cinema.seat], enter: () => [985, 1414], face: () => PI / 5, pitch: .12,
+      yard: (x, z) => x >= 929 && x <= 1043 && z >= 1409 && z <= 1474.4, get busy() { return riding || rode > .002; },
       foot: (x, z) => floorAt(x - shift[0], z - shift[2]) + shift[1],
       within(x, z) { x -= shift[0]; z -= shift[2]; if (rode > .002) { const u = clamp((x - CX) * side[0] + (z - CZ) * side[1], -1.02, 1.02), v = clamp((x - CX) * out.x + (z - CZ) * out.z, -1.02, 1.02); x = CX + side[0] * u + out.x * v; z = CZ + side[1] * u + out.z * v; } else { [x, z] = ground(x, z); if (winter.open) { [x, z] = inWinter(x, z); [x, z] = ground(x, z); } } return [x + shift[0], z + shift[2]]; },
       seated(kind) { cinema.seated(kind); riding = kind === "wheel"; if (riding) { wait = 1.6; home = false; } else if (rode > .002) home = true; }, leave() { cinema.seated(null); riding = false; rode = 0; home = false; move(); }, shift, get aloft() { return riding && rode > .002; }, lower() { home = true; },

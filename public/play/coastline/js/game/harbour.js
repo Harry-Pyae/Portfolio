@@ -943,8 +943,12 @@ export function createHarbour({ inshore, world, scene, kitPart, obstacle, water,
     leave(){seated(null);cone.visible=false;},
     actions:[{x:mirror*hatch.x,z:hatch.z+.65,r:2.2,view:Math.PI,label:()=>cone.visible?"Pick up chips":"Order chips",
       run(){cone.visible=!cone.visible;return cone.visible?"Fresh chips at the hatch.":"Enjoy your chips!";}}],
-    bound(out,x,z) {
-      out.set(mirror*x,0,T.MathUtils.clamp(z,ROW.z0+1.6,ROW.z1-1.2));
+    // On past the ends of the row; the quay's own edge and the grill's walls still hold.
+    roam:true, onPath:(x,z)=>onRow(mirror*x,z),
+    bound(out,x,z) { walk.keep(out,x,T.MathUtils.clamp(z,ROW.z0+1.6,ROW.z1-1.2)); },
+    clear(out) { if(onRow(mirror*out.x,out.z)) walk.keep(out,out.x,out.z,60); },
+    keep(out,x,z,past=0) {
+      out.set(mirror*x,0,z);
       avoidBox(out,341,1721,7.5,10.5);
       avoidBox(out,KIOSK.x,KIOSK.z,3.1,2.5);
       for(const [px,pz,yaw] of BENCHES) avoidBox(out,px,pz,1.2,.65,yaw);
@@ -956,7 +960,7 @@ export function createHarbour({ inshore, world, scene, kitPart, obstacle, water,
       }
       avoidBox(out,net[0],net[1],.4,1.65);
       avoidBox(out,mirror*walk.carX,walk.carZ,1.35,2.65,mirror*walk.carYaw);
-      out.x=mirror*T.MathUtils.clamp(out.x,shoreX(out.z)+.7,out.z<1696.5?322:349);
+      out.x=mirror*T.MathUtils.clamp(out.x,shoreX(out.z)+.7,(out.z<1696.5?322:349)+past);
     },
     camera(focus,eye) {
       if(Math.abs(focus.x-mirror*table.x)<2 && Math.abs(focus.z-table.z)<2) eye.y=Math.min(eye.y,2.08);

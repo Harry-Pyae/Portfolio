@@ -3,6 +3,7 @@ import { makePip, trailDog } from "./pip.js";
 import * as T from "../vendor/three-0.186.1/three.module.js";
 import {createBench} from "./bench.js";
 import { parking } from "./city-streets.js";
+import { dress } from "./wardrobe.js";
 
 /*
   THE CLIFF LOOKOUT. A terrace cut into the headland's south shoulder, 15 m
@@ -123,7 +124,7 @@ function companion(name, kitPart, joint, mesh, box, limb) {
     spine.rotation.set(lean.x, 0, lean.z);
     if (head) head.rotation.set(headBase.x + look.x, headBase.y + look.y, headBase.z + look.z);
   }
-  return {root, legsPose, upper, legs, arms, cloth: materials, head, hand: arms[1].elbow, name, act: "idle", actT: 0, actDur: 2, gaze: 0, yaw: 0};
+  return {root, hips, legsPose, upper, legs, arms, cloth: materials, head, hand: arms[1].elbow, name, act: "idle", actT: 0, actDur: 2, gaze: 0, yaw: 0};
 }
 
 // A gesture is a target for both arms ([forward, outward, elbow] each, the
@@ -195,7 +196,7 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0,
   const root = new T.Group();
   root.position.set(TOP.x, TOP.h, TOP.z); world.add(root);
   let place = null, seat = BENCH, lawn = LAWN;
-  const localGround = (x, z) => place ? place.height(x,z) : ground(x + TOP.x, z + TOP.z) - TOP.h;
+  const localGround = (x, z) => place ? place.roam && floor && !place.onPath(x, z) ? floor(x, z) : place.height(x,z) : ground(x + TOP.x, z + TOP.z) - TOP.h;
   const party = new T.Group(), box = new T.BoxGeometry(), limb = new T.CylinderGeometry(.46, .52, 1, 8);
   root.add(party); party.visible = false;
   const colours = new Map();
@@ -357,6 +358,8 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0,
     const tall = people.map(p => { p.legsPose("walk", 0, 1, 0, [0, 0]); p.root.updateMatrixWorld(true); return bb.setFromObject(p.root).getSize(size).y; });
     kShort = (61 / 68) * tall[0] / tall[1];
     people[1].root.scale.setScalar(kShort);
+    // Their real faces, bodies and clothes (wardrobe.js); without them the plain pair still walks.
+    for (const [i, p] of people.entries()) { const face = p.head && faceOf?.(p.name); if (face) dress(p, face, i === 1); }
     dog = kitPart("Dog"); dog.scale.setScalar(1.05); dog.rotation.order = "YXZ";
     // The lap model has two baked front paws. Give the outdoor dog a level
     // back and four grounded legs; keep its own face, ears and fur materials.
@@ -417,8 +420,14 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0,
   }
   // Where feet may go: the terrace inside its rail, or the path.
   // Solid things (game.js: the car, posts, trees, walls) push a body out, except at the seats and activities themselves.
-  let pushOut = null;
-  function within(out, x, z) {
+  // Out in the open (place.roam) that is everywhere a person could walk: free(x, z, from) of game.js
+  // says where a step ends, and floor(x, z) how high the paving is there.
+  let pushOut = null, free = null, floor = null, faceOf = null;
+  function within(out, x, z, from = null) {
+    if (place?.roam && free && !visit?.throwing) {
+      const p = free(x, z, from, place);
+      if (p) { out.set(p[0], 0, p[1]); out.y = localGround(out.x, out.z); return out; }
+    }
     if (place) {
       place.bound(out,x,z);
       const clear = pushOut && !visit?.throwing ? pushOut(out.x,out.z,place) : null;
@@ -429,7 +438,7 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0,
     let cx = x, cz = z;
     const d = Math.hypot(x, z), inner = RAIL_R - .7;
     if (d > inner) { cx = x / d * inner; cz = z / d * inner; }
-    const tr = nearTrail(x, z, TOP.x, TOP.z), width = 1.0;
+    const tr = nearTrail(x, z, TOP.x, TOP.z), width = 1.5;
     let px = x, pz = z;
     if (tr.d > width) { px = tr.x + (x - tr.x) * width / tr.d; pz = tr.z + (z - tr.z) * width / tr.d; }
     const useTrail = Math.hypot(px - x, pz - z) < Math.hypot(cx - x, cz - z);
@@ -617,7 +626,7 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0,
     const dz = (-right * Math.sin(v.orbit) - forward * Math.cos(v.orbit)) * 2.65 * dt / magnitude;
     let moving = false;
     if (!v.resting && (dx || dz)) {
-      within(destination, v.x + dx, v.z + dz);
+      within(destination, v.x + dx, v.z + dz, v);
       const moved = Math.hypot(destination.x - v.x, destination.z - v.z);
       if (moved > .0001) {
         const heading = Math.atan2(destination.x - v.x, destination.z - v.z);
@@ -664,7 +673,7 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0,
       const dx = doorX - buddy.x, dz = doorZ - buddy.z, gap = Math.hypot(dx, dz);
       if (gap > .04 && dt > 0) {
         const step = Math.min(gap, dt * Math.min(3.65, .55 + 2.7*gap));
-        within(destination, buddy.x + dx/gap*step, buddy.z + dz/gap*step);
+        within(destination, buddy.x + dx/gap*step, buddy.z + dz/gap*step, buddy);
         const walked = Math.hypot(destination.x - buddy.x, destination.z - buddy.z);
         buddy.stride += walked * 4.35; buddy.moving = walked > dt * .16;
         buddy.x = destination.x; buddy.z = destination.z;
@@ -752,7 +761,7 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0,
         const jx = nx - d.x, jz = nz - d.z, j = Math.hypot(jx, jz), most = 4.6 * dt;
         if (j > most) { nx = d.x + jx * most / j; nz = d.z + jz * most / j; }
       }
-      if (nx !== d.x || nz !== d.z) { within(destination, nx, nz); d.x = destination.x; d.z = destination.z; }
+      if (nx !== d.x || nz !== d.z) { within(destination, nx, nz, d); d.x = destination.x; d.z = destination.z; }
       const moved = Math.hypot(d.x - fromX, d.z - fromZ);
       d.phase += moved * (14 - 4.5 * clamp(d.spd - 1, 0, 1));
       d.stuck = go && moved < d.spd * dt * .3 ? d.stuck + dt : 0;
@@ -806,7 +815,10 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0,
         g.arms[0][0] = .27 * swing; g.arms[1][0] = -.27 * swing; g.arms[0][2] = g.arms[1][2] = -.23;
       }
       p.upper(g, blend);
-      p.root.position.set(s.x, localGround(s.x, s.z), s.z);
+      // Up a kerb or down it in a stride, not in a jump.
+      const ground = localGround(s.x, s.z), rise = ground - (p.floor ?? ground);
+      p.floor = still || dt === 0 || Math.abs(rise) > .5 ? ground : p.floor + rise * (1 - Math.exp(-dt * 12));
+      p.root.position.set(s.x, p.floor, s.z);
       if (benchSeat && (seat.motions || seat.motion)) p.root.position.add(seat.motions ? seat.motions[i] : seat.motion);
       p.root.rotation.y = p.yaw;
     }
@@ -874,7 +886,7 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0,
     }
     if (Math.hypot(v.pip.x - x, v.pip.z - z) > 9) { v.pip.x = d.x; v.pip.z = d.z; }
     trailDog(pip,v,within,localGround,dt,still,destination);
-    const gy = localGround(x, z);
+    const gy = v.resting ? localGround(x, z) : driver.floor;
     focus.set(x, gy + (v.resting ? .72 : .95), z);
     const distance = (aspect < .8 ? 5.5 : 3.95) * (picnicMode ? 1.15 : 1), horizontal = distance * Math.cos(v.pitch);
     eye.set(x + horizontal * Math.sin(v.orbit), focus.y + distance * Math.sin(v.pitch), z + horizontal * Math.cos(v.orbit));
@@ -891,7 +903,7 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0,
   let dogs;
   // Who came along: a dog left at home is not drawn (and has no lead).
   function along(biscuit, withPip) { if (dog) dog.visible = biscuit; if (pip) pip.root.visible = withPip; }
-  return {set solids(f) { pushOut = f; }, along, enter, leave, arrange, look, act, askDog, actionLabel, canReturn, canFetch, focus, eye, root,
+  return {set solids(f) { pushOut = f; }, set faces(f) { faceOf = f; }, set open(o) { ({ free, floor } = o); }, get door() { return place && mode ? carDoor : null; }, along, enter, leave, arrange, look, act, askDog, actionLabel, canReturn, canFetch, focus, eye, root,
     anchorSkipper(obj){
       const a=visit.orbit;
       within(obj.position,visit.x-1.35*Math.sin(a),visit.z-1.35*Math.cos(a));

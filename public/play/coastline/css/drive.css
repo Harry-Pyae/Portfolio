@@ -457,7 +457,6 @@ html, body { margin: 0; height: 100%; background: var(--base); overflow: hidden;
 .drive .drive-cover .drive-go { background: var(--chip); color: var(--chip-ink); }
 .drive .drive-cover .drive-alt { border-color: rgb(233 241 240 / 35%); color: var(--ink); }
 .drive select[data-walk-start] { margin: 14px auto 0; width: min(100%, 18rem); font: inherit; cursor: pointer; }
-.drive select[data-walk-start] option { background: #102c33; color: #f6f2e6; }
 .drive:not([data-ready]) select[data-walk-start] { visibility: hidden; }
 @media (hover: hover) and (pointer: fine) {
   .drive .drive-cover .drive-go:hover { background: var(--chip-hover); }
@@ -675,19 +674,81 @@ html, body { margin: 0; height: 100%; background: var(--base); overflow: hidden;
   padding: 7px 8px; border: 1px solid currentColor; border-radius: 6px;
   font: inherit; color: inherit; background: transparent;
 }
-.trip-conditions option { color: #f6f2e6; background: #102c33; }
+
+/* DROPDOWNS. The open list is the survey chart's: deep teal, cream type, gold for the one chosen. Browsers
+   without a styleable picker keep their own list, in the same colours. */
+.drive select { cursor: pointer; }
+.drive select :is(option, optgroup) { background: #10383e; color: #f6f2e6; }
+@supports (appearance: base-select) {
+  .drive select, .drive select::picker(select) { appearance: base-select; }
+  .drive select {
+    box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding-inline: 12px; text-align: left; transition: background-color 140ms ease, scale 140ms var(--ease-out);
+  }
+  .drive select:active { scale: .985; }
+  .drive select::picker-icon {
+    content: ""; flex: none; box-sizing: border-box; width: 8px; height: 8px; margin-inline-end: 3px;
+    border: solid currentColor; border-width: 0 1.5px 1.5px 0; rotate: 45deg; translate: 0 -2px;
+    transition: rotate 180ms var(--ease-out), translate 180ms var(--ease-out);
+  }
+  .drive select:open::picker-icon { rotate: 225deg; translate: 0 2px; }
+  .drive select::picker(select) {
+    box-sizing: border-box; min-width: anchor-size(width); max-height: min(21rem, 60dvh); margin-block: 6px; padding: 6px;
+    overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #5f9a92 transparent;
+    border: 1px solid #8fafa5; border-radius: 12px; color: #f6f2e6;
+    background: linear-gradient(#15474c, #0c3035); box-shadow: 0 16px 40px rgb(3 24 28 / 55%);
+    position-area: block-end span-inline-end; position-try-fallbacks: flip-block; transform-origin: top;
+    opacity: 0; scale: .97; transition: opacity 110ms var(--ease-out), scale 110ms var(--ease-out), overlay 110ms allow-discrete, display 110ms allow-discrete;
+  }
+  .drive select:open::picker(select) { opacity: 1; scale: 1; transition-duration: 180ms; }
+  @starting-style { .drive select:open::picker(select) { opacity: 0; scale: .97; } }
+  /* From the keyboard it is simply there. */
+  .drive select:focus-visible::picker(select) { transition: none; }
+  .drive select option {
+    display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 12px;
+    border-radius: 7px; background: none; font: 500 .95rem/1.3 var(--sans);
+  }
+  .drive select option::checkmark { content: ""; order: 1; flex: none; width: 7px; height: 7px; margin-left: auto; border-radius: 50%; background: currentColor; }
+  .drive select option:is(:hover, :focus) { outline: none; background: rgb(159 208 199 / 22%); }
+  .drive select option:focus-visible { outline: 2px solid #f7cd81; outline-offset: -2px; }
+  .drive select option:checked { color: #133838; background: #f7cd81; font-weight: 650; }
+  .drive select option[hidden] { display: none; }
+  .drive select optgroup { background: none; font: italic 1.02rem/1.3 Georgia, serif; color: #f7cd81; }
+  .drive select optgroup + optgroup { margin-top: 6px; padding-top: 6px; border-top: 1px solid #9fd0c733; }
+  .drive select optgroup > option { color: #f6f2e6; }
+  @media (pointer: coarse) { .drive select option { min-height: 44px; } }
+  @media (prefers-reduced-motion: reduce) {
+    .drive select, .drive select::picker-icon { transition: none; }
+    .drive select:active, .drive select::picker(select) { scale: 1; }
+    @starting-style { .drive select:open::picker(select) { scale: 1; } }
+  }
+}
 .forecast-note { font-size: .85rem; line-height: 1.45; margin: 8px 0 0; }
 .drive-cover .forecast-note { color: #bdd5cf; }
 #driveConditions { display: block; font: 500 .72rem/1.3 var(--mono); }
 
 /* Recovery is outside the WebGL canvas so it also works after context loss. */
-#driveRecovery,.no-script {
+.coast-ask,.no-script {
   box-sizing:border-box; width:min(26rem,calc(100vw - 36px)); padding:26px;
   border:1px solid #8fafa5; border-radius:14px; background:#10383e; color:#fff3d7;
   font:1rem/1.55 var(--sans); text-align:center;
 }
-#driveRecovery::backdrop {background:#051d22dc;}
-#driveRecovery h2 {margin:0; font:italic bold 1.8rem Georgia,serif;}
+.coast-ask::backdrop {background:#051d22dc;}
+#driveTravel[open] {animation:coast-ask 200ms var(--ease-out);}
+#driveTravel[open]::backdrop {animation:coast-fade 200ms ease;}
+@keyframes coast-ask {from {opacity:0;scale:.96;}}
+@keyframes coast-fade {from {opacity:0;}}
+@media (prefers-reduced-motion:reduce) {#driveTravel[open] {animation-name:coast-fade;}}
+#driveTravel p {margin:10px 0 0;}
+#driveTravel .drive-actions {margin-top:20px;}
+.drive #driveTravel .drive-go {background:var(--chip);color:var(--chip-ink);}
+.drive #driveTravel .drive-alt {border-color:#8fafa5;color:#fff3d7;}
+#driveTravel button:focus-visible {outline:3px solid #fae7a8;outline-offset:3px;}
+@media (hover:hover) and (pointer:fine) {
+  .drive #driveTravel .drive-go:hover {background:var(--chip-hover);}
+  .drive #driveTravel .drive-alt:hover {background:#79bdae30;}
+}
+.coast-ask h2 {text-wrap:balance; margin:0; font:italic bold 1.8rem Georgia,serif;}
 #driveRecovery button {
   border:0; border-radius:7px; padding:12px 22px; cursor:pointer;
   background:var(--chip); color:var(--chip-ink); font:700 1rem var(--sans);

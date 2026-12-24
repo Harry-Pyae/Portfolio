@@ -81,7 +81,7 @@ export function trailDog(pip,visit,within,height,dt,still,point) {
   const jump=gap>7 || still || !dt;
   const speed=jump?0:Math.min(4.15,r*3.5);
   const step=jump?1:Math.min(1,dt*speed/(r||1));
-  within(point,d.x+dx*step,d.z+dz*step);
+  within(point,d.x+dx*step,d.z+dz*step,jump?null:d);
   d.x=point.x;d.z=point.z;
   const bearing=r>.33 ? Math.atan2(dx,dz):Math.atan2(visit.x-d.x,visit.z-d.z);
   d.yaw+=Math.atan2(Math.sin(bearing-d.yaw),Math.cos(bearing-d.yaw))*(jump?1:1-Math.exp(-9*dt));

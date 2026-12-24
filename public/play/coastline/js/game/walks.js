@@ -90,6 +90,12 @@ export function createWalks(world, meadow, river, kitPart, obstacle, coast, wate
         out.set(sample.x+(x-sample.x)*scale,0,sample.z+(z-sample.z)*scale);
         const along=(out.x-p.x)*stop.dx+(out.z-p.z)*stop.dz;
         if (along<6.82) {out.x+=(6.82-along)*stop.dx;out.z+=(6.82-along)*stop.dz;}
+        stop.clear(out);
+      },
+      // Off the path too, but for the beach under its sea wall.
+      roam:id!=="cove", onPath:(x,z)=>closest(line,x,z,sample)<=(id==="green" ? 1.2 : 1.15),
+      // Round the furniture, wherever they stand.
+      clear(out) {
         for (const seat of stop.seats) avoidBox(out,seat.x,seat.z,1.19,.62,seat.yaw);
         if (stop.shelter) for (const post of stop.shelter.postFeet) avoidPost(out,post.x,post.z,.32);
         for (const b of stop.avoid || []) avoidBox(out,b.x,b.z,b.w,b.d,b.yaw);
@@ -350,7 +356,7 @@ export function townWalk(path,bay,bridge,buildings) {
   const p=path.point((bay.start+bay.end)/2,side*7.05);
   const walls=buildings.filter(b=>Math.hypot(b.x-p.x,b.z-p.z)<b.half+24);
   const outward=(x,z)=>side*((z-p.z)*p.tx-(x-p.x)*p.tz);
-  return {id:"town",name:s<bridge?"North Bank":"South Bank",dx:-side*centre.tz,dz:side*centre.tx,
+  return {id:"town",name:s<bridge?"North Bank":"South Bank",roam:true,clear(){},onPath:(x,z)=>Math.abs(outward(x,z))<=.56 && Math.abs((x-p.x)*p.tx+(z-p.z)*p.tz)<half,dx:-side*centre.tz,dz:side*centre.tx,
     height:(x,z)=>outward(x,z)>.56 ? .03 : .135, view:Math.atan2(centre.tx,centre.tz),
     bound(out,x,z) {
       const along=clamp((x-p.x)*p.tx+(z-p.z)*p.tz,-half+.35,half-.35);

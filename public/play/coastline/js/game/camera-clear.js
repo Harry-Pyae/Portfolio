@@ -16,14 +16,16 @@ import * as T from "../vendor/three-0.186.1/three.module.js";
 const CELL = 4, THIN = .8, GAP = .45, MOST = 700;   // MOST: cells one triangle may cover (the rest is ground)
 const key = (i, j) => (i + 8192) * 16384 + j + 8192;
 
-export function createCameraClear(root, skip) {
-  const grid = new Map(), solids = [];
+// low(o): the camera sees over it (a fence, a hedge), and feet still stop at it.
+export function createCameraClear(root, skip, low = () => false) {
+  const grid = new Map(), solids = [], lows = new Set();
   const a = new T.Vector3(), b = new T.Vector3(), c = new T.Vector3(), M = new T.Matrix4(), ball = new T.Sphere();
   const put = (i, j, e) => { const k = key(i, j), l = grid.get(k); l ? l.push(e) : grid.set(k, [e]); };
   root.updateMatrixWorld(true);
   root.traverse((o) => {
-    if (!o.isMesh || !o.geometry?.attributes.position || skip(o)) return;
-    const g = o.geometry, id = solids.length;
+    if (!o.isMesh || !o.geometry?.attributes.position) return;
+    const under = skip(o); if (under && !low(o)) return;
+    const g = o.geometry, id = solids.length; if (under) lows.add(id);
     solids.push(o);
     if (o.isInstancedMesh) {
       if (!g.boundingSphere) g.computeBoundingSphere();
@@ -70,7 +72,7 @@ export function createCameraClear(root, skip) {
       const s = e2.dot(qv) / det; if (s <= .02 || s >= far) continue;
       // A big triangle is in several cells: it counts in the one it is hit in.
       if (Math.floor((from.x + dir.x * s) / CELL) !== i || Math.floor((from.z + dir.z * s) / CELL) !== j) continue;
-      hits.push({ s, way: det * flip > 0 ? 1 : -1, who: e.id * 100000 + e.n + 1 });
+      hits.push({ s, way: det * flip > 0 ? 1 : -1, who: e.id * 100000 + e.n + 1, nx: e1.y * e2.z - e1.z * e2.y, nz: e1.x * e2.y - e1.y * e2.x });
     }
   }
   /* How far the camera may stand from `from` toward `to`, and what stopped it. */
@@ -83,7 +85,7 @@ export function createCameraClear(root, skip) {
         const list = grid.get(key(i, j)); if (!list) continue;
         const off = Math.abs(((i + .5) * CELL - from.x) * dir.z - ((j + .5) * CELL - from.z) * dir.x);
         if (off > CELL * .71 * Math.hypot(dir.x, dir.z) + .01) continue;   // the line passes this cell by
-        for (const e of list) if (shown(solids[e.id])) cross(e, from, far, i, j);
+        for (const e of list) if (!lows.has(e.id) && shown(solids[e.id])) cross(e, from, far, i, j);
       }
     hits.sort((m, n) => m.s - n.s);
     const open = new Map(); let d = L, by = null;
@@ -96,5 +98,18 @@ export function createCameraClear(root, skip) {
     for (const [who, o] of open) stop(o.s, who);   // went in and never came out
     return { d, by };
   }
-  return { reach, size: () => ({ cells: grid.size, solids: solids.length }) };
+  // The first thing in the way of a step from here (at knee height, so a kerb is stepped over):
+  // null, or the way its face looks, back toward the walker.
+  function step(from, dx, dz, far) {
+    dir.set(dx, 0, dz); hits.length = 0;
+    const x1 = from.x + dx * far, z1 = from.z + dz * far;
+    for (let i = Math.floor(Math.min(from.x, x1) / CELL); i <= Math.floor(Math.max(from.x, x1) / CELL); i++)
+      for (let j = Math.floor(Math.min(from.z, z1) / CELL); j <= Math.floor(Math.max(from.z, z1) / CELL); j++)
+        for (const e of grid.get(key(i, j)) || []) if (shown(solids[e.id])) cross(e, from, far, i, j);
+    let h = null; for (const q of hits) if (!h || q.s < h.s) h = q;
+    if (!h) return null;
+    const l = Math.hypot(h.nx, h.nz) || 1, s = h.nx * dx + h.nz * dz > 0 ? -1 : 1;
+    return { d: h.s, x: h.nx / l * s, z: h.nz / l * s, by: solids[Math.floor(h.who / 100000)] };
+  }
+  return { reach, step, size: () => ({ cells: grid.size, solids: solids.length }) };
 }

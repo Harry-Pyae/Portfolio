@@ -155,7 +155,7 @@
           <button class="drive-alt" type="button" data-drive-start="auto">Autopilot</button>
         </div>
       </div>
-      <select class="drive-alt" data-walk-start aria-label="Start at a parking bay" hidden></select>
+      <select class="drive-alt" data-walk-start="main" aria-label="Start at a main stop" hidden></select>
       <p class="drive-keys">WASD to drive &nbsp; · &nbsp; R / V speed &nbsp; · &nbsp; Space or B to brake &nbsp; · &nbsp; F to interact</p>
       </div>
       <figure class="route-print"><canvas id="routeChart" role="img" aria-label="The road from South Pier crosses Skerry Sound to Cinder Pass, then loops north past Cloud Post and east through the orchard to Harbor Town."></canvas>
@@ -196,9 +196,18 @@
         <button class="drive-alt" type="button" data-drive-start="you">Start over</button>
       </div>
     </div>
+    <!-- Asked before any jump to another stop. Escape and "Stay here" change nothing. -->
+    <dialog class="coast-ask" id="driveTravel" aria-labelledby="travelTitle" aria-describedby="travelDetail">
+      <h2 id="travelTitle"></h2>
+      <p id="travelDetail"></p>
+      <div class="drive-actions">
+        <button class="drive-go" type="button" id="travelGo">Go there</button>
+        <button class="drive-alt" type="button" id="travelStay" autofocus>Stay here</button>
+      </div>
+    </dialog>
   </main>
 
-  <dialog id="driveRecovery" aria-labelledby="recoveryTitle" aria-describedby="recoveryDetail">
+  <dialog class="coast-ask" id="driveRecovery" aria-labelledby="recoveryTitle" aria-describedby="recoveryDetail">
     <h2 id="recoveryTitle">The drive couldn’t start</h2>
     <p id="recoveryDetail"></p>
     <button type="button" id="retryDrive">Reload game</button>
