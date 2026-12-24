@@ -41,3 +41,8 @@ One line each, dated.
 - 2026-12-21: CV education line: UIT, 4th year, expected graduation 2028 (owner). The main button also sits under the project title (owner left it to judgment).
 - 2026-12-21: CV: degree is B.C.Sc.; no hackathon awards to list; black and white design chosen over the teal accent (owner).
 - 2026-12-21: CV rewritten: dark navy accent (replaces black and white); English is professional working proficiency; IGNIS says 6-person team and 280 tests (317 could not be confirmed); no coursework line for now (owner).
+- 2026-12-24: Coastline: travel is by tapping places on the map; no location dropdowns (owner; replaces the list of stops). It always asks first. On foot the pair may leave the path at open-air stops; Lighthouse Cove, the cliff lookout and Cloud Post keep their edges.
+- 2026-12-24: Coastline: the player can be the girl or the guy, chosen on the title or pause card (owner).
+- 2026-12-24: Projects showcase: no links to full case studies (owner). Moving between projects takes about a second: halved first, then 0.4 s given back (owner).
+- 2026-12-24: The Gilded Delve joins Recent projects and replaces Chat to Ledger as the fourth live project, in the hero spiral and in the profile README's pins (owner; the pins are my reading). Chat to Ledger keeps its page on the site without a live link.
+- 2026-12-24: The Gilded Delve: online play is off by default and says "Not Available Right Now" (owner).
