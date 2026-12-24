@@ -2,7 +2,7 @@
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { openProject, showProject, closeProject, motionOn, prefersReduced } from '../state.js'
 import { litProject, pulseIn } from '../tree.js'
-import { suites, appsOf, story, caseStudyOf, kindOf, highlightsOf, inspectable, branches, branchOf } from '../content/projects.js'
+import { suites, appsOf, story, kindOf, highlightsOf, inspectable, branches, branchOf } from '../content/projects.js'
 import { soundTo, hushSound } from '../audio.js'
 import ProjectArt from './ProjectArt.vue'
 import MusicPill from './MusicPill.vue'
@@ -27,12 +27,12 @@ const InspectTree = later(() => import('./InspectTree.vue'))
 // Switching project is a shorter jump, of one of two kinds so it never wears thin: to a project on the
 // same branch, a glide sideways along the branch past the projects between; to another branch, a climb
 // up or down the trunk to that branch's limb. Returning to the portfolio pulls back out of the tree to the card it started from.
-const ENTER = 3900 // ms, until the tree has finished growing (the case study is readable from ~2s)
-const JUMP_IN = 1.9 // s, the entrance's jump; it arrives at ARRIVE of it (~1.4s: --sheet-at in CSS)
-const JUMP = 1.5 // s, to another branch (a climb)
-const GLIDE = 1.2 // s, along the same branch
-const BACK = 1.2 // s, back out to the portfolio
-const LEAVE = 420 // ms; the scene recedes quickly, then the portfolio finishes settling on its own
+const ENTER = 2450 // ms, until the tree has finished growing (the case study is readable from ~1.3s)
+const JUMP_IN = 1.35 // s, the entrance's jump; it arrives at ARRIVE of it (~1s: --sheet-at in CSS)
+const JUMP = 1.1 // s, to another branch (a climb)
+const GLIDE = 0.95 // s, along the same branch
+const BACK = 1 // s, back out to the portfolio
+const LEAVE = 260 // ms; the scene recedes quickly, then the portfolio finishes settling on its own
 
 // Everything inspectable, in page order (the suite sits before its apps). Same objects as the page.
 const all = inspectable
@@ -278,7 +278,7 @@ function swap(p) {
     onLoad: arrive,
     onArrive: () => {
       jump.value = 'arrive'
-      arriveTimer = setTimeout(() => jump.value === 'arrive' && (jump.value = null), 700)
+      arriveTimer = setTimeout(() => jump.value === 'arrive' && (jump.value = null), 450)
     },
   })
 }
@@ -305,7 +305,7 @@ function leave() {
     pulling.value = true
     const r = card?.getBoundingClientRect()
     wp.play({ duration: BACK, mode: 'back', at: r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null })
-    leaveTimers = [setTimeout(() => html.classList.remove('inspecting'), 380), card && setTimeout(() => flyGhost(card, true, 560), 620)]
+    leaveTimers = [setTimeout(() => html.classList.remove('inspecting'), 300), card && setTimeout(() => flyGhost(card, true, 460), 500)]
     timer = setTimeout(done, BACK * 1000)
     return
   }
@@ -362,7 +362,7 @@ function flyGhost(el, back, ms = LEAVE) {
   }
   ghost?.cancel()
   // on-screen travel: a strong ease-in-out
-  ghost = g.animate(kf, { duration: back ? ms : 650, easing: back ? 'cubic-bezier(0.45, 0, 0.2, 1)' : 'cubic-bezier(0.77, 0, 0.175, 1)', fill: 'both' })
+  ghost = g.animate(kf, { duration: back ? ms : 500, easing: back ? 'cubic-bezier(0.45, 0, 0.2, 1)' : 'cubic-bezier(0.77, 0, 0.175, 1)', fill: 'both' })
   const a = ghost
   a.finished.catch(() => {}).finally(() => g.remove())
 }
@@ -525,7 +525,7 @@ watch(phase, (ph) => ph === 'closed' && ((map.value = 'off'), clearTimeout(mapTi
     <!-- The explorer: the portfolio's tree in miniature, every project hanging from its branch (InspectTree). -->
     <section ref="stage" class="stage" aria-labelledby="tree-title">
       <h2 id="tree-title" class="sr-only">Explore projects by branch</h2>
-      <InspectTree ref="tree" :current="shown?.id" :branch="activeBranch" :grow="phase === 'enter' && !simple" :delay="1.2" :scroll="compact" @pick="pick" @branch="openBranch" />
+      <InspectTree ref="tree" :current="shown?.id" :branch="activeBranch" :grow="phase === 'enter' && !simple" :delay="0.85" :scroll="compact" @pick="pick" @branch="openBranch" />
     </section>
 
     <!-- The case study: the visual focus, solid and readable, never under the tree. -->
@@ -609,14 +609,14 @@ watch(phase, (ph) => ph === 'closed' && ((map.value = 'off'), clearTimeout(mapTi
             <h2 id="modal-title" tabindex="-1">{{ shown.title }}</h2>
             <p class="lead">{{ shown.tagline }}</p>
             <p v-if="shown.context" class="context">{{ shown.context }}</p>
-            <!-- the one main thing to open, in reach without scrolling: the game or demo, else the full case
-                 study; a demo's known limitation sits with it. All the links are in the last section. -->
-            <div v-if="shown.links?.demo || caseStudyOf(shown)" class="links main-link">
+            <!-- the one main thing to open, in reach without scrolling: the game or demo; a
+                 demo's known limitation sits with it. All the links are in the last section. -->
+            <div v-if="shown.links?.demo" class="links main-link">
               <a v-if="gameOf(shown)" class="btn btn--primary" data-play :href="`/project/${shown.id}/play`" @click="openGame">
                 {{ shown.links.demoLabel ?? 'Play' }}<svg class="ext" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M5.5 3.5l7 4.5-7 4.5z" fill="currentColor" /></svg>
               </a>
-              <a v-else class="btn btn--primary" :href="shown.links?.demo || caseStudyOf(shown)" target="_blank" rel="noopener noreferrer">
-                {{ shown.links?.demo ? (shown.links.demoLabel ?? 'Live demo') : 'Full case study' }}<svg class="ext" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M5 11L11 5M6 5h5v5" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" /></svg><span class="sr-only"> (opens in a new tab)</span>
+              <a v-else class="btn btn--primary" :href="shown.links.demo" target="_blank" rel="noopener noreferrer">
+                {{ shown.links.demoLabel ?? 'Live demo' }}<svg class="ext" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M5 11L11 5M6 5h5v5" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" /></svg><span class="sr-only"> (opens in a new tab)</span>
               </a>
             </div>
             <p v-if="shown.limitation" class="limit">
@@ -792,16 +792,13 @@ watch(phase, (ph) => ph === 'closed' && ((map.value = 'off'), clearTimeout(mapTi
             </ul>
           </section>
 
-          <section v-if="shown.links?.demo || shown.links?.github || caseStudyOf(shown)" class="part" aria-labelledby="links-title">
+          <section v-if="shown.links?.demo || shown.links?.github" class="part" aria-labelledby="links-title">
             <h3 id="links-title" class="part-title">{{ gameOf(shown) ? 'Play it' : 'Links' }}</h3>
             <div class="links">
-              <a v-if="caseStudyOf(shown)" class="btn btn--primary" :href="caseStudyOf(shown)" target="_blank" rel="noopener noreferrer">
-                Full case study<svg class="ext" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M5 11L11 5M6 5h5v5" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" /></svg><span class="sr-only"> on the project showcase (opens in a new tab)</span>
-              </a>
-              <a v-if="gameOf(shown)" class="btn" data-play :class="{ 'btn--primary': !caseStudyOf(shown) && shown.links.demoLabel }" :href="`/project/${shown.id}/play`" @click="openGame">
+              <a v-if="gameOf(shown)" class="btn" data-play :class="{ 'btn--primary': shown.links.demoLabel }" :href="`/project/${shown.id}/play`" @click="openGame">
                 {{ shown.links.demoLabel ?? 'Play' }}<svg class="ext" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M5.5 3.5l7 4.5-7 4.5z" fill="currentColor" /></svg>
               </a>
-              <a v-else-if="shown.links.demo" class="btn" :class="{ 'btn--primary': !caseStudyOf(shown) && shown.links.demoLabel }" :href="shown.links.demo" target="_blank" rel="noopener noreferrer">
+              <a v-else-if="shown.links.demo" class="btn" :class="{ 'btn--primary': shown.links.demoLabel }" :href="shown.links.demo" target="_blank" rel="noopener noreferrer">
                 {{ shown.links.demoLabel ?? 'Live demo' }}<svg class="ext" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M5 11L11 5M6 5h5v5" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" /></svg><span class="sr-only"> (opens in a new tab)</span>
               </a>
               <a v-if="shown.links.github" class="btn" :href="shown.links.github" target="_blank" rel="noopener noreferrer">
@@ -994,8 +991,8 @@ h2:focus {
 }
 
 /* ---------- entering / leaving ---------- */
-/* The entrance: the jump through space (0–1.9s, JUMP_IN) arrives at ~1.4s, as the tree starts to grow
-   (InspectTree, at 1.2s) and the case study unfolds, then its sections rise one after another. Skipping
+/* The entrance: the jump through space (0–1.35s, JUMP_IN) arrives at ~1s, as the tree starts to grow
+   (InspectTree, at 0.85s) and the case study unfolds, then its sections rise one after another. Skipping
    it (any click or key) ends .is-enter: the delays below fall to zero and everything finishes at once. */
 .warp {
   position: fixed;
@@ -1007,8 +1004,8 @@ h2:focus {
   pointer-events: none;
 }
 .is-enter {
-  --sheet-at: 1.35s;
-  --at: 1.5s; /* the sections' first rise */
+  --sheet-at: 0.9s;
+  --at: 0.98s; /* the sections' first rise */
 }
 /* switching project to another branch: the view climbs the trunk, so the case study is carried off
    (a strong ease-in-out, on-screen travel) and the next one rises or sinks into place as the climb
@@ -1022,23 +1019,23 @@ h2:focus {
 }
 .jump-go .stage,
 .jump-go .sheet {
-  animation: climb-off 0.45s cubic-bezier(0.77, 0, 0.175, 1) both;
+  animation: climb-off 0.32s cubic-bezier(0.77, 0, 0.175, 1) both;
 }
 .jump-arrive .stage,
 .jump-arrive .sheet {
-  animation: climb-on 0.65s var(--ease-out) both;
+  animation: climb-on 0.4s var(--ease-out) both;
 }
 /* along the same branch: the case study slides away the way the view travels, and the next comes in
    from the side it is headed */
 .kind-glide.jump-go .stage,
 .kind-glide.jump-go .sheet {
   animation-name: slide-off;
-  animation-duration: 0.4s;
+  animation-duration: 0.27s;
 }
 .kind-glide.jump-arrive .stage,
 .kind-glide.jump-arrive .sheet {
   animation-name: slide-on;
-  animation-duration: 0.6s;
+  animation-duration: 0.38s;
 }
 @keyframes slide-off {
   to {
@@ -1073,7 +1070,7 @@ h2:focus {
 /* back to the portfolio: the scene dwindles into the distance as the view pulls out */
 .is-leave.going-back .stage,
 .is-leave.going-back .sheet {
-  animation: recede 0.5s cubic-bezier(0.77, 0, 0.175, 1) both;
+  animation: recede 0.4s cubic-bezier(0.77, 0, 0.175, 1) both;
 }
 @keyframes recede {
   to {
@@ -1083,7 +1080,7 @@ h2:focus {
   }
 }
 .is-enter .sheet {
-  animation: unfold 0.8s var(--ease-out) var(--sheet-at) both;
+  animation: unfold 0.45s var(--ease-out) var(--sheet-at) both;
 }
 .is-leave .sheet {
   animation: fold 0.22s ease-in both;
@@ -1119,12 +1116,12 @@ h2:focus {
 /* a newly shown project's sections rise in, a beat apart (decorative: never holds up a click); on the
    entrance they wait for the case study to unfold (--at) */
 .inner > * {
-  animation: rise 0.5s var(--ease-out) var(--at, 0s) both;
+  animation: rise 0.3s var(--ease-out) var(--at, 0s) both;
 }
-.inner > :nth-child(2) { animation-delay: calc(var(--at, 0s) + 50ms); }
-.inner > :nth-child(3) { animation-delay: calc(var(--at, 0s) + 100ms); }
-.inner > :nth-child(4) { animation-delay: calc(var(--at, 0s) + 150ms); }
-.inner > :nth-child(n + 5) { animation-delay: calc(var(--at, 0s) + 200ms); }
+.inner > :nth-child(2) { animation-delay: calc(var(--at, 0s) + 30ms); }
+.inner > :nth-child(3) { animation-delay: calc(var(--at, 0s) + 60ms); }
+.inner > :nth-child(4) { animation-delay: calc(var(--at, 0s) + 90ms); }
+.inner > :nth-child(n + 5) { animation-delay: calc(var(--at, 0s) + 120ms); }
 @keyframes rise {
   from {
     opacity: 0;

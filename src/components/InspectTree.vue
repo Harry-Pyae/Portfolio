@@ -51,8 +51,9 @@ function fit() {
 defineExpose({ fit })
 
 // growth timings (seconds): each limb starts as the trunk passes its junction, its projects drop in
-// after it; the shown project is in place by the time the chosen card has flown onto it (~0.9s)
-const s = (t) => `${t.toFixed(2)}s`
+// after it. PACE plays the whole growth at that fraction of the times written here.
+const PACE = 0.5
+const s = (t) => `${(t * PACE).toFixed(2)}s`
 const limbAt = (l) => 0.35 + 0.55 * (1 - l.y0 / L.value.H)
 const hangAt = (l, o) => (o.p.id === props.current ? Math.min(0.75, limbAt(l) + 0.3) : limbAt(l) + 0.3 + o.j * 0.06)
 
@@ -134,7 +135,7 @@ function build() {
   draw()
 }
 function setGrow() {
-  const t = props.grow && grewAt >= 0 ? time - grewAt : 99
+  const t = props.grow && grewAt >= 0 ? (time - grewAt) / PACE : 99
   for (const [u, delay, dur] of growU) u.uGrow.value = ease(Math.min(1, Math.max(0, (t - delay) / dur)))
 }
 function setLit() {
@@ -165,7 +166,7 @@ function frame(t) {
   last = t
   const moving = motionOn.value && !prefersReduced.value
   if (moving || props.grow) time += dt
-  const growing = props.grow && grewAt >= 0 && time - grewAt < 2.5 // (negative while it waits)
+  const growing = props.grow && grewAt >= 0 && time - grewAt < 2.5 * PACE // (negative while it waits)
   if (growing) setGrow()
   // 30 fps at most: the light runs along the wood while motion is on
   if (t - lastDraw >= 1000 / 30 - 2) {
@@ -553,11 +554,11 @@ li:not(.here) > .fruit .pick:is(:hover, :focus-visible) .name,
 .grow .trunk,
 .grow .roots {
   stroke-dasharray: 1;
-  animation: draw 1s var(--ease) calc(var(--grow-at) + 0.15s) both;
+  animation: draw 0.5s var(--ease) calc(var(--grow-at) + 0.08s) both;
 }
 .grow .limb {
   stroke-dasharray: 1;
-  animation: draw 0.6s var(--ease) calc(var(--grow-at) + var(--d)) both;
+  animation: draw 0.3s var(--ease) calc(var(--grow-at) + var(--d)) both;
 }
 @keyframes draw {
   from {
@@ -565,7 +566,7 @@ li:not(.here) > .fruit .pick:is(:hover, :focus-visible) .name,
   }
 }
 .grow .limb-name {
-  animation: name-in 0.5s var(--ease-out) calc(var(--grow-at) + var(--d)) both;
+  animation: name-in 0.3s var(--ease-out) calc(var(--grow-at) + var(--d)) both;
 }
 @keyframes name-in {
   from {
@@ -575,7 +576,7 @@ li:not(.here) > .fruit .pick:is(:hover, :focus-visible) .name,
 }
 /* dropped onto its thread, it swings to rest like a pendulum (fastest through the middle) */
 .grow .sway {
-  animation: hang-in 1.2s var(--ease-in-out) calc(var(--grow-at) + var(--d)) both;
+  animation: hang-in 0.7s var(--ease-in-out) calc(var(--grow-at) + var(--d)) both;
 }
 @keyframes hang-in {
   0% {

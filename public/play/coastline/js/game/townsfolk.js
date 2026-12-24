@@ -60,7 +60,7 @@ export function createTownsfolk({ group, streets, clear, low }) {
     leads.setMatrixAt(d.i, M.compose(P.set(hx, hy, hz), Q.setFromEuler(E.set(-Math.atan2(vy, Math.hypot(vx, vz)), Math.atan2(vx, vz), 0)), S.set(1, 1, Math.hypot(vx, vy, vz))));
   }
   return {
-    beats, people: who,
+    beats, people: who, get out() { return torso.count; },   // people[0 .. out) are about
     step(dt, { mix, rain, still, party = [] }) {
       if (!still) time += dt; const few = Math.round(N * (1 - .55 * mix)); torso.count = heads.count = canopy.count = few; caps.forEach((m) => { m.count = Math.ceil(few / 3); }); for (const m of [thigh, shin, upper, fore, hand]) m.count = few * 2;
       const e = 1 - Math.exp(-dt * 5);

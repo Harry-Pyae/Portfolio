@@ -90,6 +90,12 @@ export function createWalks(world, meadow, river, kitPart, obstacle, coast, wate
         out.set(sample.x+(x-sample.x)*scale,0,sample.z+(z-sample.z)*scale);
         const along=(out.x-p.x)*stop.dx+(out.z-p.z)*stop.dz;
         if (along<6.82) {out.x+=(6.82-along)*stop.dx;out.z+=(6.82-along)*stop.dz;}
+        stop.clear(out);
+      },
+      // Off the path too, but for the beach under its sea wall.
+      roam:id!=="cove", onPath:(x,z)=>closest(line,x,z,sample)<=(id==="green" ? 1.2 : 1.15),
+      // Round the furniture, wherever they stand.
+      clear(out) {
         for (const seat of stop.seats) avoidBox(out,seat.x,seat.z,1.19,.62,seat.yaw);
         if (stop.shelter) for (const post of stop.shelter.postFeet) avoidPost(out,post.x,post.z,.32);
         for (const b of stop.avoid || []) avoidBox(out,b.x,b.z,b.w,b.d,b.yaw);
@@ -193,8 +199,8 @@ export function createWalks(world, meadow, river, kitPart, obstacle, coast, wate
   green.avoid=park.avoid; green.actions.push(...park.actions);
   seatAt(green,{...frame.toWorld(-3.2,29.5),y:.054},"Listen from the bench");
   seatAt(green,{...frame.toWorld(3.2,29.5),y:.054},"Listen from the bench");
-  green.seats.push(park.swing.seat,park.seat);
-  green.seated=seat=>{park.swing.riding=seat===park.swing.seat;park.riding=seat===park.seat;};
+  green.seats.push(park.swing.seat,park.seat,park.slide);
+  green.seated=seat=>{park.swing.riding=seat===park.swing.seat;park.riding=seat===park.seat;park.sliding(seat===park.slide);};
   green.leave=()=>{park.swing.riding=park.riding=false;};
   return {boats,chickens:farm.flock,stops,bays,mastBay,
     reserved(x,z) { return stops.some(stop=>closest(stop.line,x,z,sample)<(stop.clearance ?? 4.4)); },
@@ -245,16 +251,22 @@ function makeSwing(world,p,yaw) {
   const ropes=new T.InstancedMesh(new T.CylinderGeometry(.022,.022,2.6,7),new T.MeshLambertMaterial({color:"#d7b87d"}),2);
   for(const side of [-1,1]) ropes.setMatrixAt(side>0?1:0,matrix.makeTranslation(side*.92,-1.29,0));
   pivot.add(ropes);
-  const seat={x:p.x,z:p.z,label:"Ride the swing",yaw,motion:new T.Vector3(),angle:1.03};
-  let time=0,amplitude=0;
+  const seat={x:p.x,z:p.z,label:"Ride the swing",yaw,angle:1.03,
+    // Rigid with the board, about the top bar: legs out going forward and tucked coming back, the
+    // outer hand round its rope.
+    ride(i) {
+      const side=i?.43:-.43, reach=3.05, along=reach*Math.sin(angle);
+      return {x:p.x+Math.cos(yaw)*side+Math.sin(yaw)*along,z:p.z-Math.sin(yaw)*side+Math.cos(yaw)*along,y:p.y+3-reach*Math.cos(angle),
+        yaw,tilt:-angle,legs:[-1.5,T.MathUtils.clamp(1-3.8*angle,.25,1.75)],hands:i?[[.49,1.33,0],null]:[null,[-.49,1.33,0]]};
+    }};
+  let time=0,amplitude=0,angle=0;
   return {seat,riding:false,step(dt,still) {
     if(!this.riding && !amplitude) return;
     time+=dt;
     amplitude=still ? 0 : T.MathUtils.damp(amplitude,this.riding ? .34 : 0,2.2,dt);
     if (!this.riding && amplitude<.001) amplitude=0;
-    const angle=amplitude*Math.sin(time*Math.sqrt(9.81/2.58)), travel=2.58*Math.sin(angle);
+    angle=amplitude*Math.sin(time*Math.sqrt(9.81/2.58));
     pivot.rotation.x=-angle;
-    seat.motion.set(travel*Math.sin(yaw),2.58*(1-Math.cos(angle)),travel*Math.cos(yaw));
   }};
 }
 
@@ -350,7 +362,7 @@ export function townWalk(path,bay,bridge,buildings) {
   const p=path.point((bay.start+bay.end)/2,side*7.05);
   const walls=buildings.filter(b=>Math.hypot(b.x-p.x,b.z-p.z)<b.half+24);
   const outward=(x,z)=>side*((z-p.z)*p.tx-(x-p.x)*p.tz);
-  return {id:"town",name:s<bridge?"North Bank":"South Bank",dx:-side*centre.tz,dz:side*centre.tx,
+  return {id:"town",name:s<bridge?"North Bank":"South Bank",roam:true,clear(){},onPath:(x,z)=>Math.abs(outward(x,z))<=.56 && Math.abs((x-p.x)*p.tx+(z-p.z)*p.tz)<half,dx:-side*centre.tz,dz:side*centre.tx,
     height:(x,z)=>outward(x,z)>.56 ? .03 : .135, view:Math.atan2(centre.tx,centre.tz),
     bound(out,x,z) {
       const along=clamp((x-p.x)*p.tx+(z-p.z)*p.tz,-half+.35,half-.35);

@@ -4,7 +4,7 @@
   stop with the shape overlook.js expects, and each question a place asks
   about the party is answered in the district's metres.
   A place: { id, name, foot(x, z), within(x, z), enter(x, z), face(), seats,
-  actions, route?, guide?, frame?, seated?, leave?, meal?, shift?, aloft?, lower? }.
+  actions, yard?(x, z), route?, guide?, frame?, seated?, leave?, meal?, shift?, aloft?, lower? }.
   SEATS and ACTS may be swapped at any time (the Glasshouse has one set a floor).
 */
 import { eat, piecesLeft } from "./dishes.js";
@@ -31,7 +31,11 @@ export function createVisit(overlook, DX, DZ) {
       height: (x, z) => p.foot(x - DX, z - DZ),
       bound(out, x, z) { const [a, b] = p.within(x - DX, z - DZ); return out.set(a + DX, 0, b + DZ); },
       door(x, z) { const [a, b] = p.enter(x - DX, z - DZ); return [a + DX, b + DZ]; },
-      route(x, z, tx, tz) { if (!p.route) return [tx, tz]; const [a, b] = p.route(x - DX, z - DZ, tx - DX, tz - DZ); return [a + DX, b + DZ]; },
+      // Past the edge of its own floor (yard) a place is open ground like any other: game.js openGround().
+      get roam() { return !!p.yard && !p.busy && !p.aloft; }, far: p.far, onPath: () => true,
+      yard: (x, z) => !p.yard || p.yard(x - DX, z - DZ),
+      clear(out) { for (const [a, b, r] of p.off || []) { const dx = out.x - DX - a, dz = out.z - DZ - b, d = Math.hypot(dx, dz) || .001; if (d < r) { out.x += dx / d * (r - d); out.z += dz / d * (r - d); } } },
+      route(x, z, tx, tz) { if (!p.route || p.yard && !(p.yard(x - DX, z - DZ) && p.yard(tx - DX, tz - DZ)) && !p.off) return [tx, tz]; const [a, b] = p.route(x - DX, z - DZ, tx - DX, tz - DZ); return [a + DX, b + DZ]; },
       guide(v, dt, still) { if (!p.guide) return false; v.x -= DX; v.z -= DZ; const on = p.guide(v, dt, still); v.x += DX; v.z += DZ; return on; },
       camera(focus, eye, aspect) { if (!p.frame) return; for (const q of [focus, eye]) { q.x -= DX; q.z -= DZ; } p.frame(eye, focus, aspect); for (const q of [focus, eye]) { q.x += DX; q.z += DZ; } },
       seated(s) { p.seated?.(s?.kind || null); if (dish) eat(dish, -1); dish = (s && p.meal?.(s.kind)) || null; nextBite = 1.4; bites = 0; },

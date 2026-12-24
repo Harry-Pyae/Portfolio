@@ -26,8 +26,12 @@ export function townStops(world,kitPart,buildingObstacle,obstacle) {
   function stop(id,name,x,z,dx,dz,minX,maxX,minZ,maxZ) {
     const bay={x,z,yaw:dx?0:Math.PI/2},seats=[];
     const place={id,name,bay,dx,dz,view:bay.yaw+Math.PI/2,seats,height:()=>.125,
+      roam:true, onPath:(x,z)=>x>minX-.6 && x<maxX+.6 && z>minZ-.6 && z<maxZ+.6,
       bound(out,x,z) {
         out.set(T.MathUtils.clamp(x,minX,maxX),.125,T.MathUtils.clamp(z,minZ,maxZ));
+        place.clear(out);
+      },
+      clear(out) {
         for(const seat of seats) avoidBox(out,seat.x,seat.z,1.22,.66,seat.yaw);
         if(id==="square") for(const counter of counters) avoidBox(out,counter.x,counter.z,2.9,1.79);
       }};
@@ -110,7 +114,7 @@ export function townStops(world,kitPart,buildingObstacle,obstacle) {
   }
   let upstairs=false;
   function floor(high) {
-    upstairs=high;
+    upstairs=high; tower.roam=!high;   // the deck has a rail
     tower.seats=high ? deckSeats : groundSeats;
     tower.name=high ? "Observation deck" : "Tower Terrace";
   }

@@ -287,15 +287,16 @@ export const projects = [
     solution:
       'Plain JavaScript modules on WebGL, with no game engine and nothing to compile. The map is data, roads are sampled curves, the scenery is instanced, and a quality tier lowers draw distance, shadows and pixel density when frames run slow.',
     highlights: [
-      ['A compact model kit', 'cars, people, dogs, buildings and trees in 2.1 MB, recoloured at load; the driver’s hands close on the wheel and the passenger holds the dog through two-bone IK.'],
+      ['A compact model kit', 'cars, people, dogs, buildings and trees in 2.2 MB, recoloured at load; the driver’s hands close on the wheel and the passenger holds the dog through two-bone IK.'],
       ['The Caldera Circuit', 'a 10.2 km main route climbs to Cloud Post at 184 m. A chart tracks your car, and the Salt Marsh detour leads to a working windsock.'],
       ['Weather and light', 'choose the first forecast and time of day. Mist, showers, driving rain and thunderstorms with lightning and puddles pass through while the island clock runs. In winter the snow settles, takes tyre tracks and footprints, and the orchard pond freezes.'],
       ['Fairfield', 'a district to explore on foot: a three-floor glass arcade with thirty shops to walk into, working escalators and a food court, then a night market of 56 stalls and a fair whose big wheel carries the party round.'],
+      ['Room to wander', 'at the open-air stops the pair can step off the path, over kerbs, lawns and roads, up to 90 m from the car. Water, hills, walls and fences stop them, and traffic waits while they cross.'],
       ['Lamplight Loft', 'six rooms over the river, with a kettle to put on, a bath to run and a television with six channels. Their light is worked out in the browser, a few milliseconds a frame while the car is near, so the lamps can dim at no extra cost.'],
       ['A town with people in it', 'walkers keep to 54 stretches of pavement and put umbrellas up in the rain. Home streets are paved in setts under low lanterns, the lanes behind the quay are cobbled, and paths cross the lawns to the front doors.'],
       ['Things to look up at', 'starlings gather over the river at dusk, kites fly when the wind is up, goats climb the headland, and fireworks go up from a barge off the fair every night.'],
       ['Places to stop', '30 parking bays, and 24 activities on foot around the rest of the island: a bandstand and playground on the green, chips at the harbour, a kite at the summit, a market that turns to winter stalls.'],
-      ['Your car, your company', 'choose the paint, seats and trinkets before you leave, and whether Biscuit, Pip or both come along. The passenger explores nearby, and each dog responds to its own commands.'],
+      ['Your car, your company', 'play as the girl or the guy, choose the paint, seats and trinkets, and whether Biscuit, Pip or both come along. The passenger explores nearby, and each dog responds to its own commands.'],
       ['Traffic and autopilot', 'pure-pursuit steering, give-way at the roundabout, overtaking, signalled junctions on a green wave, parking bays and soft collisions.'],
       ['Shaders and draw calls', 'wind sway, terrain colouring and moving water in custom shaders, all compiled behind the loading cover so nothing stalls at a bend; the town’s life in eight instanced draw calls. Seated and serving people move in the vertex shader, and deep inside the arcade the town outside is not drawn.'],
       ['After dark', 'shop windows light the pavement, and bulbs, lamps and the moon glow softly through a blur pass that is skipped by day and at the lowest quality tier.'],
@@ -323,11 +324,11 @@ export const projects = [
       gaps: [
         'No physics engine: vehicles are rectangles and scenery sits on a coarse collision grid, so knocks are soft rather than simulated.',
         'People and dogs are posed in code; only the gulls and the bridge flags use animation clips so far.',
-        'Most of the game lives in one file of over 4,900 lines that still needs splitting into systems.',
+        'Most of the game lives in one file of over 5,000 lines that still needs splitting into systems.',
         'No bundler: the 3D library is vendored whole, with nothing minified or code-split.',
       ],
     },
-    context: 'Drive with the keyboard or touch controls, ride on autopilot, or start at a parking bay to explore on foot. Each season brings a different event to the summit.',
+    context: 'Drive with the keyboard or touch controls, ride on autopilot, or tap a place on the map to park there and explore on foot. Each season brings a different event to the summit.',
     stack: ['JavaScript (ES modules)', 'WebGL', 'GLSL', 'Web Audio API', 'Node test harness'],
     links: { demo: '/play/coastline/index.html', demoLabel: 'Drive it', github: '' },
   },
@@ -572,14 +573,6 @@ export const branchOf = (p) => branchName(categories.find((c) => c.name === p.ca
 export const branches = [...new Set(categories.map(branchName))]
   .map((name) => ({ name, items: inspectable.filter((p) => branchOf(p) === name) }))
   .filter((b) => b.items.length)
-// Each project's full case study on the showcase site, by its route there.
-const SHOWCASE = 'https://harry-project-showcase.vercel.app/projects/'
-const caseStudies = {
-  bloodcare: 'blood-donation', internshipjp: 'internship-jp', flavourwave: 'flavourwave', clickwise: 'ai-detection',
-  astrocare: 'astrocare-ai', chatledger: 'chat-ledger', mymedia: 'mymedia', pizza: 'pizza-order', clarifile: 'clarifile',
-  classifile: 'classifile', summarease: 'summarease', fhcp: 'fhcp', cinemagichub: 'cinemagichub',
-}
-export const caseStudyOf = (p) => (caseStudies[p.id] ? SHOWCASE + caseStudies[p.id] : '')
 export const featuredProjects = featured.map(byId).filter(Boolean)
 export const categoryOf = (p) => categories.find((c) => c.name === p.category)
 // What kind of project it is: its own `kind`, else its group's label.

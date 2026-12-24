@@ -127,6 +127,11 @@
         <label>Starting weather<select data-start-weather aria-describedby="titleForecast"></select></label>
         <label>Starting time<select data-start-time aria-describedby="titleForecast"></select></label>
       </div>
+      <div class="play-as" role="group" aria-label="Play as">
+        <span>Play as</span>
+        <button type="button" data-play-as="girl" aria-pressed="true"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="M6 19V9.5a6 6 0 0 1 12 0V19z" fill="#5a3524"/><path d="M4 24c0-4.6 3-6.6 8-6.6s8 2 8 6.6z" fill="#e2bf5a"/><path d="M10.2 13h3.6v5.4L12 20l-1.800-1.600z" fill="#e5b08d"/><circle cx="12" cy="10.600" r="4.100" fill="#efc1a0"/><path d="M7.700 10.400C8 6.800 10 5.600 12.200 5.600s4 1.300 4.200 4.800c-2.400-.3-4.200-1.300-5-2.700-.6 1.400-1.900 2.400-3.700 2.700z" fill="#5a3524"/></svg>Girl</button>
+        <button type="button" data-play-as="guy" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="M4 24c0-4.600 3-6.600 8-6.600s8 2 8 6.600z" fill="#b8542f"/><path d="M10 13h4v5.200L12 20l-2-1.800z" fill="#a9714c"/><circle cx="12" cy="10.600" r="4.300" fill="#c08a64"/><path d="M7.400 10.200C6.900 6 9.200 4.300 12.200 4.300s5.100 1.900 4.400 5.900c-.6-1.400-1.300-2.100-2-2.300-1.900.6-4.300.5-5.500 0-.8.400-1.400 1.200-1.700 2.300z" fill="#1c1a1b"/></svg>Guy</button>
+      </div>
       <div class="dogs-along" role="group" aria-label="Who comes along">
         <span>Along for the ride</span>
         <button type="button" data-dog-along="biscuit" aria-pressed="true">Biscuit</button>
@@ -155,13 +160,19 @@
           <button class="drive-alt" type="button" data-drive-start="auto">Autopilot</button>
         </div>
       </div>
-      <select class="drive-alt" data-walk-start aria-label="Start at a parking bay" hidden></select>
       <p class="drive-keys">WASD to drive &nbsp; · &nbsp; R / V speed &nbsp; · &nbsp; Space or B to brake &nbsp; · &nbsp; F to interact</p>
       </div>
-      <figure class="route-print"><canvas id="routeChart" role="img" aria-label="The road from South Pier crosses Skerry Sound to Cinder Pass, then loops north past Cloud Post and east through the orchard to Harbor Town."></canvas>
-      <figcaption><span>01 &nbsp; / &nbsp; South Pier</span><span id="distance">Island circuit</span></figcaption></figure>
+      <figure class="route-print" id="routeMap">
+        <div class="map-sheet">
+          <canvas id="routeChart" role="img" aria-label="The road from South Pier crosses Skerry Sound to Cinder Pass, then loops north past Cloud Post and east through the orchard to Harbor Town."></canvas>
+          <div class="map-pins" id="mapPins" role="group" aria-label="Places to travel to"></div>
+          <button class="map-back" id="mapBack" type="button" hidden>Whole island</button>
+        </div>
+        <figcaption><span>Tap a place to go there</span><span id="distance">Island circuit</span></figcaption>
+      </figure>
     </div>
     <div class="drive-card" id="drivePaused" hidden>
+      <div>
       <h2>Paused</h2>
       <div class="seasons" role="group" aria-label="Choose a season">
           <button type="button" data-season="0">Spring</button>
@@ -173,32 +184,47 @@
         <label>Starting weather<select data-start-weather aria-describedby="pauseForecast"></select></label>
         <label>Starting time<select data-start-time aria-describedby="pauseForecast"></select></label>
       </div>
+      <div class="play-as" role="group" aria-label="Play as">
+        <span>Play as</span>
+        <button type="button" data-play-as="girl" aria-pressed="true"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="M6 19V9.5a6 6 0 0 1 12 0V19z" fill="#5a3524"/><path d="M4 24c0-4.6 3-6.6 8-6.6s8 2 8 6.6z" fill="#e2bf5a"/><path d="M10.2 13h3.6v5.4L12 20l-1.800-1.600z" fill="#e5b08d"/><circle cx="12" cy="10.600" r="4.100" fill="#efc1a0"/><path d="M7.700 10.400C8 6.800 10 5.600 12.200 5.600s4 1.300 4.200 4.800c-2.400-.3-4.200-1.300-5-2.700-.6 1.400-1.900 2.400-3.700 2.700z" fill="#5a3524"/></svg>Girl</button>
+        <button type="button" data-play-as="guy" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="M4 24c0-4.600 3-6.600 8-6.600s8 2 8 6.600z" fill="#b8542f"/><path d="M10 13h4v5.200L12 20l-2-1.800z" fill="#a9714c"/><circle cx="12" cy="10.600" r="4.300" fill="#c08a64"/><path d="M7.400 10.200C6.900 6 9.200 4.300 12.200 4.300s5.100 1.900 4.400 5.900c-.6-1.400-1.300-2.100-2-2.300-1.900.6-4.300.5-5.500 0-.8.400-1.400 1.200-1.700 2.300z" fill="#1c1a1b"/></svg>Guy</button>
+      </div>
       <label class="trip-conditions">Cabin audio<select id="coastAudio"><option value="off">Mute</option><option value="world">Island sounds</option><option value="lofi">Harbor FM</option></select></label>
       <p class="forecast-note" id="pauseForecast">These settings apply to a new drive. Weather and time keep advancing during play.</p>
-      <select class="drive-alt" data-walk-start aria-label="Start a new drive at a parking bay" hidden></select>
       <div class="drive-actions">
         <button class="drive-go" type="button" data-drive-resume>Resume</button>
         <button class="drive-alt" type="button" data-drive-start="you">Start over</button>
       </div>
+      </div>
     </div>
     <div class="drive-card" id="driveEnd" hidden>
+      <div>
       <h2>Back at South Pier</h2>
       <div class="trip-conditions">
         <label>Starting weather<select data-start-weather aria-describedby="endForecast"></select></label>
         <label>Starting time<select data-start-time aria-describedby="endForecast"></select></label>
       </div>
       <p class="forecast-note" id="endForecast">These settings apply to a new drive. Weather and time keep advancing during play.</p>
-      <select class="drive-alt" data-walk-start aria-label="Start a new drive at a parking bay" hidden></select>
       <p class="drive-sub">Continue around the island or try the circuit in reverse.</p>
       <div class="drive-actions">
         <button class="drive-go" type="button" data-drive-carry>Keep driving</button>
         <button class="drive-alt" type="button" id="driveReturn">Reverse circuit</button>
         <button class="drive-alt" type="button" data-drive-start="you">Start over</button>
       </div>
+      </div>
     </div>
+    <!-- Asked before any jump to another stop. Escape and "Stay here" change nothing. -->
+    <dialog class="coast-ask" id="driveTravel" aria-labelledby="travelTitle" aria-describedby="travelDetail">
+      <h2 id="travelTitle"></h2>
+      <p id="travelDetail"></p>
+      <div class="drive-actions">
+        <button class="drive-go" type="button" id="travelGo">Go there</button>
+        <button class="drive-alt" type="button" id="travelStay" autofocus>Stay here</button>
+      </div>
+    </dialog>
   </main>
 
-  <dialog id="driveRecovery" aria-labelledby="recoveryTitle" aria-describedby="recoveryDetail">
+  <dialog class="coast-ask" id="driveRecovery" aria-labelledby="recoveryTitle" aria-describedby="recoveryDetail">
     <h2 id="recoveryTitle">The drive couldn’t start</h2>
     <p id="recoveryDetail"></p>
     <button type="button" id="retryDrive">Reload game</button>

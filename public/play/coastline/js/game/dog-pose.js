@@ -13,7 +13,7 @@ export const LEAN = { shift: .43, roll: .45, neck: 0, fill: 0 };
 export function poseDog(dog, neck, fill, dogOrigin, neckOrigin, amount) {
   const pose = windowPose(amount);
   dog.position.copy(dogOrigin);
-  dog.position.x -= pose.lean * LEAN.shift;
+  dog.position.x -= (pose.lift * .6 + pose.lean * .4) * LEAN.shift;   // toward the window as it rises, not up past a face
   dog.position.y += pose.lift * .35;
   dog.rotation.z = pose.lean * LEAN.roll;
   neck.position.set(neckOrigin.x - pose.lean * LEAN.neck,
