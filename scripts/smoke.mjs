@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { preview } from 'vite'
 import { profile } from '../src/content/profile.js'
-import { inspectable, caseStudyOf } from '../src/content/projects.js'
+import { inspectable } from '../src/content/projects.js'
 
 const browser = [
   process.env.BROWSER,
@@ -30,7 +30,7 @@ for (const x of inspectable) assert.ok(readFileSync(`dist/project/${x.id}.html`,
 console.log(`${new Set(files).size} files present`)
 
 // links to other sites: only a page that is gone fails the check (a site may be slow, or refuse robots)
-const out = [...new Set(inspectable.flatMap((x) => [x.links?.demo, x.links?.github, x.demo?.href, caseStudyOf(x)]).filter((u) => u?.startsWith('http')))]
+const out = [...new Set(inspectable.flatMap((x) => [x.links?.demo, x.links?.github, x.demo?.href]).filter((u) => u?.startsWith('http')))]
 const gone = []
 await Promise.all(out.map(async (u) => {
   try {

@@ -573,14 +573,6 @@ export const branchOf = (p) => branchName(categories.find((c) => c.name === p.ca
 export const branches = [...new Set(categories.map(branchName))]
   .map((name) => ({ name, items: inspectable.filter((p) => branchOf(p) === name) }))
   .filter((b) => b.items.length)
-// Each project's full case study on the showcase site, by its route there.
-const SHOWCASE = 'https://harry-project-showcase.vercel.app/projects/'
-const caseStudies = {
-  bloodcare: 'blood-donation', internshipjp: 'internship-jp', flavourwave: 'flavourwave', clickwise: 'ai-detection',
-  astrocare: 'astrocare-ai', chatledger: 'chat-ledger', mymedia: 'mymedia', pizza: 'pizza-order', clarifile: 'clarifile',
-  classifile: 'classifile', summarease: 'summarease', fhcp: 'fhcp', cinemagichub: 'cinemagichub',
-}
-export const caseStudyOf = (p) => (caseStudies[p.id] ? SHOWCASE + caseStudies[p.id] : '')
 export const featuredProjects = featured.map(byId).filter(Boolean)
 export const categoryOf = (p) => categories.find((c) => c.name === p.category)
 // What kind of project it is: its own `kind`, else its group's label.
