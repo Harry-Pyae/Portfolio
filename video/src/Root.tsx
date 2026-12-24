@@ -128,6 +128,16 @@ export const RemotionRoot: React.FC = () => (
       defaultProps={{ title: 'Chat to Ledger', meta: 'Small hackathon · 2026', rec: { dir: 'hq/chatledger' } }}
     />
     <Composition
+      id="gildeddelve"
+      component={ProjectReel}
+      calculateMetadata={loadFrames}
+      width={1280}
+      height={720}
+      fps={30}
+      durationInFrames={REEL_FRAMES}
+      defaultProps={{ title: 'The Gilded Delve', meta: 'Personal project · 2026', logo: 'logos/gildeddelve.png', rec: { dir: 'hq/gildeddelve' } }}
+    />
+    <Composition
       id="mymedia"
       component={ProjectReel}
       calculateMetadata={loadFrames}

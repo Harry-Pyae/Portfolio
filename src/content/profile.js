@@ -69,8 +69,8 @@ export const profile = {
     // Technologies I'm currently deepening. `note` says how I'm using it; `projects` links where it shows up.
     exploring: [
       { name: 'Python', note: 'Building two offline desktop apps with it.', projects: ['classifile', 'summarease'] },
-      { name: 'PostgreSQL', note: 'Through Supabase, for accounts, history, saved orders and a row-level-secured catalog.', projects: ['ignis', 'clickwise', 'chatledger'] },
-      { name: 'Next.js', note: 'Front ends for two hackathon projects.', projects: ['clickwise', 'flavourwave'] },
+      { name: 'PostgreSQL', note: 'Through Supabase, for accounts, history, saved orders and a row-level-secured catalog.', projects: ['ignis', 'clickwise', 'chatledger', 'gildeddelve'] },
+      { name: 'Next.js', note: 'Front ends for two hackathon projects, and a strategy card game.', projects: ['clickwise', 'flavourwave', 'gildeddelve'] },
       { name: 'Spring Boot', note: 'The REST API and Flyway migrations behind a team project.', projects: ['internshipjp'] },
       // no `projects`: it shows up in this site itself, which the note says
       { name: 'Agentic AI workflows', note: 'Planning, directing and reviewing AI coding agents on real projects.' },
