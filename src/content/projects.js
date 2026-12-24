@@ -287,10 +287,11 @@ export const projects = [
     solution:
       'Plain JavaScript modules on WebGL, with no game engine and nothing to compile. The map is data, roads are sampled curves, the scenery is instanced, and a quality tier lowers draw distance, shadows and pixel density when frames run slow.',
     highlights: [
-      ['A compact model kit', 'cars, people, dogs, buildings and trees in 2.1 MB, recoloured at load; the driver’s hands close on the wheel and the passenger holds the dog through two-bone IK.'],
+      ['A compact model kit', 'cars, people, dogs, buildings and trees in 2.2 MB, recoloured at load; the driver’s hands close on the wheel and the passenger holds the dog through two-bone IK.'],
       ['The Caldera Circuit', 'a 10.2 km main route climbs to Cloud Post at 184 m. A chart tracks your car, and the Salt Marsh detour leads to a working windsock.'],
       ['Weather and light', 'choose the first forecast and time of day. Mist, showers, driving rain and thunderstorms with lightning and puddles pass through while the island clock runs. In winter the snow settles, takes tyre tracks and footprints, and the orchard pond freezes.'],
       ['Fairfield', 'a district to explore on foot: a three-floor glass arcade with thirty shops to walk into, working escalators and a food court, then a night market of 56 stalls and a fair whose big wheel carries the party round.'],
+      ['Room to wander', 'at the open-air stops the pair can step off the path, over kerbs, lawns and roads, up to 90 m from the car. Water, hills, walls and fences stop them, and traffic waits while they cross.'],
       ['Lamplight Loft', 'six rooms over the river, with a kettle to put on, a bath to run and a television with six channels. Their light is worked out in the browser, a few milliseconds a frame while the car is near, so the lamps can dim at no extra cost.'],
       ['A town with people in it', 'walkers keep to 54 stretches of pavement and put umbrellas up in the rain. Home streets are paved in setts under low lanterns, the lanes behind the quay are cobbled, and paths cross the lawns to the front doors.'],
       ['Things to look up at', 'starlings gather over the river at dusk, kites fly when the wind is up, goats climb the headland, and fireworks go up from a barge off the fair every night.'],
