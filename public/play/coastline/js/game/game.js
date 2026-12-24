@@ -23,6 +23,7 @@ import { createGlow } from "./glow.js";
 import { createFairfield, DX as FAIR_X, DZ as FAIR_Z } from "./fairfield.js";
 import { createVisit } from "./fairfield-visit.js";
 import { createParking } from "./fairfield-parking.js";
+import { carDoors } from "./car-doors.js";
 import { createOverlook, overlookBay, overlookStation, overlookGround, overlookClear, SUNSET_YAW } from "./overlook.js";
 import { returnRoads } from "./return-road.js";
 import { createWater, flowOf } from "./water.js";
@@ -1778,6 +1779,7 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
     wagon.add(estate.scene);
   }
   const car = kitWagon(wagon) || makeWagon();
+  const doors = carDoors(car.inner || car.group);
   const coastalDial=fitRadio(car.inner||car.group);
   const cabin = coastalCabin(car.inner || car.group,world,dot,(x,z,s)=>{
     if (s.path!==meadow && s.path!==loop || s.y>.1 || wet(x,z) ||
@@ -2101,9 +2103,10 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
 
   function step(dt) {
     pass.tick(dt,reduced(),weather.wind);
-    if (overlook?.mode) {
-      // On foot the world carries on: traffic, lights, clouds, the clock.
-      overlook.arrange(dt,reduced(),camera.aspect,input);
+    doors?.frame(dt,reduced());
+    if (overlook?.mode || doors?.busy) {
+      // On foot, or with the doors opening, the world carries on: traffic, lights, clouds, the clock.
+      if (overlook.mode) overlook.arrange(dt,reduced(),camera.aspect,input);
       lights.phase = (lights.phase + dt) % CYCLE;
       updateLight();
       updateOthers(dt);
@@ -3111,13 +3114,15 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
     if (L < .8 || h < .2) return;
     const at = (lift, k) => { const e = Math.min(el + lift, Math.max(el, 1.2)); return clearTo.set(clearFrom.x + clearArm.x / h * Math.cos(e) * L * k, clearFrom.y + Math.sin(e) * L * k, clearFrom.z + clearArm.z / h * Math.cos(e) * L * k); };
     const free = (lift) => clearView.reach(clearFrom, at(lift, 1)).d / L;
+    // Indoors nothing may grab the camera: it eases in, and looks over only when it would be right behind the player.
+    const soft = foot && !!overlook.place?.indoors;
     let lift = 0, best = free(0);
-    for (const up of [.3, .6, .9]) { if (best >= .62) break; const k = free(up); if (k > best + .05) { best = k; lift = up; } }
+    for (const up of [.3, .6, .9]) { if (best >= (soft ? .3 : .62)) break; const k = free(up); if (k > best + .05) { best = k; lift = up; } }
     const snap = !camReady || !dt || reduced();
     clear.lift += (lift - clear.lift) * (snap ? 1 : ease(dt, .22));
     if (Math.abs(clear.lift - lift) < .004) clear.lift = lift;
     const room = clear.lift === lift ? best : free(clear.lift);
-    clear.k = room < clear.k || snap ? room : clear.k + (room - clear.k) * ease(dt, .4);
+    clear.k = snap || (room < clear.k && !soft) ? room : room < clear.k ? clear.k + (room - clear.k) * ease(dt, .14) : clear.k + (room - clear.k) * ease(dt, .4);
     camPos.copy(at(clear.lift, clear.k));
     // What moves (cars, people) isn't in the index: the camera rises over it.
     let over = 0;
@@ -3274,7 +3279,7 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
       camLook.copy(overlook.focus);
       if (!clearView && (overlook.place?.id==="town" || overlook.place?.bay)) keepCameraInStreet(camLook);
     }
-    if (clearView && (overlook?.mode ? !fairfield?.fair.riding : state.cam === "chase" && tubeK < .001)) keepClear(cut ? 0 : dt, plane(p.x,p.z));
+    if (clearView && (overlook?.mode ? !fairfield?.fair.riding && !fairfield?.fair.cinema.watching : state.cam === "chase" && tubeK < .001)) keepClear(cut ? 0 : dt, plane(p.x,p.z));
     camReady = true;
     camera.position.copy(camPos);
     const fov = 62 + (state.cam === "chase" && !overlook?.mode ? Math.round(WIDEN * camFast * camFast * 4) / 4 : 0);
@@ -3454,6 +3459,23 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
   const outingPlaces = {bench:"Sunset bench", picnic:"Picnic lawn", walk:"Cliff lookout"};
   const outingName = mode => overlook.place?.name || (mode==="bench" && state.mix>.5 ? "Starlit bench" : outingPlaces[mode]);
   // Each stop checks its own marked footprint and accepts either direction of travel.
+  // Where a body at (x, z) stands once it is out of everything near it. null: it was clear.
+  function bodyClear(x, z, place) {
+    if (place.ownWalls?.(x,z) || place.aloft || Math.abs(place.height(x,z)-place.height(state.x,state.z))>3) return null;
+    const body = .24, x0 = x, z0 = z, gx = Math.floor(x / CELL), gz = Math.floor(z / CELL);
+    const out = (cx, cz, r) => { const dx = x - cx, dz = z - cz, d = Math.hypot(dx, dz); if (d >= r) return; x = cx + (d > .001 ? dx / d : 1) * r; z = cz + (d > .001 ? dz / d : 0) * r; };
+    const kept = (cx, cz, r) => [place.seats, place.actions].some((l) => l?.some((q) => Math.hypot(q.x - cx, q.z - cz) < r + .55));
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const ob of OB.get((gx + a) * 100000 + gz + b) || []) {
+      if (ob.box) {
+        const q = ob.box, c = Math.cos(q.yaw), s = Math.sin(q.yaw), dx = x - q.x, dz = z - q.z, u = dx * c - dz * s, w = dx * s + dz * c, hw = q.w / 2 + body, hd = q.d / 2 + body;
+        if (Math.abs(u) >= hw || Math.abs(w) >= hd || kept(x, z, 0)) continue;
+        const side = hw - Math.abs(u) < hd - Math.abs(w), nu = side ? (Math.sign(u) || 1) * hw : u, nw = side ? w : (Math.sign(w) || 1) * hd; x = q.x + nu * c + nw * s; z = q.z - nu * s + nw * c;
+      } else if (ob.r < 1.4 && Math.abs(ob.x - x) < 2 && Math.abs(ob.z - z) < 2 && !kept(ob.x, ob.z, ob.r)) out(ob.x, ob.z, Math.min(ob.r, .9) + body);
+    }
+    const fx = Math.sin(state.yaw), fz = Math.cos(state.yaw); for (const o of [-1.55, -.55, .55, 1.55]) out(state.x + fx * o, state.z + fz * o, 1.12);
+    return Math.abs(x - x0) + Math.abs(z - z0) > 1e-4 ? [x, z] : null;
+  }
+  if (overlook) overlook.solids = bodyClear;
   function parkedBay() {
     if (!overlook || !state.started || state.ended || state.auto || Math.abs(state.v)>.15) return null;
     const bay = state.path===ridge ? pass.bay : state.path===loop ? walks?.mastBay : null;
@@ -3533,8 +3555,13 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
     if (!dogsAlong.pip) showControl(pipButton, false);
     showControl(reboard,overlook.canReturn());
   }
+  // Open the doors, do it, shut them. Without doors: just do it.
+  function throughDoors(wait,then) {
+    mixer?.door(true);
+    if(doors)doors.swing(wait,then,()=>mixer?.door(false)); else then();
+  }
   function endOuting() {
-    closeOrder();mixer?.door(false);overlook.leave();dogMenu(false);syncOuting();camReady=false;
+    closeOrder();if(!doors)mixer?.door(false);overlook.leave();dogMenu(false);syncOuting();camReady=false;
     clearOutingInput();
   }
   function clearOutingInput() {
@@ -3576,12 +3603,14 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
   }
   parkButton.addEventListener("click",()=>{
     const bay=parkedBay();
-    if (!state.running || overlook?.mode || !bay) return;
+    if (!state.running || overlook?.mode || !bay || doors?.busy) return;
     state.v=0;state.gas=0;   // parked: the handbrake goes on
     closeViewMenu();clearOutingInput();
     const stop=bay===harbour ? harbour.enter(state.x,state.z,state.yaw) : bay.bay ? bay : bay.stop;
-    mixer?.door(true);overlook.enter(state.x,state.z,stop);overlook.arrange(0,reduced(),camera.aspect);
-    syncOuting();stage.focus({preventScroll:true});
+    throughDoors(.5,()=>{
+      overlook.enter(state.x,state.z,stop);overlook.arrange(0,reduced(),camera.aspect);
+      syncOuting();stage.focus({preventScroll:true});
+    });
   });
   outingAction.addEventListener("click",interact);
   dogButton.addEventListener("click",()=>{dogMenu(dogActions.hidden || selectedDog!=="Biscuit");});
@@ -3592,8 +3621,8 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
     overlook.askDog(button.dataset.dog,selectedDog);dogMenu(false);syncOuting();focus.focus({preventScroll:true});
   }));
   reboard.addEventListener("click",()=>{
-    if (!state.running || !overlook?.canReturn()) return;
-    endOuting();stage.focus({preventScroll:true});
+    if (!state.running || !overlook?.canReturn() || doors?.busy) return;
+    throughDoors(.12,()=>{if(overlook.mode)endOuting();stage.focus({preventScroll:true});});
   });
 
   function hud() {
@@ -3700,7 +3729,7 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
       if (k) {input[k]=1; e.preventDefault();}
       else if (e.code==="KeyF" && !e.repeat) {
         if (overlook.actionLabel()) interact();
-        else if (overlook.canReturn()) endOuting();
+        else if (overlook.canReturn()) reboard.click();
       }
       else if (e.key==="Escape" && !dogActions.hidden) {
         e.preventDefault();dogMenu(false);dogButton.focus({preventScroll:true});
@@ -4114,6 +4143,7 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
     state.cycle = true;
     state.rain=weather.rain; state.inTunnel=false; state.dim=1;
     tractorPassDirection = 0;
+    doors?.drop();
     if (overlook?.mode) endOuting();
     state.returning = false;
     Object.assign(state, { path: ridge, s: 0, d: 1.8, v: 0, vd: 0, offroad: false, auto: false, route: null, routeS: 0, lane: 1.8, stuckT: 0, backT: 0, maxHeadingDelta: 0, maxWheelDelta: 0, maxRingSteer: 0, frames: 0, visited: [], gas: 0, brake: 0, steer: 0, ended: false, started: true, paused: false, roaming: false, look: 0, pitch: 0, amberGo: null, wall: false });

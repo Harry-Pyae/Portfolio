@@ -74,7 +74,7 @@ export function createGlasshouse(ctx) {
   { const e = new T.Shape(); e.absellipse(0, 0, R, R * RISE, 0, PI, false, 0); n.add(new T.ShapeGeometry(e, 20).translate(MX, BASE, Z0 + .2), "#e3d3b8"); }
   k.box(MX, BASE, Z1, 32.4, .6, .8, BRASS); k.box(MX, 6.3, Z1, 32, .7, .8, BRASS); k.box(MX, 12.3, Z1, 32, .4, .5, BRASS); for (let i = -3; i <= 3; i++) k.box(MX + i * 4.4, 12, Z1, .14, 11, .2, BRASS);
   for (const s of [-1, 1]) { for (const u of [6, 15.6]) k.box(MX + s * u, 3, Z1, .7, 6, .7, BRASS); k.box(MX + s * 15.7, 12, Z1, .6, 11.4, .7, BRASS); g.box(MX + s * 10.8, 3, Z1, 8.8, 5.6, .1, "#a9c3cf"); solid(MX + s * 10.8, Z1, 9.6, .8); }
-  for (let i = -2; i <= 2; i++) { k.post(MX + i * 2, .5, Z1 + 3.4, .14, .9, DARK); obstacle(MX + i * 2, Z1 + 3.4, .22); }
+  for (let i = -2.5; i <= 2.5; i++) { k.post(MX + i * 2, .5, Z1 + 3.4, .14, .9, DARK); obstacle(MX + i * 2, Z1 + 3.4, .22); }
   sign(board(words.glasshouseSign, 22, 2.5, { bg: "#17413c" }), MX, 7.95, Z1 + .75); sign(board(words.glasshouseSign, 24, 3.4, { bg: "#17413c" }), 846, 22, Z1 - 8, -.5); k.box(846, 19.8, Z1 - 8.3, .3, 2, .3, DARK);
 
   /* ---- the hall and the arcades --------------------------------------- */
@@ -242,7 +242,7 @@ export function createGlasshouse(ctx) {
     floor([...shops.level(1).flatMap((r) => r.rects), ...both(11.3, 13.7, 1291, 1350.6), X(-13.7, 13.7, 1291, 1296.9), X(-13.7, 13.7, 1326.7, 1330.4)], [...shops.level(1).flatMap((r) => r.off), [MX, 1294, 1.75], ...[-6.6, 6.6].flatMap((x) => [-1.95, 0, 1.95].map((e) => [MX + x + e, 1294, .72])), ...[-.8, 0, .8].map((e) => [MX + e, 1327.1, .6])]),
     floor([...shops.level(2).flatMap((r) => r.rects), ...both(11.3, 13.7, 1284, 1350.6), X(-14.6, 14.6, 1283.4, 1290), X(-13.7, 13.7, 1284, 1299.3), X(-13.7, 13.7, 1342.7, 1350.6)], [...shops.level(2).flatMap((r) => r.off), ...tables, ...queue, ...[-.95, 0, .95].map((e) => [MX + e, 1298.2, .95]), ...[-7.4, -6.1, 6.2, 7.2].map((x) => [MX + x, 1343.4, .85]), ...[-1, 1].map((s) => [MX + s * 3.4, 1349.5, .85])])
   ];
-  let level = 0, ride = null, tail = null, pl = null;
+  let level = 0, ride = null, tail = null, pl = null, tick = 0, near1 = 1, nearV = 0, goX = 0, goZ = 0;
   const onRide = (e, x, z) => [clamp(x, MX + e.x - .74, MX + e.x + .74), clamp(z, Math.min(e.za, e.zb) - 1.9, Math.max(e.za, e.zb) + 1.9)];
   function go(n) { level = n; pl.ACTS = pl.all.acts.filter((a) => a.level === n); pl.SEATS = pl.all.seats.filter((a) => a.level === n); }
   const seat = (l, x, z, yaw, label, r) => ({ x, z, yaw, kind: "bench", level: l, label: () => label, where: () => words.glasshouse, r });
@@ -251,26 +251,34 @@ export function createGlasshouse(ctx) {
   acts.push({ x: MX, z: FZ - 3.7, r: 1.5, level: 0, label: () => words.coin, run: () => { chime(880); visit.perform(1, "excited", 3); return words.coined; } }, ...RIDES.map((e) => ({ x: MX + e.x, z: e.za - Math.sign(e.zb - e.za) * .9, r: 1.7, level: e.a, label: () => (e.b > e.a ? W.up : W.down), run: () => { board1(e); } })));
   function board1(e) { ride = { e, z: null }; tail = null; }
   pl = place({
-    id: "glasshouse", x: MX, z: 1340, h: .12, name: words.glasshouse, bench: all[0], seats: all, actions: acts, face: () => PI, pitch: .36, ownWalls: (x, z) => z < Z1 - .2,
+    id: "glasshouse", x: MX, z: 1340, h: .12, name: words.glasshouse, bench: all[0], seats: all, actions: acts, face: () => PI, pitch: .36, ownWalls: (x, z) => z < Z1 + .6,
     // Beside the car: on the pavement by the row, in the lane of a car park.
-    enter: (x, z) => { ride = tail = null; go(0); return z > 1388 ? [x, 1391] : z > 1365 ? [x, z < 1375.4 ? z + 3.5 : z - 3.5] : [MX, 1364]; }, leave: () => { ride = tail = null; go(0); }, up: () => level, meal: (kind) => (kind === "reserved" && mine.visible ? mine.geometry : null), get busy() { return !!ride; }, get indoors() { const h = guest(); return !!h && h.z < Z1; },
-    foot: (x, z) => { const e = ride?.e || tail?.e; if (e && Math.abs(x - MX - e.x) < 1.1 && (z - e.za) * (z - e.zb) < 6) return lift(e, z) - .02; return level ? Y[level] : z > Z1 ? square.foot(x, z) : Y[0]; },
+    enter: (x, z) => { ride = tail = null; near1 = 1; nearV = 0; go(0); return z > 1388 ? [x, 1391] : z > 1365 ? [x, z < 1375.4 ? z + 3.5 : z - 3.5] : [MX, 1364]; }, leave: () => { ride = tail = null; go(0); }, up: () => level, meal: (kind) => (kind === "reserved" && mine.visible ? mine.geometry : null), get busy() { return !!ride; }, get indoors() { const h = guest(); return !!h && h.z < Z1; },
+    // On the steps or just off either end it is the escalator's height: the floor only changes hands once the party is standing on it.
+    foot: (x, z) => { const e = ride?.e || tail?.e; if (e && Math.abs(x - MX - e.x) < 1.1 && z > Math.min(e.za, e.zb) - 2.6 && z < Math.max(e.za, e.zb) + 2.6) return lift(e, z) - .02; if (ride) return Math.min(Y[e.a], Y[e.b]); return level ? Y[level] : z > Z1 ? square.foot(x, z) : Y[0]; },
     within: (x, z) => { if (ride?.z != null) return onRide(ride.e, x, z); const p = walks[level](x, z); if (tail) { const q = onRide(tail.e, x, z); if (Math.hypot(q[0] - x, q[1] - z) < Math.hypot(p[0] - x, p[1] - z)) return q; } return p; },
     route: (x, z, tx, tz) => { if (ride || tail) return [tx, tz]; const o = level === 0, front = o && (z > Z1) !== (tz > Z1); if (front && shops.roomAt(x, z, 0) < 0 && shops.roomAt(tx, tz, 0) < 0) return Math.abs(x - MX) > 3.8 ? [MX + Math.sign(x - MX) * 3, z > Z1 ? Z1 + 5 : Z1 - 3] : [clamp(tx, MX - 3.6, MX + 3.6), z > Z1 ? Z1 - 3 : Z1 + 5]; return shops.route(x, z, tx, tz, level) || [tx, tz]; },
     // Walk on and it carries the party up: the player keeps to one side, so two fit abreast.
     guide(v, dt, still) {
+      tick = dt; goX = v.vx; goZ = v.vz;
       if (tail && (tail.t -= dt) < 0) tail = null;
       if (!ride) { if (v.resting || !dt) return false; for (const e of RIDES) { const d = Math.sign(e.zb - e.za), a = (v.z - e.za) * d; if (level === e.a && tail?.e !== e && Math.abs(v.x - MX - e.x) < .95 && a > -.75 && a < .4 && v.vz * d > .35) { board1(e); break; } } if (!ride) return false; }
       const { e } = ride, d = Math.sign(e.zb - e.za), end = e.zb + d * 1.5; if (ride.z == null) ride.z = v.z; if (still) ride.z = end;
       ride.z += d * dt * PACE; v.z = ride.z; v.x += (MX + e.x - .34 - v.x) * (still ? 1 : 1 - Math.exp(-dt * 4)); const w = d > 0 ? 0 : PI; v.yaw += Math.atan2(Math.sin(w - v.yaw), Math.cos(w - v.yaw)) * (1 - Math.exp(-dt * 5));
       if ((ride.z - end) * d >= 0) { ride = null; tail = { e, t: 2.6 }; go(e.b); } return true;
     },
-    // In a room the camera comes in close, stays inside its walls and looks over the racks: the nearer it is pushed, the higher.
+    // Indoors the camera keeps the way the player is looking and only comes nearer: it follows in through the door, and
+    // stops short of a room's walls. Never moved sideways: at a door that would throw it over the player's head and spin it round.
     frame(eye, focus) {
-      if (ride || focus.z > Z1) return; const n = shops.roomAt(focus.x, focus.z, level), back = n < 0 && focus.z < Z0 + [0, 7, 9][level]; if (n < 0 && !back) return;
-      const dx = eye.x - focus.x, dz = eye.z - focus.z, l = Math.hypot(dx, dz) || 1, q = Math.min(1, 3.3 / l); eye.x = focus.x + dx * q; eye.z = focus.z + dz * q;
-      if (back) { eye.x = clamp(eye.x, MX - 14.2, MX + 14.2); eye.z = Math.max(eye.z, [1280, 1290.9, 1283.4][level]); } else [eye.x, eye.z] = shops.keepIn(n, eye.x, eye.z);
-      eye.y = Math.min(Math.max(eye.y, focus.y + 1.95 + .55 * (3.3 - Math.min(3.3, Math.hypot(eye.x - focus.x, eye.z - focus.z)))), Y[level] + 4.7);
+      const dx = eye.x - focus.x, dz = eye.z - focus.z, l = Math.hypot(dx, dz) || 1, n = ride || focus.z > Z1 ? -1 : shops.roomAt(focus.x, focus.z, level); let wall = l, want = l;
+      if (ride && dx) want = Math.min(l, 1.8 * l / Math.abs(dx));   // on the steps: nearer than the next escalator
+      // Off the escalator on the second floor the player stands between the machines and the photo booth: nearer than either.
+      if (level === 2 && dx && Math.abs(focus.x - MX) < 4.6) { const m = (4.9 - Math.sign(dx) * (focus.x - MX)) / Math.abs(dx / l), z = focus.z + dz / l * m; if (z > 1342.4 && z < 1344.4) want = Math.min(want, Math.max(1.8, m)); }
+      if (n >= 0) [wall, want] = shops.behind(n, focus.x, focus.z, dx / l, dz / l, l, goX, goZ);
+      else if (!ride && focus.z < Z0 + [0, 7, 9][level]) { const z0 = [1280, 1290.9, 1283.4][level]; if (dx) wall = Math.min(wall, Math.max(.3, (14.2 - Math.sign(dx) * (focus.x - MX)) / Math.abs(dx / l))); if (dz < 0) wall = Math.min(wall, Math.max(.3, (z0 - focus.z) / (dz / l))); }
+      // Along the line of sight, so the tilt holds; a damped spring, so it starts and stops softly.
+      if (tick) { const w = 6.5, s = Math.min(tick, .05), x = near1 - want / l, q = (nearV + w * x) * s, e = Math.exp(-w * s); nearV = (nearV - w * q) * e; near1 = want / l + (x + q) * e; } else { near1 = want / l; nearV = 0; } const h = Math.min(wall, near1 * l); if (h > l - .01) return;
+      eye.x = focus.x + dx / l * h; eye.z = focus.z + dz / l * h; eye.y = Math.min(focus.y + (eye.y - focus.y) * h / l + .5 * Math.max(0, 1.1 - h), Y[ride ? Math.max(ride.e.a, ride.e.b) : level] + 4.7);
     }
   });
   pl.all = { acts: pl.ACTS, seats: pl.SEATS }; go(0);

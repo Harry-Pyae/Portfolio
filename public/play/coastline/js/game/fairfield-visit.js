@@ -36,6 +36,7 @@ export function createVisit(overlook, DX, DZ) {
       camera(focus, eye, aspect) { if (!p.frame) return; for (const q of [focus, eye]) { q.x -= DX; q.z -= DZ; } p.frame(eye, focus, aspect); for (const q of [focus, eye]) { q.x += DX; q.z += DZ; } },
       seated(s) { p.seated?.(s?.kind || null); if (dish) eat(dish, -1); dish = (s && p.meal?.(s.kind)) || null; nextBite = 1.4; bites = 0; },
       leave() { p.leave?.(); if (dish) eat(dish, -1); dish = null; },
+      ownWalls: (x, z) => !!p.ownWalls?.(x - DX, z - DZ),   // it keeps its own walls there
       canReturn: () => !p.up?.() && !p.busy,
       get aloft() { return !!p.aloft; }, lower: () => p.lower?.(), get indoors() { return !!p.indoors; }
     };

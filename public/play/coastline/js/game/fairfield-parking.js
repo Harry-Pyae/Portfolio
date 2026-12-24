@@ -9,7 +9,7 @@ import { kit } from "./vertex-kit.js";
 const LOTS = [{ x0: 813, x1: 879, gate: 864 }, { x0: 963, x1: 1029, gate: 978 }];
 const Z0 = 1366.2, Z1 = 1384.6, ROAD = 1396.4, KERBSIDE = 1405.05, PI = Math.PI;
 const TAR = "#5f6664", LINE = "#eef0e4", KERB = "#b9c4ba", GRASS = "#8c9f58";
-const ROWS = [{ id: "market", x: 864, n: 5, free: [0, 3] }, { id: "fair", x: 992.5, n: 5, free: [0, 2] }];
+const ROWS = [{ id: "market", x: 864, n: 5, free: [0, 2, 3] }, { id: "fair", x: 992.5, n: 5, free: [0, 2] }];
 
 export function createParking({ group, tree, trafficCar, obstacle, batchParked, DX, DZ }) {
   const k = kit(), spaces = [], cars = [];

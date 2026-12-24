@@ -415,9 +415,13 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0,
     mode = ""; visit = null; party.visible = false; picnic.visible = false; waitingBasket.visible = true;
   }
   // Where feet may go: the terrace inside its rail, or the path.
+  // Solid things (game.js: the car, posts, trees, walls) push a body out, except at the seats and activities themselves.
+  let pushOut = null;
   function within(out, x, z) {
     if (place) {
       place.bound(out,x,z);
+      const clear = pushOut && !visit?.throwing ? pushOut(out.x,out.z,place) : null;
+      if (clear) place.bound(out,clear[0],clear[1]);
       out.y = localGround(out.x,out.z);
       return out;
     }
@@ -886,7 +890,7 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0,
   let dogs;
   // Who came along: a dog left at home is not drawn (and has no lead).
   function along(biscuit, withPip) { if (dog) dog.visible = biscuit; if (pip) pip.root.visible = withPip; }
-  return {along, enter, leave, arrange, look, act, askDog, actionLabel, canReturn, canFetch, focus, eye, root,
+  return {set solids(f) { pushOut = f; }, along, enter, leave, arrange, look, act, askDog, actionLabel, canReturn, canFetch, focus, eye, root,
     anchorSkipper(obj){
       const a=visit.orbit;
       within(obj.position,visit.x-1.35*Math.sin(a),visit.z-1.35*Math.cos(a));

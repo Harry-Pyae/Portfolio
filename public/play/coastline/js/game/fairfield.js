@@ -3,7 +3,7 @@
     the Glasshouse  glasshouse.js: three floors of shops and the square before it
     the market      56 stalls in four rows under strings of lights, tables between
     the fair        a big wheel that carries the party round, a merry-go-round,
-                    a stage, a sweet stall
+                    a stage, a sweet stall, an open-air screen (fair-cinema.js)
   Each is a stop to walk about in (fairfield-visit.js). What stands still is one
   mesh a plot; what moves is instanced and rests when the player is far away.
 */
@@ -12,6 +12,7 @@ import { strand, bulbMesh } from "./bulbs.js";
 import { kit } from "./vertex-kit.js";
 import { createGlasshouse } from "./glasshouse.js";
 import { pieces } from "./figures.js";
+import { createCinema } from "./fair-cinema.js";
 
 // The district is drawn in its own metres and set down here on the map.
 export const DX = -1921, DZ = -70;
@@ -157,6 +158,7 @@ export function createFairfield({ world, visit, obstacle, wall, words, low, choo
     for (let i = 0; i < 40; i++) { const x = 931 + (i * 37) % 112, z = i % 2 ? 1416 + (i % 5) * .5 : 1476 - (i % 4) * .5; if (x > 940 && x < 964 && z > 1440) continue; k.ball(x, .22, z, .16 + .05 * (i % 3), ["#e58a9c", "#f0c25a", "#fff3df", "#b79be0"][i % 4], .8); k.ball(x + .25, .14, z + .1, .2, "#6f9a55", .6); }
     // Striped tents: a fortune teller, a shooting range, a ghost house.
     for (const [x, z, r, a, b] of [[1026, 1420, 4, TEAL, CREAM], [1029, 1470, 3.6, "#6f7fb8", CREAM]]) { for (let i = 0; i < 16; i++) { k.add(new T.CylinderGeometry(r, r, 2.6, 1, 1, true, i * PI / 8, PI / 8).translate(x, 1.4, z), i % 2 ? a : b); k.add(new T.CylinderGeometry(.1, r * 1.12, 2.4, 1, 1, true, i * PI / 8, PI / 8).translate(x, 3.9, z), i % 2 ? b : a); } k.ball(x, 5.2, z, .22, GOLD); k.box(x - r * .97, 1.2, z, .3, 2.1, 1.3, "#33262c"); obstacle(x, z, r); }
+    const cinema = createCinema({ k, group, obstacle, bulbs, pools, words, choose, visit, chime, low });
     k.mesh("The fair", group, new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })); sign(board(words.fairSign, 9, .8, { bg: null, ink: "#fff0c9" }), 985, 5.1, 1409.32, PI); sign(board(words.fairSign, 9, .8, { bg: null, ink: "#fff0c9" }), 985, 5.1, 1409.88);
     bulbs([[[931, 5.5, 1411], [962, 5.5, 1411], [986, 5.5, 1411]], [[931, 5.5, 1460], [962, 5.5, 1460], [986, 5.5, 1460]], [[931, 5.5, 1411], [931, 5.5, 1460]], [[962, 5.5, 1411], [962, 5.5, 1460]], [[986, 5.5, 1411], [986, 5.5, 1460]], [[944.2, 6.6, 1475.4], [952, 6.6, 1475.4], [959.8, 6.6, 1475.4]]], { spacing: low ? 1.6 : .8, sag: .05, radius: .08 });
     pools.push([985, 1409, 4], [mx, mz, 10], [sx, sz + 2, 4], [CX, CZ, 7], [952, 1472, 8]);
@@ -165,17 +167,18 @@ export function createFairfield({ world, visit, obstacle, wall, words, low, choo
     let angle = 0, rode = 0, riding = false, wait = 0, home = false; const STEP = 2 * PI / CAB, LAP = 74, base = { x: 985, z: 1447, h: .1 };
     const seat = { x: CX - out.x * .1, z: CZ - out.z * .1, yaw, r: 2.6, kind: "wheel", label: () => words.ride, where: () => words.wheel }, watch = { x: 952, z: 1466, yaw: 0, kind: "bench", label: () => words.fairSeat, where: () => words.fair };
     const shift = [0, 0, 0], floorAt = (x, z) => (Math.abs((x - CX) * side[0] + (z - CZ) * side[1]) < 1.6 && Math.abs((x - CX) * out.x + (z - CZ) * out.z) < 1.6 ? .35 : Math.hypot(x - CX, z - CZ) < 3.6 ? .25 : .1);
-    const ground = floor([[929, 1043, 1409, 1474.4]], [[mx, mz, 6.9], [sx, sz, 2.4], [991, 1431, 1.8], [1026, 1420, 4.6], [1029, 1470, 4.2]]);
-    const pl = place({ id: "fair", ...base, name: words.fair, bench: seat, seats: [seat, watch], enter: () => [985, 1414], face: () => PI / 5, pitch: .12,
+    const ground = floor([[929, 1043, 1409, 1474.4]], [[mx, mz, 6.9], [sx, sz, 2.4], [991, 1431, 1.8], [1026, 1420, 4.6], [1029, 1470, 4.2], ...[-4, -2.4, -.8, .8, 2.4, 4].map((e) => [1036.4, 1445 + e, 1.1]), ...cinema.off]);
+    const pl = place({ id: "fair", ...base, name: words.fair, bench: seat, seats: [seat, watch, cinema.seat], enter: () => [985, 1414], face: () => PI / 5, pitch: .12,
       foot: (x, z) => floorAt(x - shift[0], z - shift[2]) + shift[1],
       within(x, z) { x -= shift[0]; z -= shift[2]; if (rode > .002) { const u = clamp((x - CX) * side[0] + (z - CZ) * side[1], -1.02, 1.02), v = clamp((x - CX) * out.x + (z - CZ) * out.z, -1.02, 1.02); x = CX + side[0] * u + out.x * v; z = CZ + side[1] * u + out.z * v; } else [x, z] = ground(x, z); return [x + shift[0], z + shift[2]]; },
-      seated(kind) { riding = kind === "wheel"; if (riding) { wait = 1.6; home = false; } else if (rode > .002) home = true; }, leave() { riding = false; rode = 0; home = false; move(); }, shift, get aloft() { return riding && rode > .002; }, lower() { home = true; },
-      frame(eye, focus, aspect) { if (rode <= .002 && !riding) return; const g = visit.gaze, a = g.orbit + PI, up = clamp(g.pitch, -.3, .7), px = CX + shift[0], pz = CZ + shift[2], y = .35 + shift[1], d = aspect < .8 ? 2.6 : 2.15; eye.set(px - Math.sin(a) * d, y + 1.62 + .7 * up, pz - Math.cos(a) * d); focus.set(px + Math.sin(a) * 5, y + 1.3 - 4 * up, pz + Math.cos(a) * 5); },
-      actions: [{ x: sx, z: sz + 3.1, r: 2, label: () => words.sweets, run: () => { visit.perform(1, "excited", 3); return words.sweetsGot; } }, { x: mx + 7.2, z: mz + 1.5, r: 2.4, label: () => words.ponies, run: () => { fast = 14; chime(740); visit.perform(1, "excited", 3); return words.poniesOn; } }, { x: 952, z: 1473.4, r: 3, label: () => words.sing, run: () => { visit.perform(0, "excited", 4); visit.perform(1, "laugh", 4); [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => chime(f), i * 260)); return words.sang; } }] });
+      seated(kind) { cinema.seated(kind); riding = kind === "wheel"; if (riding) { wait = 1.6; home = false; } else if (rode > .002) home = true; }, leave() { cinema.seated(null); riding = false; rode = 0; home = false; move(); }, shift, get aloft() { return riding && rode > .002; }, lower() { home = true; },
+      frame(eye, focus, aspect) { if (cinema.watching) return cinema.frame(eye, focus, aspect); if (rode <= .002 && !riding) return; const g = visit.gaze, a = g.orbit + PI, up = clamp(g.pitch, -.3, .7), px = CX + shift[0], pz = CZ + shift[2], y = .35 + shift[1], d = aspect < .8 ? 2.6 : 2.15; eye.set(px - Math.sin(a) * d, y + 1.62 + .7 * up, pz - Math.cos(a) * d); focus.set(px + Math.sin(a) * 5, y + 1.3 - 4 * up, pz + Math.cos(a) * 5); },
+      actions: [cinema.action, { x: sx, z: sz + 3.1, r: 2, label: () => words.sweets, run: () => { visit.perform(1, "excited", 3); return words.sweetsGot; } }, { x: mx + 7.2, z: mz + 1.5, r: 2.4, label: () => words.ponies, run: () => { fast = 14; chime(740); visit.perform(1, "excited", 3); return words.poniesOn; } }, { x: 952, z: 1473.4, r: 3, label: () => words.sing, run: () => { visit.perform(0, "excited", 4); visit.perform(1, "laugh", 4); [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => chime(f), i * 260)); return words.sang; } }] });
     function move() { const u = R * Math.sin(rode), y = R * (1 - Math.cos(rode)); shift[0] = side[0] * u; shift[1] = y; shift[2] = side[1] * u; pl.x = base.x + shift[0]; pl.z = base.z + shift[2]; pl.h = base.h + y; }
     let fast = 0, turn = 0;
-    return { get rode() { return rode; }, get riding() { return riding; }, pl,
+    return { cinema, get rode() { return rode; }, get riding() { return riding; }, pl,
       step(dt, still, t) {
+        cinema.step(dt, still, visit.id);
         const on = visit.place === pl;
         if (on && (riding || rode > .002)) {
           if (home) { rode = rode > PI ? Math.min(2 * PI, rode + dt * Math.max(.4, (2 * PI - rode) * 2.2)) : Math.max(0, rode - dt * Math.max(.4, rode * 2.2)); if (rode < .003 || rode > 2 * PI - .003) { rode = 0; home = false; wait = Infinity; } }
@@ -249,7 +252,7 @@ export function createFairfield({ world, visit, obstacle, wall, words, low, choo
     blocks, glasshouse, market, fair, tree,
     // Deep in the building only its own roof and the party throw a shadow.
     shade(off) { group.traverse((o) => { if (!o.isMesh || o.name === "The Glasshouse") return; if (off) { o.userData.cast = o.castShadow; o.castShadow = false; } else if (o.userData.cast !== undefined) o.castShadow = o.userData.cast; }); }, set says(f) { says = f; },
-    paint(m) { glow.value = m; shine.color.setRGB(.5 + .62 * m, .56 + .46 * m, .62 + .24 * m); for (const l of lights) l.color.setScalar(.62 + 1.1 * m); for (const s of signs) s.color.setScalar(.85 + .1 * m); spill.visible = m > .02; spill.material.opacity = .42 * m; for (const p of distant) p.material.opacity = m * .85; glasshouse.paint(m); glasshouse.shops.paint(m); market.paint(m); },
+    paint(m) { fair.cinema.paint(m); glow.value = m; shine.color.setRGB(.5 + .62 * m, .56 + .46 * m, .62 + .24 * m); for (const l of lights) l.color.setScalar(.62 + 1.1 * m); for (const s of signs) s.color.setScalar(.85 + .1 * m); spill.visible = m > .02; spill.material.opacity = .42 * m; for (const p of distant) p.material.opacity = m * .85; glasshouse.paint(m); glasshouse.shops.paint(m); market.paint(m); },
     step(dt, still, t, x, z) {
       const d = Math.hypot(x - 921, z - 1430), here = visit.id; for (const p of distant) p.visible = d > 260 && glow.value > .02; group.visible = d < 1500; if (!group.visible) return;
       if (d < 900) fair.step(dt, still, t); for (const c of crews) c.step(dt, still, t, d < 210); market.step(); const close = here !== "glasshouse" && (Math.hypot(x - 855, z - 1447) < 95 || Math.hypot(x - 1001, z - 1482) < 70); for (const m of wares) m.visible = close; for (const f of ticks) f(t, still, here, dt, Math.hypot(x - MX, z - 1360));

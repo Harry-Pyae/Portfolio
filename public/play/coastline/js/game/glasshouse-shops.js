@@ -234,11 +234,21 @@ export function createShops({ kit, group, label, posters: bills0, plots, words, 
     if (b >= 0) { const r = rooms[b], [u, v] = local(r, x, z); if (r.open) return [tx, tz]; return Math.abs(u) > .8 && v < -1 && Math.abs(v + 2.2) > .5 ? at(r, clamp(0, u - 6, u + 6), -2.2) : Math.abs(u) > .7 ? at(r, 0, -2.2) : at(r, 0, 3.1); }
     return null;
   }
+  // How far the camera may stand from a spot in a room, along one direction: [short of its walls, and what it would like].
+  // Through the doorway it may stay outside; past the front's glass it comes in, but never right up to the player.
+  function behind(n, x, z, dx, dz, l, vx, vz) {
+    const r = rooms[n], [u, v] = local(r, x, z), du = dx * r.sy + dz * r.cy, dv = dx * r.cy - dz * r.sy, cap = Math.min(l, 3.9);
+    const front = dv < 0 ? (.3 - v) / dv : Infinity, side = du ? Math.max(.3, (5.7 - Math.sign(du) * u) / Math.abs(du)) : Infinity, end = dv > 0 ? Math.max(.3, (12.9 - v) / dv) : Infinity;
+    // On the way out with the view turned sideways the front would cut across it: near enough for the doorway, in good time.
+    const leaving = !r.open && v < 4 && Math.abs(u) < 1.5 && vx * r.cy - vz * r.sy < -.3, slim = leaving && Math.abs(du) > .5 ? Math.max(1.15, (1.25 - Math.sign(du) * u) / Math.abs(du)) : l;
+    const door = r.open || Math.abs(u + du * front) < 1.05;
+    return [Math.min(l, side < front ? side : Infinity, end), Math.min(slim, front > cap || door ? cap : Math.max(1.8, Math.min(cap, (.5 - v) / dv)))];
+  }
   const acts = [];
   rooms.forEach((r) => { if (!r.act) return; const kind = r.P.kind, id = KINDS[kind].like || kind, part = { clothes: "clothes", shoes: "shoes", hats: "hats" }[id], [x, z] = at(r, ...r.act); let turn = 0;
     acts.push({ x, z, r: 4.9, level: r.level, label: () => words.buy[part || id], run: () => { visit.perform(1, "excited", 3); if (id === "arcade") chime(turn % 3 ? 520 : 990); const l = words.got[part || id]; return l[turn++ % l.length]; } }); });
   return {
-    level: (n) => rooms.filter((r) => r.level === n), route, acts, roomAt, keepIn: (n, x, z) => { const r = rooms[n], [u, v] = local(r, x, z); return at(r, clamp(u, -5.7, 5.7), clamp(v, r.open ? -3 : .5, 12.9)); }, at: (n, u, v) => at(rooms[n], u, v), rooms,
+    level: (n) => rooms.filter((r) => r.level === n), route, acts, roomAt, behind, at: (n, u, v) => at(rooms[n], u, v), rooms,
     paint(m) { posters.material.color.setScalar(.92 - .3 * m); lampMat.color.set("#fff1d2").multiplyScalar(1 - .22 * m); },
     // see(plot): is this room, or only its front, in sight of the player? (glasshouse.js knows the walls)
     step(near, see, front) {

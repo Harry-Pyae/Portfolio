@@ -201,8 +201,9 @@ export function soundscape(ctx,camera,hornClock={next:0}) {
     start(){active=true;},
     door(out){
       if(!active)return;
-      note(null,"noise",1,1,.2,.116,0,1300);
-      note(null,"triangle",out?225:139,63,.34,.068,out?.065:.24,460);
+      // Opening: the latch, then the hinge. Shutting: one low thud, on the frame it meets the car.
+      note(null,"noise",1,1,out?.11:.2,out?.07:.116,0,out?1900:1300);
+      note(null,"triangle",out?225:139,63,out?.2:.34,out?.04:.068,out?.05:.012,460);
     },
     stop(){
       active=false;master.gain.cancelScheduledValues(now());master.gain.value=0;

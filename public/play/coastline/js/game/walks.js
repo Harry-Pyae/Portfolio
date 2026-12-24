@@ -1,3 +1,4 @@
+import { paperBoats } from "./paper-boats.js";
 import { picnicShelter } from "./picnic-shelter.js";
 import * as T from "../vendor/three-0.186.1/three.module.js";
 import { parking } from "./city-streets.js";
@@ -137,7 +138,8 @@ export function createWalks(world, meadow, river, kitPart, obstacle, coast, wate
   const riverside=trail("river","Willow Bank",504,1,[toPoint(504,15),toPoint(510,40),end],Math.atan2(-bank.tz,bank.tx),2.7);
   seatAt(riverside,end,"Sit by the water");
   const stones=skippingStones(world,end,riverside.view,water);
-  riverside.actions.push(stones.action);
+  const boats=paperBoats(world,end,riverside.view,water);
+  riverside.actions.push(stones.action,boats.action);
   riverside.lawn={...toPoint(510,40),r:2.6,yaw:0};
   for (const stop of [orchard,riverside]) {
     stop.shelter = picnicShelter(world,stop.lawn,stop.height,obstacle,
@@ -194,12 +196,12 @@ export function createWalks(world, meadow, river, kitPart, obstacle, coast, wate
   green.seats.push(park.swing.seat,park.seat);
   green.seated=seat=>{park.swing.riding=seat===park.swing.seat;park.riding=seat===park.seat;};
   green.leave=()=>{park.swing.riding=park.riding=false;};
-  return {chickens:farm.flock,stops,bays,mastBay,
+  return {boats,chickens:farm.flock,stops,bays,mastBay,
     reserved(x,z) { return stops.some(stop=>closest(stop.line,x,z,sample)<(stop.clearance ?? 4.4)); },
     step(dt,car,still) {
       mast.step(dt,car.wind,still);
       orchard.shelter.eaveLights.visible = riverside.shelter.eaveLights.visible = car.mix > .35;
-      farm.flock.step(dt,car,still); swing.step(dt,still); stones.step(dt,still); park.step(dt,car,still);
+      farm.flock.step(dt,car,still); swing.step(dt,still); stones.step(dt,still); boats.step(dt,car.mix,still); park.step(dt,car,still);
     }
   };
 }

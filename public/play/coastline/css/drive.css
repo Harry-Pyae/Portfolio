@@ -490,7 +490,7 @@ html, body { margin: 0; height: 100%; background: var(--base); overflow: hidden;
   .drive-exits { top: auto; bottom: calc(max(18px, env(safe-area-inset-bottom)) + 210px); justify-content: center; width: max-content; max-width: calc(100vw - 24px); }
   .drive-exits button { padding-inline: 10px; font-size: .8rem; }
   /* Stack occasional messages and route choices above the thumb controls. */
-  .drive-toast { bottom: calc(max(18px, env(safe-area-inset-bottom)) + 280px); white-space: normal; width: max-content; max-width: calc(100vw - 32px); text-align: center; }
+  .drive-toast { bottom: calc(max(18px, env(safe-area-inset-bottom)) + 280px); white-space: normal; box-sizing: border-box; width: max-content; max-width: calc(100vw - 32px); text-align: center; }
 }
 
 /* The icons and their gaps must fit 296px on a 320px phone. */
@@ -557,7 +557,7 @@ html, body { margin: 0; height: 100%; background: var(--base); overflow: hidden;
 .drive[data-outing] .drive-outing { top: auto; bottom: max(18px, env(safe-area-inset-bottom)); }
 #driveActivities:not([hidden]) { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 #driveDogActions:not([hidden]) { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
-.drive[data-outing] :is(.drive-controls,.drive-meter,.drive-exits,.drive-toast,#driveAuto,#driveCam,#driveTheme) { display: none; }
+.drive[data-outing] :is(.drive-controls,.drive-meter,.drive-exits,#driveAuto,#driveCam,#driveTheme) { display: none; }
 .drive[data-outing] .drive-outing {
   left: auto; right: max(14px, env(safe-area-inset-right)); transform: none;
   width: min(19rem, calc(100% - 148px));
@@ -713,7 +713,7 @@ html, body { margin: 0; height: 100%; background: var(--base); overflow: hidden;
 .drive-order header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
 .drive-order h2 { margin: 0; font-size: 1.15rem; }
 .drive-order header button { min-height: 44px; }
-.drive-order-list { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.drive-order-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; }
 .drive-order-list button {
   display: grid; align-content: start; gap: 2px; min-height: 44px; padding: 6px 6px 9px;
   border: 0; border-radius: 10px; background: rgb(233 241 240 / 9%); color: inherit; font: 500 .82rem/1.25 var(--sans); text-align: left; cursor: pointer;

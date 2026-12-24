@@ -74,6 +74,8 @@ export const WORDS = {
     ring: "Try the ring toss", ringWon: "Ringed it! The stallholder looks worried.", ringLost: "Off the rim. Best of three?",
     lantern: "Pick up a paper lantern", lanternGot: "It lights the way. Come back for another colour.", lanternBack: "Lantern handed back.",
     fruit: "Buy cut mango", fruitGot: "Sliced, salted and gone in a minute.", scarves: "Look through the scarves", scarfGot: ["Wool from the farms on Orchard Road.", "Sea-green, and warmer than it looks.", "The striped one matches the lighthouse."],
+    cinema: "The Bedsheet", filmSeat: "Sit down for the film", pickFilm: "Pick a film",
+    films: { tide: ["Low Tide", "One chip, two takers", "The gull has better reviews than the crab."], ferry: ["The Late Boat", "Night, sea, one light", "It gets there. It's that kind of film."], stick: ["Nobody Drops It", "Biscuit and Pip star", "Biscuit is certain that's him up there."] },
     ride: "Ride the Skerry Wheel", land: "Bring us down", lapDone: "All the way round. It goes again.", fairSeat: "Sit by the stage",
     sweets: "Buy candy floss", sweetsGot: "Bigger than Biscuit. Lighter, too.", ponies: "Speed up the ponies", poniesOn: "Hold on!", sing: "Take the microphone", sang: "The back row clapped. So did Pip.",
     up: "Take the escalator up", down: "Take the escalator down", sofa: "Sink into the sofa", railSeat: "Sit above the hall", restSeat: "Rest a minute", eatSeat: "Sit down and eat", balcony: "Watch the square from here",
