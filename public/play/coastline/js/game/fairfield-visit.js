@@ -33,7 +33,7 @@ export function createVisit(overlook, DX, DZ) {
       door(x, z) { const [a, b] = p.enter(x - DX, z - DZ); return [a + DX, b + DZ]; },
       // Past the edge of its own floor (yard) a place is open ground like any other: game.js openGround().
       get roam() { return !!p.yard && !p.busy && !p.aloft; }, far: p.far, onPath: () => true,
-      yard: (x, z) => p.yard(x - DX, z - DZ),
+      yard: (x, z) => !p.yard || p.yard(x - DX, z - DZ),
       clear(out) { for (const [a, b, r] of p.off || []) { const dx = out.x - DX - a, dz = out.z - DZ - b, d = Math.hypot(dx, dz) || .001; if (d < r) { out.x += dx / d * (r - d); out.z += dz / d * (r - d); } } },
       route(x, z, tx, tz) { if (!p.route || p.yard && !(p.yard(x - DX, z - DZ) && p.yard(tx - DX, tz - DZ)) && !p.off) return [tx, tz]; const [a, b] = p.route(x - DX, z - DZ, tx - DX, tz - DZ); return [a + DX, b + DZ]; },
       guide(v, dt, still) { if (!p.guide) return false; v.x -= DX; v.z -= DZ; const on = p.guide(v, dt, still); v.x += DX; v.z += DZ; return on; },

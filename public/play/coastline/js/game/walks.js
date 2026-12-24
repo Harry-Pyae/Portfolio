@@ -199,8 +199,8 @@ export function createWalks(world, meadow, river, kitPart, obstacle, coast, wate
   green.avoid=park.avoid; green.actions.push(...park.actions);
   seatAt(green,{...frame.toWorld(-3.2,29.5),y:.054},"Listen from the bench");
   seatAt(green,{...frame.toWorld(3.2,29.5),y:.054},"Listen from the bench");
-  green.seats.push(park.swing.seat,park.seat);
-  green.seated=seat=>{park.swing.riding=seat===park.swing.seat;park.riding=seat===park.seat;};
+  green.seats.push(park.swing.seat,park.seat,park.slide);
+  green.seated=seat=>{park.swing.riding=seat===park.swing.seat;park.riding=seat===park.seat;park.sliding(seat===park.slide);};
   green.leave=()=>{park.swing.riding=park.riding=false;};
   return {boats,chickens:farm.flock,stops,bays,mastBay,
     reserved(x,z) { return stops.some(stop=>closest(stop.line,x,z,sample)<(stop.clearance ?? 4.4)); },
@@ -251,16 +251,22 @@ function makeSwing(world,p,yaw) {
   const ropes=new T.InstancedMesh(new T.CylinderGeometry(.022,.022,2.6,7),new T.MeshLambertMaterial({color:"#d7b87d"}),2);
   for(const side of [-1,1]) ropes.setMatrixAt(side>0?1:0,matrix.makeTranslation(side*.92,-1.29,0));
   pivot.add(ropes);
-  const seat={x:p.x,z:p.z,label:"Ride the swing",yaw,motion:new T.Vector3(),angle:1.03};
-  let time=0,amplitude=0;
+  const seat={x:p.x,z:p.z,label:"Ride the swing",yaw,angle:1.03,
+    // Rigid with the board, about the top bar: legs out going forward and tucked coming back, the
+    // outer hand round its rope.
+    ride(i) {
+      const side=i?.43:-.43, reach=3.05, along=reach*Math.sin(angle);
+      return {x:p.x+Math.cos(yaw)*side+Math.sin(yaw)*along,z:p.z-Math.sin(yaw)*side+Math.cos(yaw)*along,y:p.y+3-reach*Math.cos(angle),
+        yaw,tilt:-angle,legs:[-1.5,T.MathUtils.clamp(1-3.8*angle,.25,1.75)],hands:i?[[.49,1.33,0],null]:[null,[-.49,1.33,0]]};
+    }};
+  let time=0,amplitude=0,angle=0;
   return {seat,riding:false,step(dt,still) {
     if(!this.riding && !amplitude) return;
     time+=dt;
     amplitude=still ? 0 : T.MathUtils.damp(amplitude,this.riding ? .34 : 0,2.2,dt);
     if (!this.riding && amplitude<.001) amplitude=0;
-    const angle=amplitude*Math.sin(time*Math.sqrt(9.81/2.58)), travel=2.58*Math.sin(angle);
+    angle=amplitude*Math.sin(time*Math.sqrt(9.81/2.58));
     pivot.rotation.x=-angle;
-    seat.motion.set(travel*Math.sin(yaw),2.58*(1-Math.cos(angle)),travel*Math.cos(yaw));
   }};
 }
 

@@ -96,8 +96,11 @@ function companion(name, kitPart, joint, mesh, box, limb) {
     hips.position.y = walking ? .855 + (1 - Math.cos(phase * 2)) * .012 + bounce : seat / k;
     for (let i = 0; i < 2; i++) {
       const stride = Math.sin(phase + i * Math.PI), {hip, knee, ankle} = legs[i];
+      hip.rotation.z = ankle.rotation.z = 0;
       if (walking && (phase || !bounce)) {
-        hip.rotation.x = -.38 * stride; knee.rotation.x = .48 * Math.max(0, -stride);
+        // The passenger takes long, loose steps; the driver's are shorter and quicker.
+        const own = name === PASSENGER ? [.43, .42] : [.33, .56];
+        hip.rotation.x = -own[0] * stride; knee.rotation.x = own[1] * Math.max(0, -stride);
       } else if (walking) {
         // Standing with a bob: both knees bend together, the hips sink, the soles stay where they are
         // (one leg forward and one back read as feet rubbing on the ground).
@@ -124,7 +127,26 @@ function companion(name, kitPart, joint, mesh, box, limb) {
     spine.rotation.set(lean.x, 0, lean.z);
     if (head) head.rotation.set(headBase.x + look.x, headBase.y + look.y, headBase.z + look.z);
   }
-  return {root, hips, legsPose, upper, legs, arms, cloth: materials, head, hand: arms[1].elbow, name, act: "idle", actT: 0, actDur: 2, gaze: 0, yaw: 0};
+  // A hand that holds on to something: the arm is found by small steps from the last answer, down the
+  // rig's own joints, near the pose it had. at is in the figure's own space, feet at the origin.
+  const PALM = new T.Vector3(0, -.33, .02), LOW = [-2.2, -.5, -2.6], HIGH = [.5, 1.5, 0], want = new T.Vector3(), got = new T.Vector3();
+  function grip(i, at, arm) {
+    const a = arms[i], X = a.held || (a.held = [-.6, .1, -1]);
+    root.updateMatrixWorld(true); root.localToWorld(want.set(...at));
+    const miss = () => {
+      a.shoulder.rotation.x = X[0]; a.shoulder.rotation.z = a.z0 + (i ? -X[1] : X[1]); a.elbow.rotation.x = X[2];
+      a.shoulder.updateMatrixWorld(true);
+      return a.elbow.localToWorld(got.copy(PALM)).distanceToSquared(want) + .004 * (X[1] * X[1] + (X[2] + .7) ** 2);
+    };
+    let best = miss();
+    for (const step of [.3, .1, .03]) for (let pass = 0; pass < 3; pass++) for (let q = 0; q < 3; q++) for (const s of [step, -step]) {
+      const was = X[q]; X[q] = clamp(was + s, LOW[q], HIGH[q]);
+      const e = miss(); if (e < best) best = e; else X[q] = was;
+    }
+    arm[0] = X[0]; arm[1] = X[1]; arm[2] = X[2];
+    miss(); a.off = got.distanceTo(want);   // how far short the hand is, for the tests
+  }
+  return {root, hips, legsPose, grip, upper, legs, arms, cloth: materials, head, hand: arms[1].elbow, name, act: "idle", actT: 0, actDur: 2, gaze: 0, yaw: 0};
 }
 
 // A gesture is a target for both arms ([forward, outward, elbow] each, the
@@ -242,21 +264,22 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0,
   {
     const pos = [], ix = [], P = [];
     for (let i = 0; i < TRAIL.length - 1; i++) {
-      const [ax, az] = TRAIL[i], [bx, bz] = TRAIL[i + 1], n = Math.ceil(Math.hypot(bx - ax, bz - az) / .8);
+      const [ax, az] = TRAIL[i], [bx, bz] = TRAIL[i + 1], n = Math.ceil(Math.hypot(bx - ax, bz - az) / .4);
       for (let j = 0; j < n; j++) P.push([ax + (bx - ax) * j / n, az + (bz - az) * j / n]);
     }
     P.push(TRAIL.at(-1));
     P.forEach(([x, z], i) => {
       const [nx, nz] = P[Math.min(i + 1, P.length - 1)], [px, pz] = P[Math.max(i - 1, 0)];
-      const tx = nx - px, tz = nz - pz, l = Math.hypot(tx, tz) || 1, w = i > P.length - 6 ? .8 : 1.05;
-      for (const s of [-1, 1]) {
-        const vx = x + s * tz / l * w, vz = z - s * tx / l * w;
+      const tx = nx - px, tz = nz - pz, l = Math.hypot(tx, tz) || 1, w = i > P.length - 12 ? .8 : 1.05;
+      // Six points across, so it lies on every fold of the hill instead of bridging them.
+      for (let k = 0; k < 6; k++) {
+        const s = k / 2.5 - 1, vx = x + s * tz / l * w, vz = z - s * tx / l * w;
         pos.push(vx - TOP.x, ground(vx, vz) - TOP.h + .05, vz - TOP.z);
+        if (i && k) { const q = 6 * i + k, p = q - 6; ix.push(p - 1, p, q - 1, p, q, q - 1); }
       }
-      if (i) ix.push(2 * i - 2, 2 * i - 1, 2 * i, 2 * i - 1, 2 * i + 1, 2 * i);
     });
     const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); g.setIndex(ix); g.computeVertexNormals();
-    const strip = new T.Mesh(g, new T.MeshLambertMaterial({color: "#a39570", side: T.DoubleSide})); strip.receiveShadow = true; root.add(strip);
+    const strip = new T.Mesh(g, new T.MeshLambertMaterial({color: "#a39570", side: T.DoubleSide})); strip.receiveShadow = true; strip.name = "Lookout path"; root.add(strip);
     // Follow the trail grade with low slate treads and a broken line of
     // sea grass. Keep the lawn opening clear beside the shelter.
     if (rocks) {
@@ -268,8 +291,8 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0,
         list.push(new T.Matrix4().compose(new T.Vector3(x-TOP.x,ground(x,z)-TOP.h+base,z-TOP.z),q,
           new T.Vector3(width,height,depth)));
       }
-      for (let i=3;i<P.length-6;i++) {
-        const [x,z]=P[i], [nx,nz]=P[i+1], a=Math.atan2(nx-x,nz-z);
+      for (let i=3;i<P.length/2-3;i++) {
+        const [x,z]=P[2*i], [nx,nz]=P[2*i+1], a=Math.atan2(nx-x,nz-z);
         const side=i%2 ? -1 : 1;
         place(treads,x+.17*side*Math.cos(a),z-.17*side*Math.sin(a),a+Math.sin(i)*.19,.52,.123,.39,.022);
         if (i%3) continue;
@@ -342,7 +365,7 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0,
   const stick = mesh(party,limb,mat("#8c502d"),0,0,0,.045,.46,.045);
   stick.visible=false; stick.rotation.z=Math.PI/2;
   let pip;
-  let people, dog, dogNeck, tail, leash, mode = "", visit, night = 0, kShort = 1;
+  let people, lead = DRIVER, dog, dogNeck, tail, leash, mode = "", visit, night = 0;
   const paws = [];
   const carDoor = new T.Vector3(), destination = new T.Vector3();
   const focus = new T.Vector3(), eye = new T.Vector3(), hand = new T.Vector3(), collar = new T.Vector3();
@@ -356,10 +379,12 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0,
     // measure both standing, then scale the driver to match.
     const size = new T.Vector3(), bb = new T.Box3();
     const tall = people.map(p => { p.legsPose("walk", 0, 1, 0, [0, 0]); p.root.updateMatrixWorld(true); return bb.setFromObject(p.root).getSize(size).y; });
-    kShort = (61 / 68) * tall[0] / tall[1];
-    people[1].root.scale.setScalar(kShort);
+    people[0].k = 1; people[1].k = (61 / 68) * tall[0] / tall[1];
+    people[1].root.scale.setScalar(people[1].k);
     // Their real faces, bodies and clothes (wardrobe.js); without them the plain pair still walks.
     for (const [i, p] of people.entries()) { const face = p.head && faceOf?.(p.name); if (face) dress(p, face, i === 1); }
+    // From here on the second of the two is whoever the player walks as.
+    if (lead !== DRIVER) people.reverse();
     dog = kitPart("Dog"); dog.scale.setScalar(1.05); dog.rotation.order = "YXZ";
     // The lap model has two baked front paws. Give the outdoor dog a level
     // back and four grounded legs; keep its own face, ears and fur materials.
@@ -422,7 +447,15 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0,
   // Solid things (game.js: the car, posts, trees, walls) push a body out, except at the seats and activities themselves.
   // Out in the open (place.roam) that is everywhere a person could walk: free(x, z, from) of game.js
   // says where a step ends, and floor(x, z) how high the paving is there.
-  let pushOut = null, free = null, floor = null, faceOf = null;
+  let pushOut = null, free = null, floor = null, drawn = null, faceOf = null;
+  // What feet and paws stand on: the surface as it is drawn, kerbs, treads and all. A place's own floor
+  // (its yard: stairs that move, a wheel) knows better.
+  function footY(x, z) {
+    const y = localGround(x, z);
+    if (!drawn || place?.yard?.(x, z)) return y;
+    const o = root.position, top = place ? drawn(x, y, z) : drawn(x + o.x, y + o.y, z + o.z);
+    return top == null ? y : place ? top : top - o.y;
+  }
   function within(out, x, z, from = null) {
     if (place?.roam && free && !visit?.throwing) {
       const p = free(x, z, from, place);
@@ -495,6 +528,19 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0,
     // High on the wheel nobody stands up: it brings them down first.
     if (visit.resting && place?.aloft) { place.lower(); return; }
     visit.resting = !visit.resting;
+    if (!visit.resting) {
+      // Up again: each steps clear of the seat, to whichever side of it is open ground.
+      const [b, d] = people.map((p) => {
+        const {x, z} = p.root.position; let best = null;
+        for (const k of [.6, -.6]) {
+          const tx = x + Math.sin(p.yaw) * k, tz = z + Math.cos(p.yaw) * k; within(destination, tx, tz);
+          const m = Math.hypot(destination.x - tx, destination.z - tz);
+          if (!best || m < best.m) best = {m, x: destination.x, z: destination.z, yaw: p.yaw};
+        }
+        return best;
+      });
+      Object.assign(visit.buddy, {x: b.x, z: b.z, yaw: b.yaw}); Object.assign(visit, {x: d.x, z: d.z, yaw: d.yaw, was: null});
+    }
     visit.buddy.exploring = false; visit.buddy.nextStop = 4; visit.idle = 0;
     mode = visit.resting ? spot : "walk";
     if (mode === "bench") { visit.orbit = seat.yaw + Math.PI + (seat.angle ?? 0); visit.pitch = seat.pitch ?? .18; }
@@ -536,7 +582,8 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0,
   }
   function look(yaw, pitch) {
     visit.orbit -= yaw;
-    visit.pitch = clamp(visit.pitch + pitch, .05, .83);
+    // Below level the camera stays low and the gaze tips up to the sky (game.js), unless a place has its own.
+    visit.pitch = clamp(visit.pitch + pitch, place?.camera ? .05 : -1, .83);
   }
 
   // While they walk Biscuit strolls on a loose lead: ahead and weaving,
@@ -674,6 +721,9 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0,
       if (gap > .04 && dt > 0) {
         const step = Math.min(gap, dt * Math.min(3.65, .55 + 2.7*gap));
         within(destination, buddy.x + dx/gap*step, buddy.z + dz/gap*step, buddy);
+        // Round the driver, never through.
+        const ax = destination.x - x, az = destination.z - z, apart = Math.hypot(ax, az);
+        if (apart < .5 && apart > .001) within(destination, x + ax/apart*.5, z + az/apart*.5, buddy);
         const walked = Math.hypot(destination.x - buddy.x, destination.z - buddy.z);
         buddy.stride += walked * 4.35; buddy.moving = walked > dt * .16;
         buddy.x = destination.x; buddy.z = destination.z;
@@ -683,6 +733,7 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0,
       buddy.yaw += wrapA(facing - buddy.yaw) * (1 - Math.exp(-7 * dt));
     }
     const seats = people.map((person, i) => {
+      if (benchSeat && seat.ride) return seat.ride(i, still);
       if (v.resting) {
         const offset = (i ? 1 : -1) * (benchSeat ? seat.spread ?? .43 : .62), front = benchSeat ? .025 : -.5;
         // A seat with turn (the seesaw): the two face each other along it.
@@ -692,7 +743,8 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0,
       const turned = v.idle > 1.2 && !still ? .45 * wrapA(Math.atan2(buddy.x-x, buddy.z-z) - yaw) : 0;
       return {x, z, yaw: yaw + turned};
     });
-    if (v.resting) Object.assign(buddy, seats[0]);
+    if (v.resting) Object.assign(buddy, {x: seats[0].x, z: seats[0].z, yaw: seats[0].yaw});
+    if (benchSeat && seat.over?.()) act();   // a ride that ends by itself
     // The dog's plan and its way there.
     const d = v.dog;
     d.t += dt;
@@ -796,7 +848,7 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0,
       if (p.actT >= p.actDur && !still) {
         const partner = people[1 - i];
         const list = moving ? ["idle", "talk", "listen", "idle"] :
-          i ? (v.resting ? ["idle", "shy", "lean", "talk", "laugh", "listen"] : ["idle", "shy", "talk", "laugh", "listen", "shy"]) :
+          p.name === DRIVER ? (v.resting ? ["idle", "shy", "lean", "talk", "laugh", "listen"] : ["idle", "shy", "talk", "laugh", "listen", "shy"]) :
             (v.resting ? ["idle", "talk", "point", "excited", "listen"] : ["idle", "talk", "point", "excited", "talk"]);
         p.act = partner.act === "talk" && rnd() < .7 ? "listen" : pick(list);
         p.actT = 0; p.actDur = 2.4 + rnd() * 3.4; p.gaze = rnd() < .55; p.glance = (rnd() - .5) * 1.4;
@@ -805,27 +857,41 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0,
       const toLocal = (px, pz) => { const ax = px - s.x, az = pz - s.z; return Math.atan2(ax * Math.cos(p.yaw) - az * Math.sin(p.yaw), ax * Math.sin(p.yaw) + az * Math.cos(p.yaw)); };
       const toPartner = toLocal(other.x, other.z), toDog = toLocal(d.x, d.z);
       const g = gesture(p, still ? "idle" : p.act, moving ? "walk" : v.resting ? mode : "walk", v.t + i * 1.7, toPartner, toDog, Math.sin(toDog), still);
-      const k = i ? kShort : 1;
+      const k = p.k, ride = benchSeat && seat.ride ? s : null;
       const base = benchSeat ? (i ? [.42, .40] : [.46, .48]) : picnicMode ? (i ? [.30, .34] : [.70, .40]) : [0, 0];
       const jig = g.jiggle ? g.jiggle * Math.sin(v.t * 11) : 0;
-      if (v.resting) p.legsPose(mode, 0, k, 0, [base[0] + jig, base[1] - jig]);
+      if (ride?.up) p.legsPose("walk", 0, k, g.bounce, base);
+      else if (v.resting) p.legsPose(mode, 0, k, 0, [base[0] + jig, base[1] - jig]);
+      // A seat may bend the legs its own way: [hip, knee, how far the knees open].
+      if (ride?.legs) for (const [j, l] of p.legs.entries()) {
+        const [hip, knee, open = 0] = ride.legs, out = open * (j ? -1 : 1);
+        l.hip.rotation.x = hip; l.hip.rotation.z = out; l.knee.rotation.x = knee; l.ankle.rotation.x = -(hip + knee); l.ankle.rotation.z = -out;
+      }
       const walking = i ? moving : buddy.moving, stride = i ? v.stride : buddy.stride;
       if (!v.resting) p.legsPose("walk", walking && !still ? stride : 0, k, walking ? 0 : g.bounce, base);
       if (walking && !still) {
         const swing = Math.sin(stride);
         g.arms[0][0] = .27 * swing; g.arms[1][0] = -.27 * swing; g.arms[0][2] = g.arms[1][2] = -.23;
       }
+      p.root.rotation.set(ride?.tilt || 0, p.yaw, 0, "YXZ");
+      if (ride?.hands) {
+        p.root.position.set(s.x, s.y, s.z);
+        ride.hands.forEach((hold, h) => { if (hold) p.grip(h, hold, g.arms[h]); });
+      }
       p.upper(g, blend);
       // Up a kerb or down it in a stride, not in a jump.
-      const ground = localGround(s.x, s.z), rise = ground - (p.floor ?? ground);
+      const ground = v.resting ? localGround(s.x, s.z) : footY(s.x, s.z), rise = ground - (p.floor ?? ground);
       p.floor = still || dt === 0 || Math.abs(rise) > .5 ? ground : p.floor + rise * (1 - Math.exp(-dt * 12));
       p.root.position.set(s.x, p.floor, s.z);
-      if (benchSeat && (seat.motions || seat.motion)) p.root.position.add(seat.motions ? seat.motions[i] : seat.motion);
-      p.root.rotation.y = p.yaw;
+      if (ride) p.root.position.y = s.y;
+      else if (benchSeat && seat.motion) p.root.position.add(seat.motion);
     }
     if (picnicMode) { picnic.position.set(x, localGround(x, z), z); picnic.rotation.y = yaw; }
     // The dog's body: trot, sit, bow, lie, or bark.
-    dog.position.set(d.x, localGround(d.x, d.z), d.z);
+    const noseX = Math.sin(d.yaw), noseZ = Math.cos(d.yaw), under = footY(d.x, d.z);
+    // On a slope it lies and walks along it, nose up the hill.
+    const incline = Math.atan2(footY(d.x + noseX * .3, d.z + noseZ * .3) - footY(d.x - noseX * .3, d.z - noseZ * .3), .6);
+    dog.position.set(d.x, under, d.z);
     // Walk (four beats), trot (diagonal pairs), and a bound when catching up.
     const cue = d.act !== "heel" ? d.act : d.stroll === "sniff" && gap < .35 && d.spd < .6 ? "sniff" : trotting ? "trot" : "heel", t = v.t, posed = still || !go && d.spd < .04;
     const gait = still ? 0 : clamp(d.spd / .6, 0, 1), quick = clamp(d.spd - 1, 0, 1), bound = clamp((d.spd - 3) / .5, 0, 1);
@@ -835,7 +901,7 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0,
     const woofing = cue === "woof" && arrived, barks = woofing ? Math.max(0, Math.sin(t * 9)) : 0;
     dog.position.y += Math.abs(trot) * (.014 + .03 * bound) + barks * .025;
     const dogBlend = still || dt === 0 ? 1 : 1 - Math.exp(-dt * 9);
-    dog.rotation.x += ((bow ? .32 : sitting ? -.39 : .22 * bound * Math.sin(d.phase)) - dog.rotation.x) * dogBlend;
+    dog.rotation.x += ((bow ? .32 : sitting ? -.39 : .22 * bound * Math.sin(d.phase)) - incline - dog.rotation.x) * dogBlend;
     dog.rotation.z = still ? 0 : -clamp(d.turn * d.spd * .03, -.13, .13) + gait * .03 * Math.sin(d.phase) + shaking * .2 * Math.sin(d.t * 34);
     const tilt = dog.rotation.x;
     d.low = (d.low || 0) + ((lying ? .1 : bow ? .042 : sitting ? .065 : 0) - (d.low || 0)) * dogBlend;
@@ -852,7 +918,8 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0,
       const swing = givePaw ? -1.42 : bow && fore ? -.90 : sitting && !fore ? -.3 : stride * Math.sin(beat);
       leg.rotation.x += (swing - tilt - leg.rotation.x) * (gait > .2 ? 1 - Math.exp(-dt * 40) : dogBlend);
       const footAngle = leg.rotation.x + tilt;
-      const jointHeight = (dog.position.y - localGround(d.x, d.z)) / 1.05 + .19 * Math.cos(tilt) - leg.position.z * Math.sin(tilt);
+      const paw = leg.position.z * 1.05;
+      const jointHeight = (dog.position.y - footY(d.x + noseX * paw, d.z + noseZ * paw)) / 1.05 + .19 * Math.cos(tilt) - leg.position.z * Math.sin(tilt);
       const length = givePaw ? .155 : clamp((jointHeight - .038 - .016 * Math.sin(footAngle)) / Math.cos(footAngle), .035, .24) - stride * .07 * Math.max(0, -Math.cos(beat));   // the paw lifts on its way forward
       shin.position.y = -length / 2; shin.scale.y = length; foot.position.y = -length;
     });
@@ -886,11 +953,12 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0,
       a.setXYZ(2, collar.x, collar.y, collar.z); a.needsUpdate = true;
     }
     if (Math.hypot(v.pip.x - x, v.pip.z - z) > 9) { v.pip.x = d.x; v.pip.z = d.z; }
-    trailDog(pip,v,within,localGround,dt,still,destination);
+    trailDog(pip,v,within,footY,dt,still,destination);
     const gy = v.resting ? localGround(x, z) : driver.floor;
-    focus.set(x, gy + (v.resting ? .72 : .95), z);
-    const distance = (aspect < .8 ? 5.5 : 3.95) * (picnicMode ? 1.15 : 1), horizontal = distance * Math.cos(v.pitch);
-    eye.set(x + horizontal * Math.sin(v.orbit), focus.y + distance * Math.sin(v.pitch), z + horizontal * Math.cos(v.orbit));
+    if (benchSeat && seat.follow) focus.set(seats[1].x, seats[1].y + .8, seats[1].z);
+    else focus.set(x, gy + (v.resting ? .72 : .95), z);
+    const elev = Math.max(v.pitch, .05), distance = (aspect < .8 ? 5.5 : 3.95) * (picnicMode ? 1.15 : 1), horizontal = distance * Math.cos(elev);
+    eye.set(focus.x + horizontal * Math.sin(v.orbit), focus.y + distance * Math.sin(elev), focus.z + horizontal * Math.cos(v.orbit));
     eye.y = Math.max(eye.y, localGround(eye.x, eye.z) + .5);
     // Keep the picnic and nearby walkers in view from beneath the eaves.
     if (lawn) {
@@ -904,7 +972,7 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0,
   let dogs;
   // Who came along: a dog left at home is not drawn (and has no lead).
   function along(biscuit, withPip) { if (dog) dog.visible = biscuit; if (pip) pip.root.visible = withPip; }
-  return {set solids(f) { pushOut = f; }, set faces(f) { faceOf = f; }, set open(o) { ({ free, floor } = o); }, get door() { return place && mode ? carDoor : null; }, along, enter, leave, arrange, look, act, askDog, actionLabel, canReturn, canFetch, focus, eye, root,
+  return {set solids(f) { pushOut = f; }, set faces(f) { faceOf = f; }, set open(o) { ({ free, floor, drawn = drawn } = o); }, get door() { return place && mode ? carDoor : null; }, along, enter, leave, arrange, look, act, askDog, actionLabel, canReturn, canFetch, focus, eye, root,
     anchorSkipper(obj){
       const a=visit.orbit;
       within(obj.position,visit.x-1.35*Math.sin(a),visit.z-1.35*Math.cos(a));
@@ -925,16 +993,23 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0,
     get place() { return place; },
     get gaze() { return visit || { orbit: 0, pitch: 0 }; },   // for a place with its own camera
     // Ask one of the party (0 the passenger, 1 the player) for a gesture, and find a hand on the map.
+    // Walk as the other one. Out on foot nobody moves: the player takes over where that one stands.
+    playAs(other) {
+      lead = other ? PASSENGER : DRIVER;
+      if (!people || people[1].name === lead) return;
+      people.reverse();
+      if (mode) for (const k of ["x", "z", "yaw", "stride"]) [visit[k], visit.buddy[k]] = [visit.buddy[k], visit[k]];
+    },
     perform(i, act, seconds) { if (mode) Object.assign(people[i], { act, actT: 0, actDur: seconds, glance: 0 }); },
     hand: (i, out) => people[i].hand.localToWorld(out.set(0, -.3, 0)),
-    party, get people() { return people || []; },
+    under: footY, party, get people() { return people || []; },
     // Another coat from the wardrobe. The car draws the same person with the same cloth.
-    recoat() { people?.[1].cloth.TopPlayer?.color.set(COATS[coat++ % COATS.length]); },
+    recoat() { people?.find(p => p.name === DRIVER).cloth.TopPlayer?.color.set(COATS[coat++ % COATS.length]); },
     feet: () => mode && place ? people.map(p => p.root.position) : null,
     get mode() { return mode; }, get seated() { return !!visit?.resting; },
     get pipLabel(){return visit?.pip.timer>0 ? dogLabels[visit.pip.ask] : "Pip";},
     get dogLabel() { return dogLabels[visit?.dogAction] || "Biscuit"; },
     get dogDur() { return visit?.dog?.dur || 0; },
     heights: () => people && people.map(p => +new T.Box3().setFromObject(p.root).getSize(new T.Vector3()).y.toFixed(3)),
-    snapshot: () => mode && {mode, place: place?.id ?? "lookout", ...visit, pip:{...visit.pip}, buddy: {...visit.buddy}, dog: {...visit.dog}}};
+    snapshot: () => mode && {mode, who: people[1].name, off: people.flatMap(p => p.arms.map(a => a.off ?? 0)), place: place?.id ?? "lookout", ...visit, pip:{...visit.pip}, buddy: {...visit.buddy}, dog: {...visit.dog}}};
 }

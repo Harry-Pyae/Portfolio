@@ -252,8 +252,9 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
   const SUN = new T.Vector3(400, 600, 300).normalize().multiplyScalar(160);
   sun.position.copy(SUN);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
-  Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 20, far: 340 });
+  const SHADE = 45, SHADE_MAP = 1536, shadeR = new T.Vector3(), shadeU = new T.Vector3(), shadeAt = new T.Vector3(), shadeDir = new T.Vector3(), shadeAnchor = new T.Vector3(1e9, 0, 0);
+  sun.shadow.mapSize.set(SHADE_MAP, SHADE_MAP);
+  Object.assign(sun.shadow.camera, { left: -SHADE, right: SHADE, top: SHADE, bottom: -SHADE, near: 20, far: 340 });
   sun.shadow.bias = -.0006; sun.shadow.normalBias = .04; sun.shadow.radius = 2.6;
   scene.add(hemi, sun, sun.target);
 
@@ -1334,6 +1335,7 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
     const q = TIERS[tier];
     renderer.setPixelRatio(Math.min(devicePixelRatio || 1, q.dpr));
     renderer.shadowMap.enabled = q.shadow; sun.castShadow = q.shadow;
+    if (!q.shadow) { sun.shadow.map?.dispose(); sun.shadow.map = null; }   // give a slow device its memory back
     scene.fog.near = q.near; scene.fog.far = q.far;
     camera.far = q.far * 1.05; camera.updateProjectionMatrix();
     skyK = q.far * .95 / 2500;
@@ -1345,18 +1347,19 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
 
   // Wind: grass, flowers and treetops sway (not under reduced motion).
 
+  const gust = { value: 1 };   // a storm bends them further, not only faster
   const sway = (m, base, amp) => {
     if (!m) return;
     m.customProgramCacheKey = () => "sway" + base + "_" + amp;
     m.onBeforeCompile = (sh) => {
-      sh.uniforms.uWind = wind;
-      sh.vertexShader = "uniform float uWind;\n" + sh.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
+      sh.uniforms.uWind = wind; sh.uniforms.uGust = gust;
+      sh.vertexShader = "uniform float uWind, uGust;\n" + sh.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
         {
           vec4 wp = vec4(transformed, 1.0);
           #ifdef USE_INSTANCING
             wp = instanceMatrix * wp;
           #endif
-          float h = max(transformed.y - ${base.toFixed(2)}, 0.0) * ${amp.toFixed(3)};
+          float h = max(transformed.y - ${base.toFixed(2)}, 0.0) * ${amp.toFixed(3)} * uGust;
           float ph = wp.x * 0.07 + wp.z * 0.05;
           transformed.x += sin(uWind * 1.7 + ph) * h;
           transformed.z += cos(uWind * 1.3 + ph * 1.3) * h * 0.6;
@@ -1619,7 +1622,7 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
       if(model.age<20){model.age=still?20:Math.min(20,model.age+dt*2);model.pose(model.age);}
     }
     fields.step(dt, state, still);
-    wind.value += motionDt * (.85 + weather.wind);
+    wind.value += motionDt * (.85 + weather.wind); gust.value = 1 + weather.wind * 1.1;
     const t = wind.value;
     stepCat(t);
     const hazardsOn = state.mixTarget && m > .5 && (still || t % 1 < .5);
@@ -1933,11 +1936,12 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
   // A stop line across each lane at the bridge road's lights, where mainStop holds the cars.
   add(merge(cityLife.junctions().flatMap((j) => [1, -1].map((dir) => ribbon(meadow, j.s - dir * 8.8 - .2, j.s - dir * 8.8 + .2, dir > 0 ? .15 : -3.45, dir > 0 ? 3.45 : -.15, .11, .2)))), mats.mark);
   /* ---- Fairfield: the Glasshouse, the market and the fair ---- */
+  const fairWalls = [];   // for the map
   let fairfield = null, fairT = 0; const looked = new T.Vector3();
   const visit = kit ? createVisit(overlook, FAIR_X, FAIR_Z) : null;
   if (kit) {
     const post = (x, z, r, wob) => obstacle(x + FAIR_X, z + FAIR_Z, r, wob);
-    fairfield = createFairfield({ world, visit, obstacle: post, wall: (b) => buildingObstacle({ ...b, x: b.x + FAIR_X, z: b.z + FAIR_Z }),
+    fairfield = createFairfield({ world, visit, obstacle: post, wall: (b) => { const wall = { ...b, x: b.x + FAIR_X, z: b.z + FAIR_Z }; fairWalls.push(wall); return buildingObstacle(wall); },
       words: WORDS.fairfield, low: tier === 0, chime: (f) => chime(f), choose: (menu) => openOrder(menu), looking: () => camera.getWorldDirection(looked).z });
     fairfield.says = (line) => toast("activity", line, true);
     fairfield.parking = createParking({ group: world.getObjectByName("Fairfield"), tree: fairfield.tree, trafficCar, obstacle: post, batchParked, DX: FAIR_X, DZ: FAIR_Z });
@@ -2354,7 +2358,12 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
     // Only on the straight before the gate, with nothing coming.
     if (state.path !== meadow || state.s < sTractor0 - 40 || t.s > sGate - 40) return false;
     if (meadow.maxBend(state.s, 90) > .012) return false;
-    const coming = others.some((o) => o.path === meadow && o.dir === -1 && o.s > state.s && o.s - state.s < 170);
+    // Time to clear the tractor by 14 m and move back across the lane, and whoever is coming leaves that much.
+    const speed = Math.min(reduced() ? 10 : 13.5, state.v), gain = speed - Math.max(t.v, t.cruise || 6);
+    if (gain <= 0) return false;
+    const seconds = (t.s - state.s + 14) / gain + 4.5;
+    const coming = others.some((o) => o.path === meadow && o.dir === -1 && o.s > state.s &&
+      o.s - state.s < (speed + Math.max(o.v, o.cruise || 11)) * seconds + 14);
     if (!coming) t.passing = true;
     return !coming;
   }
@@ -2404,6 +2413,19 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
   // forward or in reverse; the lever sets how fast; the brake, held, stops
   // it gently. Grass slows it; the hill and the water are solid. The road it is nearest
   // is still worked out, for the lights, the ducks and the way.
+  // How steeply the road climbs ahead of the bonnet (metres per metre).
+  function gradeHere() {
+    if (state.path !== ridge) return 0;
+    const q = ridge.sample(state.s), along = q.tx * Math.sin(state.yaw) + q.tz * Math.cos(state.yaw);
+    return (ridge.elevation(Math.min(ridge.length, state.s + 2)) - ridge.elevation(Math.max(0, state.s - 2))) / 4 * along;
+  }
+  // Townsfolk on their feet within r of a point.
+  const nearFolk = [];
+  function townsfolkNear(x, z, r) {
+    nearFolk.length = 0;
+    for (const p of cityLife.folk?.people || []) if (p.i < cityLife.folk.out && Math.abs(p.x - x) < r && Math.abs(p.z - z) < r) nearFolk.push(p);
+    return nearFolk;
+  }
   function free(dt, c) {
     const top = topSpeed();
     // The stick (or W/S) drives: up forward, down in reverse, as far as
@@ -2422,7 +2444,23 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
     state.stopping = input.brake || against || (c.want != null && Math.abs(want) + .18 < Math.abs(state.v));
     brakeT = input.brake ? brakeT + dt : 0;
     const rate = against || state.ended ? (input.brake && !state.ended ? (brakeT < .4 ? 3 : 7) : 4.5) : Math.abs(want) > Math.abs(state.v) ? 1 + 2.6 * (1 - Math.abs(state.v) / top) : c.want != null ? 3.6 : 1.6 + .035 * Math.abs(state.v);   // the autopilot brakes as hard as a driver would
-    state.v += clamp(dv, -rate * dt, rate * dt);
+    // On a hill the brake holds; let go and it rolls, never more than a walk. The climb takes the edge
+    // off the engine and the way down gives it back.
+    const pull = state.ended || input.brake || c.want != null ? 0 : -9.8 * .35 * gradeHere();
+    if (want === 0 && Math.abs(pull) > .05) {
+      const roll = clamp(pull * 9, -2, 2);
+      state.v += state.v * roll < 0 || Math.abs(state.v) > Math.abs(roll) ? clamp(roll - state.v, -rate * dt, rate * dt) : clamp(roll - state.v, -Math.abs(pull) * dt, Math.abs(pull) * dt);
+    } else { const r = Math.max(.6, rate + pull * Math.sign(want)); state.v += clamp(dv, -r * dt, r * dt); }
+    // Somebody on foot in front of the bumper: slow to a stop short of them.
+    if (state.v) {
+      const way = Math.sign(state.v), sn = Math.sin(state.yaw) * way, cs = Math.cos(state.yaw) * way;
+      let gap = Infinity;
+      for (const p of townsfolkNear(state.x, state.z, 9)) {
+        const dx = p.x - state.x, dz = p.z - state.z, a = dx * sn + dz * cs;
+        if (a > 0 && Math.abs(dx * cs - dz * sn) < 1.32) gap = Math.min(gap, Math.max(0, a - 3));
+      }
+      state.v = way * Math.min(Math.abs(state.v), Math.sqrt(6 * gap), dt > 0 ? gap / dt : Infinity);
+    }
     // Wheel angle at full lock. The autopilot's pursuit is tuned to the first rule;
     // the player's turns tighter at low and middle speeds and the same at the top
     // (0 / 5 / 10 / 18 m/s: .58 / .51 / .36 / .20 rad, was .55 / .37 / .28 / .20).
@@ -3137,7 +3175,7 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
 
   /* ---- drawing -------------------------------------------------------- */
 
-  const camPos = new T.Vector3(), camLook = new T.Vector3(), sunShift = new T.Vector3();
+  const camPos = new T.Vector3(), camLook = new T.Vector3(); let gazeUp = 0;
   const cameraBoom = new T.Vector3(), roof = new T.Vector3(), wallHit = new T.Vector3();
   const localBoom = new T.Ray(), facadeBox = new T.Box3();
   // Pull the chase camera in before it passes through an opposite building.
@@ -3171,6 +3209,7 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
       const dx = camPos.x - b.x, dz = camPos.z - b.z, s = Math.sin(b.yaw), c = Math.cos(b.yaw);
       if (Math.abs(dx * s + dz * c) < b.hl + .5 && Math.abs(dx * c - dz * s) < b.hw + .5) over = Math.max(over, py + (b.kind === "van" ? 3 : 2.3) - camPos.y);
     }
+    for (const b of townsfolkNear(camPos.x, camPos.z, 1)) if (Math.hypot(b.x - camPos.x, b.z - camPos.z) < .85) over = Math.max(over, py + 2.15 - camPos.y);
     if (!foot && clear.k * L < 3.4) over = Math.max(over, (3.4 - clear.k * L) * .5);   // not into its own roof
     clear.over += (over - clear.over) * (snap ? 1 : ease(dt, over > clear.over ? .06 : .4));
     camPos.y += clear.over;
@@ -3261,9 +3300,16 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
     // horizon both fade, so the shadows never swing round at dusk.
     sunAt(state.clock, sunGoal); sunNow.lerp(sunGoal, camReady && dt ? ease(dt, .35) : 1).normalize();
     const lightDir = state.mix < .5 ? sunNow : moonNow.copy(sunNow).negate();
-    sun.position.set(p.x + lightDir.x * 160, altitude + Math.max(12, lightDir.y * 160), p.z + lightDir.z * 160); sun.target.position.set(p.x, altitude, p.z);
-    // On foot in Fairfield the shade goes with the walkers: the car may be a car park away.
-    if (visit?.place || loft?.inside()) { const f = overlook.focus; sun.position.add(sunShift.set(f.x - p.x, f.y - altitude, f.z - p.z)); sun.target.position.copy(f); }
+    // The light that casts turns in .2 degree steps: turned a little every frame, every shadow edge crawls.
+    if (!(shadeDir.angleTo(lightDir) < .0035)) shadeDir.copy(lightDir);
+    // Shade is drawn round what is being looked at: the walkers, wherever they are, or the road ahead of the car.
+    if (overlook?.mode) shadeAt.copy(overlook.focus);
+    else { camera.getWorldDirection(shadeAt).setY(0).normalize().multiplyScalar(22); shadeAt.x += p.x; shadeAt.y = altitude; shadeAt.z += p.z; }
+    // It moves in whole texels of the shadow map, counted from an anchor near here, so edges hold still.
+    shadeR.set(shadeDir.z, 0, -shadeDir.x).normalize(); shadeU.set(shadeDir.x, Math.max(12 / 160, shadeDir.y), shadeDir.z).normalize().cross(shadeR);
+    if (Math.abs(shadeAt.x - shadeAnchor.x) > 64 || Math.abs(shadeAt.z - shadeAnchor.z) > 64) shadeAnchor.set(Math.round(shadeAt.x / 64) * 64, 0, Math.round(shadeAt.z / 64) * 64);
+    for (const v of [shadeR, shadeU]) { const t = 2 * SHADE / SHADE_MAP, at = shadeAt.dot(v) - shadeAnchor.dot(v); shadeAt.addScaledVector(v, Math.round(at / t) * t - at); }
+    sun.position.set(shadeAt.x + shadeDir.x * 160, shadeAt.y + Math.max(12, shadeDir.y * 160), shadeAt.z + shadeDir.z * 160); sun.target.position.copy(shadeAt);
     lightLow = clamp(lightDir.y * 5, 0, 1);
     // The moon rides lower than the sun did, so from the terrace it hangs over the city and the sea.
     MOON.copy(sunNow).negate(); MOON.y = Math.abs(MOON.y) * .45; MOON.setLength(2000);
@@ -3317,6 +3363,8 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
     if (overlook?.mode) {
       camPos.copy(overlook.eye);
       camLook.copy(overlook.focus);
+      // Dragged below level: the gaze tips up to the sky, from the same low camera.
+      gazeUp = Math.max(0, .05 - overlook.gaze.pitch);
       if (!clearView && (overlook.place?.id==="town" || overlook.place?.bay) && !overlook.place?.ownCamera) keepCameraInStreet(camLook);
     }
     if (clearView && !overlook?.place?.ownCamera && (overlook?.mode ? !fairfield?.fair.riding && !fairfield?.fair.cinema.watching : state.cam === "chase" && tubeK < .001)) keepClear(cut ? 0 : dt, plane(p.x,p.z));
@@ -3328,6 +3376,7 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
       const a = (state.bump / .35) * (.04 + .14 * (state.shake || 0));
       camera.position.y += Math.sin(state.bump * 70) * a; camera.position.x += Math.sin(state.bump * 53) * a * .6;
     }
+    if (gazeUp > 0 && overlook?.mode) { const flat = Math.hypot(camLook.x - camPos.x, camLook.z - camPos.z); camLook.y = camPos.y + flat * Math.tan(Math.min(1.35, Math.atan2(camLook.y - camPos.y, flat) + gazeUp)); }
     camera.lookAt(camLook);
     sky.position.copy(camera.position); stars.position.copy(camera.position);
     drawStar();
@@ -3520,6 +3569,7 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
       } else if (ob.r < 1.4 && Math.abs(ob.x - x) < 2 && Math.abs(ob.z - z) < 2 && !kept(ob.x, ob.z, ob.r)) out(ob.x, ob.z, Math.min(ob.r, .9) + body);
     }
     const fx = Math.sin(state.yaw), fz = Math.cos(state.yaw); for (const o of [-1.55, -.55, .55, 1.55]) out(state.x + fx * o, state.z + fz * o, 1.12);
+    for (const p of townsfolkNear(x, z, 3)) out(p.x, p.z, .5);
     return Math.abs(x - x0) + Math.abs(z - z0) > 1e-4 ? [x, z] : null;
   }
   if (overlook) overlook.solids = bodyClear;
@@ -3570,7 +3620,10 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
     if (street < 0 || road < 0) return .05;
     return Math.max(0, hillAt(x, z)) + (street < 2.2 ? .13 : .04);
   }
-  if (overlook) overlook.open = { free: openGround, floor: floorAt };
+  // The paving, turf, tread or step drawn there, near the height the plan gives (null: nothing but the plan).
+  let underfoot = null;
+  const drawnFloor = (x, y, z) => underfoot?.below(x, y + .32, z, .75)?.y ?? null;
+  if (overlook) overlook.open = { free: openGround, floor: floorAt, drawn: drawnFloor };
   function parkedBay() {
     if (!overlook || !state.started || state.ended || state.auto || Math.abs(state.v)>.15) return null;
     const bay = state.path===ridge ? pass.bay : state.path===loop ? walks?.mastBay : null;
@@ -3592,6 +3645,13 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
   // The car's fit-out (this session only), chosen on the title over the live car.
   const fitOut={};
   dialog.querySelectorAll("[data-car-fit]").forEach(s=>s.addEventListener("change",()=>{fitOut[s.dataset.carFit]=s.value;cabin.fit(fitOut);draw();}));
+  // Which of the two the player is, at the wheel and on foot (this session only).
+  const whoButtons = dialog.querySelectorAll("[data-play-as]");
+  whoButtons.forEach((b) => b.addEventListener("click", () => {
+    const other = b.dataset.playAs === "guy";
+    whoButtons.forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.playAs === b.dataset.playAs)));
+    car.playAs?.(other); overlook?.playAs(other); draw();
+  }));
   // The title's dog switches (this session only): who rides and who walks.
   const dogsAlong = { biscuit: true, pip: true };
   dialog.querySelectorAll("[data-dog-along]").forEach((b) => b.addEventListener("click", () => {
@@ -3994,7 +4054,8 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
   $("drivePause").addEventListener("click", () => pause("button"));
   exitsEl.querySelectorAll("[data-exit]").forEach((b) => b.addEventListener("click", () => setExit(b.dataset.exit)));
   dialog.querySelectorAll("[data-drive-start]").forEach((b) => b.addEventListener("click", () => start(b.dataset.driveStart === "auto")));
-  const updateChart=chart($("routeChart"),$("routeDial"),ridge,ring,loop,meadow,water,pass.bay,walks?.mastBay);
+  let placeMap=()=>{};
+  const charts=chart($("routeChart"),$("routeDial"),ridge,ring,loop,meadow,water,pass.bay,walks?.mastBay,{streets:CITY_STREETS,boxes:[...cityBoxes,...fairWalls]}), updateChart=charts.follow;
   const circuit=new Route([{path:ridge},{path:ring,s0:sAt(junction.ridge),s1:sAt(junction.meadow)},{path:meadow}]);
   $("distance").textContent=(circuit.length/1000).toFixed(1)+" km • main circuit";
   const mini=$("miniChart");
@@ -4042,44 +4103,37 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
   // A player can also begin a free drive already parked. Entering and leaving
   // on foot still use the same controls and the same checks as a full drive.
   if (walks) {
-    const MAIN_STOPS=["Cloud Post","Bandstand Green","Cliff lookout","Fishing quay","The Glasshouse","Lamplight Loft"];
     const travel=$("driveTravel"); let going=null, asker=null;
-    const destinations=[{...pass.bay,area:"Hills and marsh"},{...walks.mastBay,area:"Hills and marsh"}];
+    // South Pier is where every drive starts. The rim and the pass have no car park: those start on the road.
+    const onRoad=(name,x,z)=>{
+      const path=[ridge,ring,meadow,loop].reduce((a,b)=>b.nearest(x,z).dist<a.nearest(x,z).dist ? b : a), q=path.point(path.nearest(x,z).s,1.8);
+      return {name,x:q.x,z:q.z,yaw:Math.atan2(q.tx,q.tz),road:true};
+    };
+    const destinations=[{name:"South Pier",...ridge.point(0,1.8),home:true},onRoad("Cinder Pass",-2560,1567),{...pass.bay},onRoad("Juniper Rim",-1780,76),{...walks.mastBay}];
     for (const b of [...parkingBays].sort((a,b)=>a.start-b.start)) {
       const name=b.stop?.name ?? "Cliff lookout";
       if (destinations.some(d=>d.name===name)) continue;
       const s=b.start+((b.free ?? 0)+.5)*parking.stall;
       const p=meadow.point(s,b.side*stallCentre);
-      destinations.push({name,x:p.x,z:p.z,yaw:Math.atan2(p.tx,p.tz)+(b.side<0?Math.PI:0),area:"Along Orchard Road"});
+      destinations.push({name,x:p.x,z:p.z,yaw:Math.atan2(p.tx,p.tz)+(b.side<0?Math.PI:0),area:p.x<-900 && p.z<720 ? "Orchard Road" : p.z>1150 ? "Harbor Town" : ""});
     }
     for(const place of townPlaces) destinations.push({...place.bay,name:place.name,area:visit?.places.includes(place) ? "Fairfield" : "Harbor Town"});
     harbour?.bays.forEach((p,i)=>destinations.push({...p,yaw:0,name:["Harbor kiosk","Fishing quay","Harbor Grill"][i],area:"Harbor Town"}));
-    for (const select of dialog.querySelectorAll("[data-walk-start]")) {
-      const main=select.dataset.walkStart==="main", first=new Option(main ? "Start at a main stop…" : "Travel to another stop…","");
-      first.hidden=true; select.add(first);
-      // The title offers a handful; the pause and end cards have every stop, by area.
-      const groups=new Map();
-      destinations.forEach(({name,area},i)=>{
-        if(main){ if(MAIN_STOPS.includes(name)) select.add(new Option(name,String(i))); return; }
-        if(!groups.has(area)){ const g=document.createElement("optgroup"); g.label=area; groups.set(area,g); }
-        groups.get(area).append(new Option(name,String(i)));
-      });
-      for(const g of groups.values()) select.add(g);
-      select.value=""; select.hidden=false;
-      select.addEventListener("change",()=>{
-        going=destinations[select.value]; asker=select; select.value="";
-        if (!going) return;
-        $("travelTitle").textContent=(main ? "Start at " : "Travel to ")+going.name+"?";
-        $("travelDetail").textContent=main ? "You’ll begin parked there, with the weather and time you chose."
-          : "This ends the drive you’re on and starts a new one, parked there.";
-        travel.showModal();
-      });
-    }
+    const travelMap=charts.pins($("mapPins"),$("mapBack"),destinations,(stop,pin)=>{
+      going=stop; asker=pin;
+      const ask=state.started && !state.ended;
+      $("travelTitle").textContent=(state.started ? "Travel to " : "Start at ")+stop.name+"?";
+      $("travelDetail").textContent=(ask ? "This ends the drive you’re on and starts a new one, " : "You’ll begin ")+(stop.home || stop.road ? "on the road there" : "parked there")+(ask ? "." : ", with the weather and time you chose.");
+      travel.showModal();
+    },reduced);
+    // One map for all three cards: it moves to whichever is up, back to the whole island.
+    placeMap=id=>{ const f=$("routeMap"); if(f.parentElement!==$(id)) $(id).append(f); travelMap.reset(state.started ? state : null); };
     $("travelStay").addEventListener("click",()=>travel.close());
-    travel.addEventListener("close",()=>{ if(!state.running) asker.focus(); });   // back to the list they came from
+    travel.addEventListener("close",()=>{ if(!state.running) asker.focus(); });   // back to the pin they came from
     $("travelGo").addEventListener("click",()=>{
       travel.close();
       start(false);
+      if (going.home) return;
       Object.assign(state,{x:going.x,z:going.z,yaw:going.yaw});
       locate(); updatePlace(); lastPlace=""; draw();
     });
@@ -4230,6 +4284,7 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
 
   function showCard(id) {
     card = id;
+    if (id) placeMap(id);
     dialog.querySelectorAll(".drive-card").forEach((c) => {
       c.getAnimations?.().forEach((a) => a.cancel());
       c.style.pointerEvents = "";
@@ -4315,6 +4370,14 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
       if (!o.isInstancedMesh) { if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); if (o.geometry.boundingSphere.radius > 450) return true; }   // the island and its shores
       return false;
     }, (o) => /hedge|fence|glass|parapet|rail/i.test(o.name) && !/car|cab|flower/i.test(o.name));
+    // What feet stand on: whatever faces up and stays put. Not plants, not light on the ground, not water, not the car.
+    const soft = new Set([mats.river, mats.sea, mats.peak, mats.tunnel]);
+    underfoot = createCameraClear(world, (o) => {
+      if ([o.material].flat().some((m) => m.transparent || m.isShaderMaterial || soft.has(m))) return true;
+      if (/shade|shadow|tuft|flower|turf|blade|bush|shrub|hedge|reed|(?<!s)tree|pine|leaf|leaves|wire|rope|bulb|light(?!house)|seal|sheep|cow|goat|bird|dog|duck|gull|head|limb|people|leash|bunting|pool|cloud|specks|big wheel|cabin|merry|poni|steam|lantern|boat|skiff|balloon|kite/i.test(o.name)) return true;
+      for (let q = o; q; q = q.parent) if (q === car.group || q === overlook?.party) return true;
+      return false;
+    });
   } catch (e) { console.warn("camera-clear:", e); }
   updatePlace();
   {
@@ -4364,7 +4427,7 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
       summit:{id:"summit",x:pass.bay.x,z:pass.bay.z,yaw:pass.bay.yaw},
       harbour:harbour?.bays,plazas:townPlaces.map(p=>({id:p.id,...p.bay}))
     }),
-    livestock: fields.snapshot,
+    livestock: fields.snapshot, party: () => overlook?.party, underfoot: (x, z) => overlook.under(x, z), ground: (x, z, y = 0) => { const h = underfoot?.below(x, y + .32, z, .75); return h && { y: +h.y.toFixed(3), by: h.by.name || h.by.material.name, size: underfoot.size() }; }, origin: () => overlook.party.getWorldPosition(new T.Vector3()),
     hill: (x, z) => +hillAt(x, z).toFixed(2), sights: () => ({ storm: storm.state(), starlings: starlings.state(), kites: kites?.state(), fireworks: fireworks?.state(), goats: goats.state(), folk: cityLife.folk.beats.length }),
     lane: () => lane && { oaks: lane.oaks, stones: lane.stones },
     loft: () => loft && { ...loft.rooms.checks, inside: loft.inside(), lying: loft.lying, telly: loft.rooms.telly.channel },
@@ -4735,7 +4798,7 @@ function kitWagon(g) {
   const wheelQ = wheel && wheel.quaternion.clone(), turn = new T.Quaternion(), UP = new T.Vector3(0, 1, 0);
   // The two figures: whoever drives sits at the wheel, the other rides with
   // Biscuit on their lap.
-  const crew = {};
+  const crew = {}; let swapped = false;   // swapped: the player is the one in the red shirt
   for (const who of ["BuddyDrive", "BuddyRide", "PlayerDrive", "PlayerRide"]) {
     const root = get(who);
     if (root) crew[who] = { root, hands: [get(who + "HandL"), get(who + "HandR")].filter(Boolean), pl: get(who + "PalmL"), pr: get(who + "PalmR"), head: get(who + "Head"), sl: get(who + "ShoulderL"), sr: get(who + "ShoulderR"), el: get(who + "ElbowL"), er: get(who + "ElbowR") };
@@ -4830,7 +4893,7 @@ function kitWagon(g) {
       wheel.quaternion.copy(wheelQ).multiply(turn.setFromAxisAngle(UP, s * 1.0));
       // The driver's hands hold the rim at ten and two and turn with it:
       // each arm is bent at shoulder and elbow to reach its grip.
-      const c = crew[auto ? "BuddyDrive" : "PlayerDrive"];
+      const c = crew[auto !== swapped ? "BuddyDrive" : "PlayerDrive"];
       if (!c || !c.el || !c.er) return;
       g.updateMatrixWorld(true);
       reach(c.sl, c.el, inner.worldToLocal(wheel.localToWorld(grip.copy(RIM_L))), 1);
@@ -4838,12 +4901,13 @@ function kitWagon(g) {
     },
     // Biscuit leans out of the window on the open road; whoever holds the
     // dog holds on while it does, and now and then strokes its back.
+    playAs(other) { swapped = other; },
     setAlong(biscuit, pip) { along.biscuit = biscuit; along.pip = pip; },
     dog(st, dt = 0, calm = false, front) {
       if(!calm)rearTime+=dt;
       backSeat.pose(rearTime,0,0,"sit",calm);
       if (!dog || !neck) return;        // an older kit without the neck pivot
-      const now = performance.now(), rider = crew[st.auto ? "PlayerRide" : "BuddyRide"];
+      const now = performance.now(), rider = crew[st.auto !== swapped ? "PlayerRide" : "BuddyRide"];
       if (!along.biscuit) {
         // Biscuit stayed home: the windows stay up; Pip, if along, sits where he would, facing the road.
         lowerWindow(0); sidePane?.(0); outK = 0;
@@ -4869,7 +4933,7 @@ function kitWagon(g) {
       neck.rotation.y = (1 - outK) * Math.sin(t * .37) * .3 + outK * (-.6 + Math.sin(t * .23) * .12);
       listenT = Math.max(0, listenT - dt);
       listenK += ((listenT > 0 ? 1 : 0) - listenK) * (1 - Math.exp(-dt / (listenT > 0 ? .22 : .6)));   // turns quickly, drifts back lazily
-      const speaker = crew[st.auto ? "BuddyDrive" : "BuddyRide"];
+      const speaker = crew[(swapped ? "Player" : "Buddy") + (st.auto ? "Drive" : "Ride")];
       if (listenK > .001 && speaker && speaker.head && neck.parent) {
         speaker.head.getWorldPosition(speakerAt); neck.getWorldPosition(neckAt);
         neck.parent.worldToLocal(speakerAt); neck.parent.worldToLocal(neckAt);
@@ -4908,7 +4972,7 @@ function kitWagon(g) {
       backSeat.root.visible=!parked && along.pip;
       if (dog) dog.visible = !parked && along.biscuit;
       for (const [who, c] of Object.entries(crew)) {
-        c.root.visible = !parked && ((who === "BuddyDrive" || who === "PlayerRide") ? auto : !auto);
+        c.root.visible = !parked && ((who === "BuddyDrive" || who === "PlayerRide") === (auto !== swapped));
         for (const h of c.hands) h.visible = c.root.visible;   // the drivers' hands live on the wheel
         if (c.head) c.head.visible = !(inside && (camDriver ? /Drive$/ : /Ride$/).test(who));
       }

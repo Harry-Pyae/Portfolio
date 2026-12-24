@@ -18,7 +18,7 @@ const key = (i, j) => (i + 8192) * 16384 + j + 8192;
 
 // low(o): the camera sees over it (a fence, a hedge), and feet still stop at it.
 export function createCameraClear(root, skip, low = () => false) {
-  const grid = new Map(), solids = [], lows = new Set();
+  const grid = new Map(), wide = [], solids = [], lows = new Set();
   const a = new T.Vector3(), b = new T.Vector3(), c = new T.Vector3(), M = new T.Matrix4(), ball = new T.Sphere();
   const put = (i, j, e) => { const k = key(i, j), l = grid.get(k); l ? l.push(e) : grid.set(k, [e]); };
   root.updateMatrixWorld(true);
@@ -43,13 +43,13 @@ export function createCameraClear(root, skip, low = () => false) {
       const v = (q) => at ? at.getX(t * 3 + q) : t * 3 + q;
       a.fromBufferAttribute(p, v(0)).applyMatrix4(o.matrixWorld); b.fromBufferAttribute(p, v(1)).applyMatrix4(o.matrixWorld); c.fromBufferAttribute(p, v(2)).applyMatrix4(o.matrixWorld);
       const i0 = Math.floor(Math.min(a.x, b.x, c.x) / CELL), i1 = Math.floor(Math.max(a.x, b.x, c.x) / CELL), j0 = Math.floor(Math.min(a.z, b.z, c.z) / CELL), j1 = Math.floor(Math.max(a.z, b.z, c.z) / CELL);
-      if ((i1 - i0 + 1) * (j1 - j0 + 1) > MOST) continue;
+      if ((i1 - i0 + 1) * (j1 - j0 + 1) > MOST) { wide.push({ i0, i1, j0, j1, e: { id, n: -1, tris: [t] } }); continue; }
       for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const k = key(i, j), l = mine.get(k); l ? l.push(t) : mine.set(k, [t]); }
     }
     for (const [k, l] of mine) { const e = { id, n: -1, tris: Uint32Array.from(l) }, was = grid.get(k); was ? was.push(e) : grid.set(k, [e]); }
   });
 
-  const dir = new T.Vector3(), e1 = new T.Vector3(), e2 = new T.Vector3(), pv = new T.Vector3(), tv = new T.Vector3(), qv = new T.Vector3(), hits = [];
+  const dir = new T.Vector3(), e1 = new T.Vector3(), e2 = new T.Vector3(), pv = new T.Vector3(), tv = new T.Vector3(), qv = new T.Vector3(), under = new T.Vector3(), hits = [];
   const shown = (o) => { for (; o && o !== root; o = o.parent) if (!o.visible) return false; return true; };
   // Every face the line crosses in this cell: + going in, - coming out.
   function cross(e, from, far, i, j) {
@@ -72,7 +72,8 @@ export function createCameraClear(root, skip, low = () => false) {
       const s = e2.dot(qv) / det; if (s <= .02 || s >= far) continue;
       // A big triangle is in several cells: it counts in the one it is hit in.
       if (Math.floor((from.x + dir.x * s) / CELL) !== i || Math.floor((from.z + dir.z * s) / CELL) !== j) continue;
-      hits.push({ s, way: det * flip > 0 ? 1 : -1, who: e.id * 100000 + e.n + 1, nx: e1.y * e2.z - e1.z * e2.y, nz: e1.x * e2.y - e1.y * e2.x });
+      hits.push({ s, way: det * flip > 0 ? 1 : -1, who: e.id * 100000 + e.n + 1, nx: e1.y * e2.z - e1.z * e2.y, nz: e1.x * e2.y - e1.y * e2.x,
+        flat: Math.abs(e1.z * e2.x - e1.x * e2.z) / (pv.crossVectors(e1, e2).length() || 1) });
     }
   }
   /* How far the camera may stand from `from` toward `to`, and what stopped it. */
@@ -111,5 +112,14 @@ export function createCameraClear(root, skip, low = () => false) {
     const l = Math.hypot(h.nx, h.nz) || 1, s = h.nx * dx + h.nz * dz > 0 ? -1 : 1;
     return { d: h.s, x: h.nx / l * s, z: h.nz / l * s, by: solids[Math.floor(h.who / 100000)] };
   }
-  return { reach, step, size: () => ({ cells: grid.size, solids: solids.length }) };
+  // The top of whatever is drawn under a point, from height y down to y - far; null if nothing is.
+  function below(x, y, z, far) {
+    dir.set(0, -1, 0); hits.length = 0; under.set(x, y, z);
+    const i = Math.floor(x / CELL), j = Math.floor(z / CELL);
+    for (const e of grid.get(key(i, j)) || []) if (shown(solids[e.id])) cross(e, under, far, i, j);
+    for (const w of wide) if (i >= w.i0 && i <= w.i1 && j >= w.j0 && j <= w.j1 && shown(solids[w.e.id])) cross(w.e, under, far, i, j);
+    let h = null; for (const q of hits) if (q.flat > .5 && (!h || q.s < h.s)) h = q;
+    return h && { y: y - h.s, by: solids[Math.floor(h.who / 100000)] };
+  }
+  return { reach, step, below, size: () => ({ cells: grid.size, wide: wide.length, solids: solids.length }) };
 }

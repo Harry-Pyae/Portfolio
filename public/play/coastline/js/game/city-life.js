@@ -126,7 +126,9 @@ export function createCityLife({world, path, poolTexture, onMainRoad, spot, obst
   }
   const pools = instanced(new T.CircleGeometry(4.7, 20).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({
     map: poolTexture, transparent: true, blending: T.AdditiveBlending, depthWrite: false, opacity: 0
-  }), lamps.map(l => placed(l.x + Math.sin(l.yaw) * 1.35, .12, l.z + Math.cos(l.yaw) * 1.35, 0)), "City lamp pools (side streets)");
+  }), lamps.map(l => { const out = l.low ? .1 : 1.35; return placed(l.x + Math.sin(l.yaw) * out, .12, l.z + Math.cos(l.yaw) * out, 0); }), "City lamp pools (side streets)");
+  // A lantern hangs low and warm, right over its post: its pool is the brighter one.
+  lamps.forEach((l, i) => pools.setColorAt(i, l.low ? new T.Color(2.1, 1.6, .95) : new T.Color(1, 1, 1)));
 
   /* ---- traffic lights on Station Lane ---- */
   // One head per approach, on the near-right corner, facing the traffic.

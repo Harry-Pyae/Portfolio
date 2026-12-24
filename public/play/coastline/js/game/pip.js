@@ -46,19 +46,19 @@ export function makePip() {
   tail.position.set(0,.34,-.26);root.add(tail);
   oval(coat,0,.043,-.075,.098,.11,.207);oval(bib,0,.075,-.158,.093,.09,.104);bake(tail);
   let low=0, last=0;
-  function pose(t,stride,gait,act,still) {
+  function pose(t,stride,gait,act,still,incline=0) {
     // Down and up take a moment; walking is as quick as the stride.
     const b=still || t<=last || t-last>.5 ? 1 : 1-Math.exp(-9*(t-last)), legsB=gait>.2 ? 1 : b; last=t;
     low+=((act==="lie"?.135:act==="sit"?.066:0)-low)*b;
     root.scale.y=1-low*1.6;
-    root.rotation.x+=((act==="sit"?-.31:act==="bow"?.24:0)-root.rotation.x)*b;
+    root.rotation.x+=((act==="sit"?-.31:act==="bow"?.24:0)-incline-root.rotation.x)*b;
     head.rotation.x=act==="sniff"?.92:act==="woof"?-.4:still?0:.08*Math.sin(t*2.4);
     head.rotation.y=still?0:.38*Math.sin(t*1.71);
     head.rotation.z=act==="paw"?.23:0;
     tail.rotation.y=still?0:Math.sin(t*12)*.71;
     legs.forEach((leg,i)=>{
       const to=act==="paw" && i===2 ? -1.28:act==="lie"?(i<2?1:-1):
-        act==="sit" && i<2?-.96:Math.sin(stride+(i===0||i===3?0:Math.PI))*.57*gait-root.rotation.x;
+        act==="sit" && i<2?-.96:Math.sin(stride+(i===0||i===3?0:Math.PI))*.57*gait-root.rotation.x-incline;
       leg.rotation.x+=(to-leg.rotation.x)*legsB;
     });
   }
@@ -107,7 +107,10 @@ export function trailDog(pip,visit,within,height,dt,still,point) {
   d.stride+=speed*dt*7;
   d.act=there?want:speed>1?"trot":still?"heel":Math.sin(t*.97)>.22?"sniff":"watch";
   const gait=Math.min(1,speed/1.85);
+  // Along the slope it stands on, nose up the hill.
+  const nx=Math.sin(d.yaw)*.25,nz=Math.cos(d.yaw)*.25;
+  const incline=Math.atan2(height(d.x+nx,d.z+nz)-height(d.x-nx,d.z-nz),.5);
   pip.root.position.set(d.x,height(d.x,d.z)+.028*gait*Math.abs(Math.sin(d.stride)),d.z);
   pip.root.rotation.order="YXZ";pip.root.rotation.y=d.yaw;
-  pip.pose(t,d.stride,gait,d.act,still);
+  pip.pose(t,d.stride,gait,d.act,still,incline);
 }
