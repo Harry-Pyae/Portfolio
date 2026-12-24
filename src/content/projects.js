@@ -17,7 +17,7 @@ export const categories = [
 ]
 
 // Projects (or suites) shown in the hero spiral, in carousel order. Every project is also on the page.
-export const featured = ['ignis', 'bloodcare', 'coastline', 'internshipjp', 'clarifile', 'retainiq', 'flavourwave', 'clickwise', 'astrocare', 'chatledger']
+export const featured = ['ignis', 'bloodcare', 'gildeddelve', 'coastline', 'internshipjp', 'clarifile', 'retainiq', 'flavourwave', 'clickwise', 'astrocare']
 
 // Fields (paths are relative to /public):
 //   tagline       one sentence for cards; problem / solution: one or two sentences each
@@ -45,6 +45,34 @@ export const featured = ['ignis', 'bloodcare', 'coastline', 'internshipjp', 'cla
 const shots = (id, n) => Array.from({ length: n }, (_, i) => `/projects/${id}/${i + 1}.jpg`)
 
 export const projects = [
+  {
+    id: 'gildeddelve',
+    glyph: 'gem',
+    kind: 'Strategy card game',
+    title: 'The Gilded Delve',
+    category: 'Recent projects',
+    year: 2026,
+    icon: '/projects/gildeddelve/icon.png',
+    image: '/projects/gildeddelve/1.jpg',
+    gallery: shots('gildeddelve', 5),
+    video: '/projects/gildeddelve/reel.mp4',
+    tagline: 'A gem-mining strategy game for two to four players, in the browser.',
+    problem:
+      'A board game for friends has to work when they share one device, when nobody else is around and when the connection drops, and it has to feel like cards and chips on a table.',
+    solution:
+      'A Next.js game on a rules engine kept apart from the screen. Collect gems, buy mine cards that make every later purchase cheaper and win the favour of the Merchants, with friends on one device or against bots.',
+    highlights: [
+      ['Two modes', 'Classic, first to 16 points, and Guild Mode, first to 23, with more Merchants, three Guild Titles and the Deep Vein die.'],
+      ['Bots that play fair', 'a simple Beginner and a search bot, Advanced. They choose from what a player in their seat could see.'],
+      ['A table with weight', 'cards leave their deck face down and turn over on the way to the market, chips fly to the player who takes them, and a Merchant walks from the hall to the player they visit.'],
+      ['Phones held sideways', 'their own layout, with every player on a rail. English and Burmese, switchable at any time.'],
+      ['Installable and offline', 'once loaded, the game keeps working without a connection.'],
+    ],
+    context: 'Made to play with friends: private and non-commercial. An independent fan work, inspired by a published tabletop card game; its art and music were made for this project. Online rooms are built, and switched off for now.',
+    stack: ['Next.js 16', 'React 19', 'TypeScript', 'Tailwind CSS 4', 'Supabase', 'Vitest', 'Playwright'],
+    limitation: 'The live site is private and asks for a password.',
+    links: { demo: 'https://the-gilded-delve.vercel.app', github: '' },
+  },
   {
     id: 'bloodcare',
     glyph: 'drop',
@@ -267,7 +295,7 @@ export const projects = [
     contribution: 'Built solo, directing AI coding assistants for the code and the planning.',
     context: 'Cursor Myanmar AI Hackathon 2026 (uab Bank topic: AI for SMEs & Entrepreneurs), built in about three hours.',
     stack: ['React 19', 'Vite', 'Tailwind CSS 4', 'Supabase', 'Google Gemini', 'Netlify Functions'],
-    links: { demo: 'https://chat-ledger.netlify.app', github: '' },
+    links: { demo: '', github: '' },
   },
   {
     id: 'coastline',

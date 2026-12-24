@@ -49,6 +49,8 @@ export const cues = {
   astrocare: { start: 28.01, end: 53.61, fadeIn: 2.6, fadeOut: 2.6, volume: 0.83 },
   // Build into the breath before the full section (26 s).
   chatledger: { start: 34.409, end: 60.011, fadeIn: 2.6, fadeOut: 2.6, volume: 0.81 },
+  // Same window as Chat to Ledger: a build into the breath before the full section.
+  gildeddelve: { start: 34.409, end: 60.011, fadeIn: 2.6, fadeOut: 2.6, volume: 0.81 },
   // Build (22 s) for the earlier work.
   mymedia: { start: 32.808, end: 55.209, fadeIn: 2.6, fadeOut: 2.6, volume: 0.83 },
   // Build (22 s), a bar earlier than MyMedia's window.
