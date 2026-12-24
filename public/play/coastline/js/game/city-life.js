@@ -9,12 +9,13 @@
     Driven into anyway, hit() in game.js does the usual soft bump.
   - Lamps and car lights follow state.mix (the day-night clock).
 */
+import { outsidePlazas } from "./town-stops.js";
+import { createTownsfolk } from "./townsfolk.js";
 import * as T from "../vendor/three-0.186.1/three.module.js";
 import { CITY_STREETS, onCityStreet } from "./city-streets.js";
 import { ROUTE } from "./route.js";
 import { merge } from "./road.js";
 
-const street = (name) => CITY_STREETS.find(s => s.name === name);
 const CENTRE = {x: -520, z: 1440}, AWAKE = 520;     // wake when the player is this close
 const LIGHT_CYCLE = 24;                              // E-W green 9, amber 2, red 1; N-S the same
 const LIGHTS = [[-564, 1571], [-564, 1623], [-564, 1495]];
@@ -52,7 +53,7 @@ function lanePoints(corners) {
   });
 }
 
-export function createCityLife({world, path, poolTexture, onMainRoad, spot, obstacle, blocks = []}) {
+export function createCityLife({world, path, poolTexture, onMainRoad, spot, obstacle, blocks = [], low = false}) {
   const group = new T.Group(); group.name = "City life"; world.add(group);
   const m4 = new T.Matrix4(), q = new T.Quaternion(), v = new T.Vector3(), one = new T.Vector3(1, 1, 1), up = new T.Vector3(0, 1, 0);
   const box = (w, h, d, x, y, z) => new T.BoxGeometry(w, h, d).translate(x, y, z);
@@ -64,58 +65,16 @@ export function createCityLife({world, path, poolTexture, onMainRoad, spot, obst
     return im;
   }
 
-  // Short out-and-back walks along the shop side of Quay and Orchard streets.
-  const commuters = Array.from({length: 12}, (_, i) => {
-    const quay = i % 2 === 0, road = street(quay ? "Quay Street" : "Orchard Street");
-    const start = road.x0 + 12, length = quay ? 36 : 62;
-    return { start, length, z: road.z0 + road.r + (i % 3 === 0 ? .75 : 1.62),
-      distance: (i * 13.7) % (length * 2), speed: 1.03 + .08 * (i % 4) };
-  });
-  const coatShape = merge([new T.CylinderGeometry(.18,.22,.65,7).translate(0,1.02,0),
-    box(.16,.33,.25,.2,.85,-.03)]);
-  const slots = commuters.map(() => new T.Matrix4());
-  const coats = instanced(coatShape, new T.MeshLambertMaterial(), slots, "Town coats");
-  const faces = instanced(new T.SphereGeometry(.16,7,5), new T.MeshLambertMaterial(), slots, "Town faces");
-  const boots = instanced(box(.12,.66,.17,0,-.31,.025), new T.MeshLambertMaterial({color: "#39434a"}),
-    [...slots,...slots], "Town boots");
-  const outfit = ["#a9604f","#466879","#c29a67","#67745c"];
-  commuters.forEach((p,i) => {
-    coats.setColorAt(i,new T.Color(outfit[i % 4]));
-    faces.setColorAt(i,new T.Color(["#ba8162","#d2a27a","#9d6f56"][i % 3]));
-  });
-  // These instance transforms travel well beyond their initial identity matrices.
-  for (const mesh of [coats, faces, boots]) mesh.frustumCulled = false;
-  const walkerPose = new T.Object3D();
-  function updateCommuters(dt, mix, still) {
-    const visible = Math.round(commuters.length * (1 - .75 * mix));
-    coats.count = faces.count = visible;
-    boots.count = visible * 2;
-    for (let i = 0; i < visible; i++) {
-      const p = commuters[i];
-      const browsing = i === 4 || i === 7;
-      if (!browsing) p.distance = (p.distance + dt * p.speed) % (2 * p.length);
-      const outward = p.distance < p.length, x = p.start + (outward ? p.distance : 2 * p.length - p.distance);
-      const yaw = browsing ? 0 : outward ? Math.PI / 2 : -Math.PI / 2;
-      const stride = still || browsing ? 0 : Math.sin(4.4 * p.distance);
-      walkerPose.rotation.set(0,yaw,0,"YXZ");
-      walkerPose.position.set(x,.08 + .025 * Math.abs(stride),p.z);
-      walkerPose.updateMatrix(); coats.setMatrixAt(i,walkerPose.matrix);
-      walkerPose.position.y += 1.49; walkerPose.updateMatrix(); faces.setMatrixAt(i,walkerPose.matrix);
-      for (let leg = 0; leg < 2; leg++) {
-        const side = leg ? 1 : -1;
-        walkerPose.position.set(x,.77,p.z + side * .092);
-        walkerPose.rotation.x = side * stride * .41;
-        walkerPose.updateMatrix(); boots.setMatrixAt(i * 2 + leg,walkerPose.matrix);
-      }
-    }
-    for (const mesh of [coats, faces, boots]) mesh.instanceMatrix.needsUpdate = true;
-  }
+  // The pavements between one crossing and the next: clear of every other street, the bridge road and the kerb bays along it.
+  const folk = createTownsfolk({ group, low, streets: CITY_STREETS.filter(s => !s.quiet), clear: (x, z, own) => outsidePlazas(x, z, .4) && !onMainRoad(x, z, 5) &&
+    CITY_STREETS.every(s => s === own || x < s.left - 1 || x > s.right + 1 || z < s.top - 1 || z > s.bottom + 1) });
 
   /* ---- lamps along the side streets ---- */
   const lamps = [];
   for (const s of CITY_STREETS) {
     const len = s.horizontal ? s.x1 - s.x0 : s.z1 - s.z0;
-    for (let d = 9, n = 0; d < len - 6; d += 21, n++) {
+    const low = s.kind !== "main";   // a lantern on a post where people live, an arm over the lanes where they drive
+    for (let d = 9, n = 0; d < len - 6; d += low ? 17 : 21, n++) {
       for (const side of [-1, 1]) {
         if ((n + (side > 0 ? 1 : 0)) % 2) continue;           // staggered, one side then the other
         // The way to Fairfield has bays along its south kerb and car park gates on the north.
@@ -123,16 +82,17 @@ export function createCityLife({world, path, poolTexture, onMainRoad, spot, obst
         const off = s.r + 1.35;
         const x = s.horizontal ? s.x0 + d : s.x0 + side * off, z = s.horizontal ? s.z0 + side * off : s.z0 + d;
         // Nor on a rounded corner's kerb: a metre clear of its curve.
-        if (onMainRoad(x, z, 9) || onCityStreet(x, z, 1) && Math.abs(s.horizontal ? z - s.z0 : x - s.x0) > s.r + .5 || CITY_STREETS.some(o => o !== s && Math.abs((o.horizontal ? o.z0 : o.x0) - (s.horizontal ? x : z)) < o.r + 4 &&
+        if (!outsidePlazas(x, z, .3) || onMainRoad(x, z, 9) || onCityStreet(x, z, 1) && Math.abs(s.horizontal ? z - s.z0 : x - s.x0) > s.r + .5 || CITY_STREETS.some(o => o !== s && Math.abs((o.horizontal ? o.z0 : o.x0) - (s.horizontal ? x : z)) < o.r + 4 &&
           (o.horizontal ? x >= o.left - 3 && x <= o.right + 3 : z >= o.top - 3 && z <= o.bottom + 3))) continue;
         // The arm reaches over the street.
         const yaw = s.horizontal ? (side > 0 ? Math.PI : 0) : (side > 0 ? -Math.PI / 2 : Math.PI / 2);
-        lamps.push({x, z, yaw});
+        lamps.push({x, z, yaw, low});
       }
     }
   }
   const postGeo = merge([box(.14, 5.2, .14, 0, 2.6, 0), box(.1, .1, 1.5, 0, 5.1, .7), box(.34, .14, .5, 0, 5.02, 1.35), new T.CylinderGeometry(.1,.235,.16,6).translate(0,5.16,1.35)]);
-  instanced(postGeo, new T.MeshLambertMaterial({color: "#3f4a46"}), lamps.map(l => placed(l.x, 0, l.z, l.yaw)), "City lamp posts", true);
+  const tall = lamps.filter(l => !l.low), lanterns = lamps.filter(l => l.low);
+  instanced(postGeo, new T.MeshLambertMaterial({color: "#3f4a46"}), tall.map(l => placed(l.x, 0, l.z, l.yaw)), "City lamp posts", true);
   const headMat = new T.MeshBasicMaterial({color: "#6d6a62"});
   const sheen = { value: .043 };
   headMat.onBeforeCompile = s => {
@@ -158,7 +118,12 @@ export function createCityLife({world, path, poolTexture, onMainRoad, spot, obst
     panes.sort((a,b)=>a.a-b.a).slice(0,48).map(p=>p.pose), "Harbor lights");
   for (let i=0; i<rooms.count; i++) rooms.setColorAt(i, new T.Color(["#ffdc8d","#ffbd77","#fff0b4"][i%3]));
   rooms.computeBoundingSphere();
-  instanced(new T.BoxGeometry(.28, .05, .42).translate(0, 4.94, 1.35), headMat, lamps.map(l => placed(l.x, 0, l.z, l.yaw)), "City lamp heads");
+  instanced(new T.BoxGeometry(.28, .05, .42).translate(0, 4.94, 1.35), headMat, tall.map(l => placed(l.x, 0, l.z, l.yaw)), "City lamp heads");
+  if (lanterns.length) {
+    const cyl = (a, b, h, y, n = 6) => new T.CylinderGeometry(a, b, h, n).translate(0, y, 0), spots = lanterns.map(l => placed(l.x, 0, l.z, l.yaw));
+    instanced(merge([cyl(.12, .18, .42, .21), cyl(.045, .065, 2.7, 1.76), cyl(.18, .09, .08, 3.15), cyl(.03, .25, .24, 3.74)]), new T.MeshLambertMaterial({color: "#2f4f52"}), spots, "Lantern posts", true);
+    instanced(cyl(.21, .13, .44, 3.41), headMat, spots, "Lantern lamp heads");
+  }
   const pools = instanced(new T.CircleGeometry(4.7, 20).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({
     map: poolTexture, transparent: true, blending: T.AdditiveBlending, depthWrite: false, opacity: 0
   }), lamps.map(l => placed(l.x + Math.sin(l.yaw) * 1.35, .12, l.z + Math.cos(l.yaw) * 1.35, 0)), "City lamp pools (side streets)");
@@ -330,13 +295,13 @@ export function createCityLife({world, path, poolTexture, onMainRoad, spot, obst
     headLamps.material.color.set(m > .5 ? "#fff6dc" : "#d8d2c0");
     tailLamps.material.color.set(m > .5 ? "#ff3b30" : "#6e1a12");
   }
-  function step(dt, state, still, bodies = () => []) {
+  function step(dt, state, still, bodies = () => [], party = []) {
     const near = Math.hypot(state.x - CENTRE.x, state.z - CENTRE.z) < AWAKE;
     if (near !== awake) { awake = near; group.visible = near; }
     if (!awake) return;
     clock += dt;
     paintBulbs(clock);
-    updateCommuters(dt, state.mix, still);
+    folk.step(dt, { mix: state.mix, rain: state.rain, still, party });
     const others = bodies();
     for (const c of cars) {
       c.wait = Math.max(0, c.wait - dt);
@@ -367,6 +332,6 @@ export function createCityLife({world, path, poolTexture, onMainRoad, spot, obst
     }
     return null;
   }
-  return {step, hitTest, paint, mainStop, junctions: () => junctions.map(j => ({s: +j.s.toFixed(1), main: mainLight(j, clock), side: sideLight(j, clock)})), cars: () => cars.map(c => ({loop: c.loop, x: +c.x.toFixed(1), z: +c.z.toFixed(1), v: +c.v.toFixed(2)})),
+  return {folk, step, hitTest, paint, mainStop, junctions: () => junctions.map(j => ({s: +j.s.toFixed(1), main: mainLight(j, clock), side: sideLight(j, clock)})), cars: () => cars.map(c => ({loop: c.loop, x: +c.x.toFixed(1), z: +c.z.toFixed(1), v: +c.v.toFixed(2)})),
     lights: (t = clock) => ({ew: lightFor("ew", t), ns: lightFor("ns", t)}), counts: () => ({lamps: lamps.length, heads: heads.length, cars: cars.length})};
 }

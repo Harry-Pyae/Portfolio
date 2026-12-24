@@ -64,6 +64,24 @@ export const WORDS = {
   cat: "A cat by two bowls. Biscuit is trying very hard to sit still.",
   wish: "A shooting star. Make a wish.",
 
+  // The honesty stall at Orchard Farm.
+  stall: { buy: "Buy plums at the stall", got: ["Coins in the tin, plums in the bag.", "Pears this time. The tin rattles.", "A jar of honey. Somebody rounded up."] },
+
+  // Lamplight Loft, on Bridge Street.
+  loft: {
+    name: "Lamplight Loft",
+    window: "Sit at the river window", sofa: "Sink into the sofa", lie: "Lie down for a while",
+    tea: "Put the kettle on", teaReady: "Two mugs. One is chipped, both are good.",
+    fridge: "Open the fridge", fridgeShut: "Close the fridge", snacks: ["Half a lemon and a plan.", "Pip heard that from two rooms away.", "Smoked fish from the harbour. Not for dogs.", "Someone labelled the last yoghurt."],
+    cook: "Cook something", cooked: "Onions first. Everything good starts there.",
+    wardrobe: "Find another coat", coats: ["Mustard, for fog.", "Harbour green.", "Plum, with deep pockets.", "Sailcloth white. Brave, with dogs.", "Navy. It goes with the sea."],
+    wash: "Start the washing", washStop: "Stop the washing", washing: "Sand, mostly.",
+    bath: "Run a bath", bathOut: "Pull the plug", bathReady: "Hot, and full of foam in a minute.",
+    lights: ["Turn all the lamps up", "Turn the ceiling lamps off", "Back to evening light"], lightsNow: ["Evening light.", "Bright enough to find a sock.", "Just the small lamps."],
+    tellyOn: "Turn on the television", channel: "Next channel", tellyOff: "Off. The river is on instead.",
+    telly: { names: ["Harbour Weather", "The Biscuit Cup", "Noodles, Slowly", "The Last Boat In", "Log Fire", "Below the Pier"], lines: ["Light winds, then more light"] },
+  },
+
   // Fairfield: the Glasshouse, the lantern market and the fair.
   fairfield: {
     district: "Fairfield", glasshouse: "The Glasshouse", market: "Lantern Market", fair: "Fairfield Fair", wheel: "The Skerry Wheel",
@@ -77,6 +95,9 @@ export const WORDS = {
     cinema: "The Bedsheet", filmSeat: "Sit down for the film", pickFilm: "Pick a film",
     films: { tide: ["Low Tide", "One chip, two takers", "The gull has better reviews than the crab."], ferry: ["The Late Boat", "Night, sea, one light", "It gets there. It's that kind of film."], stick: ["Nobody Drops It", "Biscuit and Pip star", "Biscuit is certain that's him up there."] },
     ride: "Ride the Skerry Wheel", land: "Bring us down", lapDone: "All the way round. It goes again.", fairSeat: "Sit by the stage",
+    huts: ["Hot Chocolate", "Glass & Baubles", "Gingerbread", "Warm Knits", "Roast Nuts", "Candles"],
+    hutBuy: ["Buy two hot chocolates", "Pick out a bauble", "Buy a gingerbread sailor", "Try on a scarf", "Buy a cone of hot nuts"],
+    hutGot: ["Too hot to drink. Just right to hold.", "Blue glass, with a boat inside.", "The hat went first.", "Three metres long. Room for both.", "Pip got the one that fell. Biscuit got the next."],
     sweets: "Buy candy floss", sweetsGot: "Bigger than Biscuit. Lighter, too.", ponies: "Speed up the ponies", poniesOn: "Hold on!", sing: "Take the microphone", sang: "The back row clapped. So did Pip.",
     up: "Take the escalator up", down: "Take the escalator down", sofa: "Sink into the sofa", railSeat: "Sit above the hall", restSeat: "Rest a minute", eatSeat: "Sit down and eat", balcony: "Watch the square from here",
     arcades: ["HARBOR ARCADE", "ORCHARD ARCADE"], food: "THE TOP TABLE", desk: "Information", fresh: "IN THIS MORNING", mart: "SKERRY STORES", model: "FAIRFIELD, 1 : 200", ordered: "{x}: it's on the table by the rail.",

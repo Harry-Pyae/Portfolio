@@ -199,6 +199,9 @@ export function soundscape(ctx,camera,hornClock={next:0}) {
   let wasLit=false;
   return {voice,tick,voices,master,slots,rules,
     start(){active=true;},
+    // Thunder (near: 0 far off .. 1 overhead) and a firework's boom, seconds from now.
+    rumble(near){if(active)for(const [hz,v,d] of [[170,.34,0],[90,.5,.25]])note(null,"noise",1,1,2.2+1.6*(1-near),v*(.35+.65*near),d,hz,.05+.3*(1-near));},
+    boom(wait,v){if(active){note(null,"noise",1,1,.9,.3*v,wait,420,.012);note(null,"sine",96,38,.5,.2*v,wait,300,.01);}},
     door(out){
       if(!active)return;
       // Opening: the latch, then the hinge. Shutting: one low thud, on the frame it meets the car.

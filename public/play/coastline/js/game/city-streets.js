@@ -29,6 +29,12 @@ street("Harbour Mews", -348, 1495, -348, 1623, 5.6);
 street("Station Lane", -564, 1495, -564, 1623, 6);
 street("West Lane", -708, 1495, -708, 1623, 5.6);
 streets.find(s=>s.name==="Orchard Street").east=true;
+// What a street is for decides how it is built:
+//   main  asphalt, white lines, tall lamps over the lanes;
+//   home  setts from kerb to kerb, no lines, low lanterns, hedges and trees;
+//   old   the cobbled lanes behind the quay.
+for (const s of streets) s.kind = /^(Net|Ferry) Lane$/.test(s.name) ? "old" : /^(Sail Loft|Lantern Lane|East Steps|Harbour Mews|West Lane)$/.test(s.name) ? "home" : "main";
+const asphalt = (s) => s.kind === "main";
 // A street that ends at a lane stops flush with the lane's far kerb (it stood .7-.9 m proud, a nub
 // with no line), and where both end (an L) the outside of the bend is rounded too: OUTER_R keeps
 // the curve inside the two roads.
@@ -41,7 +47,7 @@ for (const h of streets.filter((s) => s.horizontal)) for (const v of streets.fil
     const sz = Math.abs(v.z0 - h.z0) < .01 ? 1 : Math.abs(v.z1 - h.z0) < .01 ? -1 : 0;   // the way the lane runs on, if it ends here too
     if (!sz) continue;
     const px = v.x0 - sx * v.r, pz = h.z0 - sz * h.r;
-    cuts.push({ px, pz, ix: px + sx * 2 * v.r, iz: pz + sz * 2 * h.r, ox: px + sx * OUTER_R, oz: pz + sz * OUTER_R, sx, sz });
+    cuts.push({ kind: h.kind === v.kind ? h.kind : "main", px, pz, ix: px + sx * 2 * v.r, iz: pz + sz * 2 * h.r, ox: px + sx * OUTER_R, oz: pz + sz * OUTER_R, sx, sz });
   }
 }
 // The paving outside an outer curve: in the corner's square, farther than OUTER_R from its centre.
@@ -125,14 +131,14 @@ export function roundCorners(path, buildings, bays) {
   const bay = (x, z) => { const m = path.nearest(x, z), q = path.sample(m.s), d = (x - q.x) * -q.tz + (z - q.z) * q.tx;
     return bays.some((b) => Math.sign(d) === b.side && m.s > b.start - 1 && m.s < b.end + 1 && Math.abs(d) > parking.inner - .2); };
   const blocked = (x, z) => lot(x, z) || bay(x, z);
-  const add = (...a) => { const f = fillet(...a); if (f) fans.push(f); };
-  for(const side of [-1,1])add(-637+side*3.15,1626.5,side,0,0,1,lot);
+  const add = (kind, ...a) => { const f = fillet(...a); if (f) fans.push(Object.assign(f, { kind })); };
+  for(const side of [-1,1])add("main",-637+side*3.15,1626.5,side,0,0,1,lot);
   // The outside of each L: the asphalt inside OUTER_R of the corner's centre (the road is inside this curve).
   for (const c of cuts) {
     const a0 = Math.atan2(0, -c.sx); let da = Math.atan2(-c.sz, 0) - a0;
     while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
     const arc = Array.from({ length: STEPS + 1 }, (_, i) => [c.ox + OUTER_R * Math.cos(a0 + da * i / STEPS), c.oz + OUTER_R * Math.sin(a0 + da * i / STEPS)]);
-    fans.push({ ...shaped([[c.ix, c.iz], [c.ix, c.oz], ...arc, [c.ox, c.iz]], OUTER_R, c.ox, c.oz, a0, da), outer: true });
+    fans.push({ ...shaped([[c.ix, c.iz], [c.ix, c.oz], ...arc, [c.ox, c.iz]], OUTER_R, c.ox, c.oz, a0, da), outer: true, kind: c.kind });
   }
   // Street meets street: the kerbs run along x and z.
   for (const h of streets.filter((s) => s.horizontal)) for (const v of streets.filter((s) => !s.horizontal)) {
@@ -140,7 +146,7 @@ export function roundCorners(path, buildings, bays) {
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
       if (sx > 0 ? !h.east && v.x0 >= h.x1 - .01 : v.x0 <= h.x0 + .01) continue;   // the cross street goes on that way
       if (sz > 0 ? h.z0 >= v.z1 - .01 : h.z0 <= v.z0 + .01) continue;   // and so does the lane
-      add(v.x0 + sx * v.r, h.z0 + sz * h.r, sx, 0, 0, sz, lot);
+      add(h.kind === v.kind ? h.kind : "main", v.x0 + sx * v.r, h.z0 + sz * h.r, sx, 0, 0, sz, lot);
     }
   }
   // A street crosses the through road at a slant: its kerb and the road's edge.
@@ -167,6 +173,8 @@ export function onCityStreet(x, z, margin = 0) {
   return streets.some(s => gap(s, x, z) <= margin) && (margin > 0 || !inCut(x, z));
 }
 
+// How far (x, z) is from the nearest street's kerb; inside is negative.
+export const streetGap = (x, z) => { let d = 1e9; for (const s of streets) { const a = Math.max(s.left - x, x - s.right), b = Math.max(s.top - z, z - s.bottom); d = Math.min(d, a > 0 && b > 0 ? Math.hypot(a, b) : Math.max(a, b)); } return d; };
 export const parking = { stall: 6, inner: 3.85, outer: 6.45, walk: 1.1 };
 export function onParkingBay(bays, s, d) {
   const offset = Math.abs(d);
@@ -331,6 +339,7 @@ function streetAtlas() {
 // where streets meet; the higher asphalt cuts through it in both directions.
 export function buildCityStreets(add, mats, path, obstacle, buildings, parkingBays, spot) {
   const quadBatch = () => ({ pos: [], ix: [], uv: [] });
+  const setts = { home: quadBatch(), old: quadBatch() }, brick = quadBatch(), tar = (k) => setts[k] || surface;
   const surface = quadBatch(), walk = quadBatch(), paint = quadBatch(), kerb = quadBatch(), boards = quadBatch(), posts = quadBatch();
   function quad(batch, a, b, c, d) {
     const base = batch.pos.length / 3;
@@ -358,10 +367,16 @@ export function buildCityStreets(add, mats, path, obstacle, buildings, parkingBa
   }
   for (const s of streets) {
     paving(walk, s.left-2.1, s.top-2.1, s.right+2.1, s.bottom+2.1, .068);
-    for (const [x0, z0, x1, z1] of minus([s.left, s.top, s.right, s.bottom], cuts.map(square))) paving(surface, x0, z0, x1, z1, .078);
+    for (const [x0, z0, x1, z1] of minus([s.left, s.top, s.right, s.bottom], cuts.map(square).concat(asphalt(s) ? [] : streets.filter(asphalt).map((m) => [m.left, m.top, m.right, m.bottom])))) paving(tar(s.kind), x0, z0, x1, z1, asphalt(s) ? .078 : .0745);
+    // A brick band across the mouth of a homes' street: slow down, people live here.
+    if (!asphalt(s)) for (const m of streets.filter((q) => asphalt(q) && q.horizontal !== s.horizontal)) for (const way of [-1, 1]) {
+      if (s.horizontal) { const x = way < 0 ? m.left - 9.6 : m.right + 9.6; if (x > s.x0 + 4 && x < s.x1 - 4 && s.z0 > m.top && s.z0 < m.bottom) paving(brick, x - 1.3, s.top + .02, x + 1.3, s.bottom - .02, .09); }
+      else { const z = way < 0 ? m.top - 9.6 : m.bottom + 9.6; if (z > s.z0 + 4 && z < s.z1 - 4 && s.x0 > m.left && s.x0 < m.right) paving(brick, s.left + .02, z - 1.3, s.right - .02, z + 1.3, .09); }
+    }
   }
   // The rounded corners: a fan from the corner to the arc, facing up.
-  for (const { poly, tris } of fans) for (const [i, j, k] of tris) {
+  for (const { poly, tris, kind } of fans) for (const [i, j, k] of tris) {
+    const surface = tar(kind);
     const base = surface.pos.length / 3, [c, a, b] = [poly[i], poly[j], poly[k]];
     surface.pos.push(c[0], .078, c[1], a[0], .078, a[1], b[0], .078, b[1]);
     const up = (a[0] - c[0]) * (b[1] - c[1]) - (a[1] - c[1]) * (b[0] - c[0]) < 0;   // counter-clockwise seen from above
@@ -399,16 +414,16 @@ export function buildCityStreets(add, mats, path, obstacle, buildings, parkingBa
       a = snap(a); b = snap(b);
       if (b - a < .3) return;
       const [x0, z0] = at(a, s.r - .35), [x1, z1] = at(b, s.r - .2);
-      paving(paint, Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1), .101);
+      if (asphalt(s)) paving(paint, Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1), .101);
       const [k0, l0] = at(a, s.r), [k1, l1] = at(b, s.r + .2);
       kerbstone(Math.min(k0, k1), Math.min(l0, l1), Math.max(k0, k1), Math.max(l0, l1));
     }
   }
-  for (const { R, ox, oz, a0, da, outer } of fans) for (let i = 0; i < STEPS; i++) {
+  for (const { R, ox, oz, a0, da, outer, kind } of fans) for (let i = 0; i < STEPS; i++) {
     const p = (r, k) => { const a = a0 + da * k / STEPS; return [ox + r * Math.cos(a), .101, oz + r * Math.sin(a)]; };
     const [r0, r1] = outer ? [R - .35, R - .2] : [R + .2, R + .35];   // on the road's side of the curve
     const quadUp = [p(r0, i), p(r1, i), p(r1, i + 1), p(r0, i + 1)];
-    quad(paint, ...(da > 0 ? quadUp.reverse() : quadUp));
+    if (!setts[kind]) quad(paint, ...(da > 0 ? quadUp.reverse() : quadUp));
     const up = (q, y) => [q[0], y, q[2]], k0 = outer ? R : R - .2, k1 = outer ? R + .2 : R;
     const top = [p(k0, i), p(k1, i), p(k1, i + 1), p(k0, i + 1)].map((q) => up(q, KERB));
     quad(kerb, ...(da > 0 ? top.reverse() : top));
@@ -501,7 +516,7 @@ export function buildCityStreets(add, mats, path, obstacle, buildings, parkingBa
     const mainX = path.sample(cityStation(path,s.z0)).x;
     for (let x=s.x0+11, n=0; x<s.x1-8; x+=12,n++) {
       if (Math.abs(x-mainX)<19 || streets.some(st => !st.horizontal && gap(st,x,s.z0)<5)) continue;
-      paving(paint,x-1.5,s.z0-.065,x+1.5,s.z0+.065,.104);
+      if (asphalt(s)) paving(paint,x-1.5,s.z0-.065,x+1.5,s.z0+.065,.104);
       if (n % 3 === 0) {
         const z = s.z0 + (n % 2 ? 1 : -1)*(s.r-.38);
         paving(boards,x-.57,z-.25,x+.57,z+.25,.102); uv(art.drain);
@@ -520,6 +535,10 @@ export function buildCityStreets(add, mats, path, obstacle, buildings, parkingBa
   for (let i=0;i<walk.pos.length;i+=3) walk.uv.push(walk.pos[i],walk.pos[i+2]);
   const slabs = pictured(new T.MeshLambertMaterial(),new URL("./ground/city-slabs.webp",import.meta.url).href,2.4), granite = new T.MeshLambertMaterial();
   finish(walk,slabs,"City sidewalks");
+  const metres = (b) => { for (let i=0;i<b.pos.length;i+=3) b.uv.push(b.pos[i],b.pos[i+2]); return b; };
+  const ground = (name, size) => pictured(new T.MeshLambertMaterial(),new URL(`./ground/${name}.webp`,import.meta.url).href,size);
+  const homes = ground("setts",2.6), cobble = ground("cobbles",2.8), bricks = ground("setts",1.3);
+  finish(metres(setts.home),homes,"Homes' streets"); finish(metres(setts.old),cobble,"Cobbled lanes"); finish(metres(brick),bricks,"Brick bands");
   finish(kerb,granite,"City kerbs");
   // The windows' light on the pavement: a soft warm patch before each shop, only after dark.
   const pool = {pos:[],col:[],ix:[]};
@@ -545,9 +564,9 @@ export function buildCityStreets(add, mats, path, obstacle, buildings, parkingBa
       totalEmissiveRadiance += diffuseColor.rgb*vec3(1.,.8,.52)*lit*step(${(1-511.5/576).toFixed(4)},vMapUv.y)*step(vMapUv.y,${(1-384/576).toFixed(4)});`);
   };
   finish(boards,signs,"Street signs and details");
-  const night = new T.Color("#414e65"), stone = new T.Color("#5d6880");
+  const night = new T.Color("#414e65"), stone = new T.Color("#5d6880"), dim = new T.Color("#2b3a48");
   return { paint(m) {
     lit.value = T.MathUtils.smoothstep(m,.1,.8); pools.visible = lit.value > .01; pools.material.opacity = lit.value;
-    slabs.color.set("#dccbb8").lerp(night,m); granite.color.set("#b9b4ab").lerp(stone,m);
+    slabs.color.set("#dccbb8").lerp(night,m); homes.color.set("#b9a88f").lerp(dim,m); cobble.color.set("#8f9a9c").lerp(dim,m); bricks.color.set("#b5654a").lerp(dim,m*.8); granite.color.set("#b9b4ab").lerp(stone,m);
   } };
 }

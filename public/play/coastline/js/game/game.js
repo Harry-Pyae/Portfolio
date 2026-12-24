@@ -22,13 +22,16 @@ import { createCameraClear } from "./camera-clear.js";
 import { createGlow } from "./glow.js";
 import { createFairfield, DX as FAIR_X, DZ as FAIR_Z } from "./fairfield.js";
 import { createVisit } from "./fairfield-visit.js";
+import { createLoft } from "./loft.js";
+import { laneSide } from "./lane-side.js";
 import { createParking } from "./fairfield-parking.js";
 import { carDoors } from "./car-doors.js";
 import { createOverlook, overlookBay, overlookStation, overlookGround, overlookClear, SUNSET_YAW } from "./overlook.js";
 import { returnRoads } from "./return-road.js";
 import { createWater, flowOf } from "./water.js";
 import { createCityLife } from "./city-life.js";
-import { buildCityStreets, cityEdgeRanges, cityStation, onCityStreet, onParkingBay, parking, roundCorners } from "./city-streets.js";
+import { buildCityStreets, cityEdgeRanges, cityStation, onCityStreet, onParkingBay, parking, roundCorners, CITY_STREETS, streetGap } from "./city-streets.js";
+import { footpaths } from "./footpaths.js";
 import { tunnelLining, refugeWidth } from "./tunnel.js";
 import { tunnelEquipment } from "./tunnel-equipment.js";
 import { poseDog } from "./dog-pose.js";
@@ -46,6 +49,11 @@ import { createHarbour, onRow, clearOfRow } from "./harbour.js";
 import { createWalks, townWalk } from "./walks.js";
 import { coastalWeather, weatherOptions } from "./coastal-weather.js";
 import { townStops, outsidePlazas } from "./town-stops.js";
+import { createStorm } from "./storm.js";
+import { createStarlings } from "./starlings.js";
+import { createKites } from "./kites.js";
+import { createFireworks } from "./fireworks.js";
+import { createGoats } from "./goats.js";
 // The harbour is drawn in plan coordinates mirrored onto this map (x -> -x).
 const onQuay = (x, z, m = 0) => onRow(-x, z, m);
 
@@ -105,6 +113,8 @@ function sunAt(p, out) {
   return out.set(-sx * c - sz * .5 * s, .85 * s, -sz * c + sx * .5 * s).normalize();
 }
 
+// Along the ledges of the headland, over the Coast Road (x, z).
+const GOAT_LEDGES = [[-357, 1044], [-357, 1040], [-358, 1036], [-358, 1032], [-357, 1028], [-358, 1024], [-360, 1022], [-362, 1025], [-362, 1029], [-361, 1033], [-360, 1037], [-359, 1042]];
 export async function mount(dialog, progress = () => {}, inspect = false) {
   const $ = (id) => dialog.querySelector("#" + id);
   const stage = $("driveStage");
@@ -875,6 +885,7 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
     for (const edge of [s-4.5,s+4.5]) add(ribbon(loop,edge,edge+.14,4,7,.11),mats.mark);
     add(ribbon(loop,s-4.5,s+4.64,6.93,7.07,.11),mats.mark);
   }
+  let lane = null, plums = 0;
   // Trees, farms and the verges: off the roads, out of the water, not in
   // the hill.
   {
@@ -910,6 +921,9 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
       windBlades = mill && mill.getObjectByName("WindmillBlades");
       facing("House", 865, 42, 14, 5.6); facing("House", 924, 51, 14, 5.6);
       boardwalk?.farms();
+      const farm = walks?.stops?.find((p) => p.id === "farm");
+      lane = laneSide({ world, road: meadow, river, water: mats.river, clear, taken, obstacle, at, farm });
+      farm?.actions.push({ x: lane.stall.x, z: lane.stall.z, r: 1.5, label: () => WORDS.stall.buy, run: () => WORDS.stall.got[plums++ % WORDS.stall.got.length] });
       facing("Bench", 205, 10.5, 3, 1);
       facing("Bench", 645, -10.5, 3, 1);
       taken.push([overlook.root.position.x, overlook.root.position.z, 12]);
@@ -1915,7 +1929,7 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
   const cityRoad = [];
   for (let s = sCity - 60; s <= meadow.length; s += 2) { const p = meadow.sample(s); cityRoad.push(p.x, p.z); }
   const onMainRoad = (x, z, r) => { for (let i = 0; i < cityRoad.length; i += 2) if ((cityRoad[i] - x) ** 2 + (cityRoad[i + 1] - z) ** 2 < r * r) return true; return false; };
-  const cityLife = createCityLife({world, path: meadow, poolTexture, onMainRoad, spot, obstacle, blocks: cityBoxes});
+  const cityLife = createCityLife({world, path: meadow, poolTexture, onMainRoad, spot, obstacle, blocks: cityBoxes, low: tier === 0});
   // A stop line across each lane at the bridge road's lights, where mainStop holds the cars.
   add(merge(cityLife.junctions().flatMap((j) => [1, -1].map((dir) => ribbon(meadow, j.s - dir * 8.8 - .2, j.s - dir * 8.8 + .2, dir > 0 ? .15 : -3.45, dir > 0 ? 3.45 : -.15, .11, .2)))), mats.mark);
   /* ---- Fairfield: the Glasshouse, the market and the fair ---- */
@@ -1930,7 +1944,23 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
     fairfield.step(0, true, 0, 985, 1447);   // everything in its place before the first frame
     for (const p of visit.places) { p.bay = fairfield.parking.bay(p.id); p.landing = WORDS.fairfield.land; }
   }
-  const townPlaces = [...(plazas?.places || []), ...(visit?.places || [])];
+  // Things to look up at: over the river, the headland, the shore and the fair.
+  const storm = createStorm({ scene, low: tier === 0, thunder: (near) => mixer?.rumble(near) });
+  const starlings = createStarlings({ world, over: [-545, 1396], home: new T.Vector3(-469, -.5, 1398), count: tier === 0 ? 60 : 130 });
+  const goats = createGoats({ world, height: hillAt, ledges: GOAT_LEDGES, shadows: tier > 0, voice: (...a) => voice(...a) });
+  const shore = !!fairfield, kites = shore && createKites({ world, posts: [[-962, 1431], [-918, 1446]], obstacle });
+  const fireworks = shore && createFireworks({ world, barge: [-990, 1640], from: [-936, 1377], dot, low: tier === 0, bang: (wait, v) => mixer?.boom(wait, v) });
+  // The loft over the river, on Bridge Street. The sun (by night the moon) comes in at its windows.
+  const loft = kit && createLoft({ world, overlook, at: { x: -583, z: 1480.5 }, bay: { x: -583, z: 1490.1, yaw: Math.PI / 2 }, solid: buildingObstacle, words: WORDS.loft, low: tier === 0,
+    sun: () => (state.mix < .5 ? sunNow : moonNow), recoat: () => overlook.recoat() });
+  const townPlaces = [...(plazas?.places || []), ...(visit?.places || []), ...(loft ? [loft.stop] : [])];
+  // Lawns, footpaths and front doors, so that every building is on the way somewhere.
+  const taken = (x, z, r) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of OB.get(cell(x + i * CELL, z + j * CELL)) || []) if (!o.box && Math.hypot(o.x - x, o.z - z) < o.r + r) return true; return false; };
+  const townPosts = [...new Set([...OB.values()].flat())].filter((o) => !o.box && o.r > .1 && R.terrain.city.some((p) => inPoly(p, o.x, o.z)));
+  const doorways = footpaths({ world, polys: R.terrain.city, buildings: cityBoxes, streets: CITY_STREETS, streetGap, road: cityRoad, edgeGap: roadGap, wet, grass: mats.ground, instances, at, obstacle, poolTexture, taken,
+    paved: (x, z, m) => onQuay(x, z, m), lanes: [[-637, 1623, -637, 1660, 4]],
+    keepOut: [[-593.2, -572.8, 1473.2, 1493], [-688, -630, 1641, 1700], [-497, -443, 1238, 1264], [-626, -598, 1555, 1569]],
+    circles: [...townPosts.map((o) => [o.x, o.z, o.r, o.r < 6]), ...parkingBays.flatMap((b) => [0, .5, 1].map((k) => { const p = meadow.point(b.start + (b.end - b.start) * k, b.side * 5.2); return [p.x, p.z, 1.2]; }))] });
   // Submit repeated parts together per bank. Keep each car's own rear
   // lamps and collision pivot so its lights and bump response stay local.
   function batchParked(cars) {
@@ -2146,17 +2176,24 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
     plazas?.step(dt,state,reduced(),dialog.dataset.season==="3",tier);
     fairfield?.step(dt, reduced(), fairT += dt, camera.position.x - FAIR_X, camera.position.z - FAIR_Z);
     visit?.step(dt);
+    loft?.step(dt, reduced(), fairT, state.x, state.z);
     if (ordering && overlook.actionLabel() !== ordering.label) closeOrder();   // they walked away from the counter
     harbour?.frame(dt, { clock: state.clock, tier, mix: state.mix, car: { x: state.x, z: state.z, v: state.v }, still: reduced(),
       party:overlook?.place?.id==="harbour" ? overlook.feet() : null });
     if (!reduced()) for (const cl of clouds) { cl.position.x -= dt * (2.4+weather.wind*4); if (cl.position.x < -2600) cl.position.x = 200; }
     // Sitting on the terrace bench by day, time runs on to the golden hour.
-    const lapse = overlook?.watching && state.clock > .02 && state.clock < .47 ? 24 : 1;
+    // Asleep in the loft, the hours go by faster still.
+    const lapse = loft?.lying ? 40 : overlook?.watching && state.clock > .02 && state.clock < .47 ? 24 : 1;
     if (state.cycle) state.clock = (state.clock + dt * lapse / DAY_LENGTH) % 1;
     state.mixTarget = nightAt(state.clock);
     state.mix += (state.mixTarget - state.mix) * ease(dt, .35);
     stepWobbles(dt);
-    cityLife.step(dt, state, reduced(), bodies);
+    const onFoot = overlook?.mode ? overlook.feet() || [] : [];
+    cityLife.step(dt, state, reduced(), bodies, onFoot);
+    const dry = weather.rain < .1 && weather.kind !== "mist";
+    starlings.step(dt, state.clock, dry && weather.wind < .7, reduced()); goats.step(dt, car.group.position, camera.position, reduced());
+    kites?.step(dt, { clock: state.clock, rain: weather.rain, wind: weather.wind, x: camera.position.x, z: camera.position.z, still: reduced() });
+    fireworks?.step(dt, state.clock, camera, dry, reduced());
     // The star: on the coast road, at night, once a drive.
     if (star.t < 0 && state.mix > .5 && state.placeKey === "placeCoast" && !state.toasts.has("wish") && say("wish", "")) { star.t = 0; star.fresh = true; }
     if (star.t >= 0 && star.t < 1) { star.t = Math.min(1, star.t + dt / .6); if (star.t >= 1) moment("wish", say("wish", "")); }
@@ -3043,6 +3080,7 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
       const p = ducks[2].mesh.position;
       if (Math.hypot(p.x - state.x, p.z - state.z) < 45) { duckRate = 1.6; line = "honkDucks"; }
     }
+    goats.honk(car.group.position);
     if (cat.visible && Math.hypot(catSpot.x - state.x, catSpot.z - state.z) < 7) line = "honkCat";
     if (line) { stats.reactions++; toast(line, say(line, HONK[line]), true); }
     // At night, honking at nothing: words.js honkNight, once a drive
@@ -3165,7 +3203,7 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
     .filter(([, value]) => typeof value === "string")
     .map(([key, day]) => [key, [new T.Color(day), new T.Color(PALETTES.night[key])]]));
   const paint = new T.Color();
-  let paintedMix = -1, paintedWarm = -1, lightLow = 1, lightsOn = 1;
+  let wasIndoors = false, paintedMix = -1, paintedWarm = -1, lightLow = 1, lightsOn = 1;
   const sunGoal = new T.Vector3(), sunNow = sunAt(DAY_START, new T.Vector3()), moonNow = new T.Vector3();
   const goldTop = new T.Color("#626e99"), goldHaze = new T.Color("#ffc190"), goldSun = new T.Color("#ffac5e"),
     goldSky = new T.Color("#ffe9d3"), goldGround = new T.Color("#ac997e");
@@ -3223,7 +3261,7 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
     const lightDir = state.mix < .5 ? sunNow : moonNow.copy(sunNow).negate();
     sun.position.set(p.x + lightDir.x * 160, altitude + Math.max(12, lightDir.y * 160), p.z + lightDir.z * 160); sun.target.position.set(p.x, altitude, p.z);
     // On foot in Fairfield the shade goes with the walkers: the car may be a car park away.
-    if (visit?.place) { const f = overlook.focus; sun.position.add(sunShift.set(f.x - p.x, f.y - altitude, f.z - p.z)); sun.target.position.copy(f); }
+    if (visit?.place || loft?.inside()) { const f = overlook.focus; sun.position.add(sunShift.set(f.x - p.x, f.y - altitude, f.z - p.z)); sun.target.position.copy(f); }
     lightLow = clamp(lightDir.y * 5, 0, 1);
     // The moon rides lower than the sun did, so from the terrace it hangs over the city and the sea.
     MOON.copy(sunNow).negate(); MOON.y = Math.abs(MOON.y) * .45; MOON.setLength(2000);
@@ -3277,9 +3315,9 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
     if (overlook?.mode) {
       camPos.copy(overlook.eye);
       camLook.copy(overlook.focus);
-      if (!clearView && (overlook.place?.id==="town" || overlook.place?.bay)) keepCameraInStreet(camLook);
+      if (!clearView && (overlook.place?.id==="town" || overlook.place?.bay) && !overlook.place?.ownCamera) keepCameraInStreet(camLook);
     }
-    if (clearView && (overlook?.mode ? !fairfield?.fair.riding && !fairfield?.fair.cinema.watching : state.cam === "chase" && tubeK < .001)) keepClear(cut ? 0 : dt, plane(p.x,p.z));
+    if (clearView && !overlook?.place?.ownCamera && (overlook?.mode ? !fairfield?.fair.riding && !fairfield?.fair.cinema.watching : state.cam === "chase" && tubeK < .001)) keepClear(cut ? 0 : dt, plane(p.x,p.z));
     camReady = true;
     camera.position.copy(camPos);
     const fov = 62 + (state.cam === "chase" && !overlook?.mode ? Math.round(WIDEN * camFast * camFast * 4) / 4 : 0);
@@ -3302,6 +3340,7 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
     const hideParticles = reduced() || state.inTunnel || !!overlook?.place?.indoors;
     pass.terrace.atmosphere(camera,hideParticles,weather.snow,shelter);
     weather.draw(camera,tier,hideParticles,state.mix,shelter);
+    storm.step(dt, weather, { still: reduced(), path: state.path, s: state.s, x: p.x, y: altitude, z: p.z, yaw, camera, sun: sunNow, night: state.mix, driving: !overlook?.mode, roofed: (road, s) => road === meadow && s > sT0 - 2 && s < sT1 + 2 });
     duneGrass(camera.position.x,camera.position.z,tier,reduced());
     // The title's lens shift: the picture slides into the space the title leaves free, and eases back when a drive starts.
     lens.x += (lens.tx - lens.x) * (reduced() || !dt ? 1 : ease(dt, .2));
@@ -3349,9 +3388,13 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
     sun.intensity *= weather.shade;
     scene.fog.near=TIERS[tier].near*weather.visibility;
     scene.fog.far=TIERS[tier].far*weather.visibility;
+    hemi.intensity *= 1 + 1.5 * storm.flash;
+    const indoors = !!loft?.inside();
+    if (indoors !== wasIndoors) { wasIndoors = indoors; paintedMix = -1; }
+    if (indoors) hemi.intensity = 1.9 * m * loft.rooms.cosy() + 1.75 * (1 - m);   // its lamps, not the moon
     facade.light(m,reduced()?0:Math.floor(state.clock*211));
-    if (m === paintedMix && warm === paintedWarm && weatherKey===weather.paintKey) return;
-    weatherKey=weather.paintKey;
+    if (m === paintedMix && warm === paintedWarm && weatherKey===weather.paintKey + storm.flash) return;
+    weatherKey=weather.paintKey + storm.flash;
     paintedMix = m; paintedWarm = warm;
     const c = (k) => paint.lerpColors(endpoints[k][0], endpoints[k][1], m);
     for (const k of paintKeys) mats[k].color.copy(c(k));
@@ -3368,6 +3411,7 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
     sky.material.uniforms.haze.value = 1 - m;
     scene.fog.color.copy(c("fog"));
     hemi.color.copy(c("hemiSky")); hemi.groundColor.copy(c("hemiGround"));
+    if (indoors) { hemi.color.lerp(paint.set("#ffe2bd"), m); hemi.groundColor.lerp(paint.set("#9a7457"), m); }
     sun.color.set(m > .5 ? "#9fb4dc" : "#ffe7c2");
     if (warm > 0) {
       // The golden hour: a peach horizon under a violet top, warm light.
@@ -3376,12 +3420,13 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
       scene.fog.color.lerp(goldHaze, k * .85);
       sun.color.lerp(goldSun, k); hemi.color.lerp(goldSky, k); hemi.groundColor.lerp(goldGround, k);
     } else sky.material.uniforms.sunset.value = 0;
-    weather.lighting(sky.material.uniforms,scene.fog,mats.road);
+    weather.lighting(sky.material.uniforms,scene.fog,mats.road,storm.flash);
+    storm.paint(m, scene.fog.color, lampMat.color); kites?.paint(m);
     lampMat.color.copy(c("lamp"));
     strings?.paint(m);
     cloudMat.color.copy(c("cloud"));
     litMat.color.copy(c("city"));
-    cityLife.paint(m); shopfronts.paint(m); fairfield?.paint(m);
+    cityLife.paint(m); shopfronts.paint(m); doorways.paint(m); fairfield?.paint(m); loft?.paint(m);
     paintLand(m);
     starMat.opacity = clamp((m - .35) / .65, 0, 1); moon.material.opacity = m;
     car.lights(m, lightsOn);
@@ -3484,6 +3529,7 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
     if (harbour?.bayAt(state.x,state.z,state.yaw)) return harbour;
     const plaza=plazas?.at(state.x,state.z,state.yaw);
     if (plaza) return plaza;
+    if (loft?.at(state.x,state.z,state.yaw)) return loft.stop;
     const spaceOf=fairfield?.parking.at(state.x,state.z,state.yaw);
     if (spaceOf) return visit.places.find(p=>p.id===spaceOf);
     if (state.path!==meadow || Math.abs(Math.abs(state.d)-stallCentre)>.65) return null;
@@ -3933,6 +3979,8 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
     pass.season(i);
     for(const b of seasonControls)b.setAttribute("aria-pressed",String(Number(b.dataset.season)===i));
     dialog.dataset.season=String(i);
+    if(fairfield)fairfield.fair.winter.open=i===3;
+    lane?.season(i);
     for(const mesh of leafy)mesh.visible=i!==3;
     for(const mesh of winterAsh)mesh.visible=i===3;
 
@@ -4240,7 +4288,7 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
     dogYaw: () => car.neckYaw?.() ?? null,
     island: () => ({length:ridge.length, summit:pass.summit, gorge:pass.gorge,west:pass.west,
       altitude:state.path===ridge?ridge.elevation(state.s):0, ...pass.terrace.info()}),
-    outing: () => overlook?.snapshot(),
+    outing: () => overlook?.snapshot(), walker: () => overlook?.gaze,   // the live one: set x and z to stand somewhere
     walkPath: () => overlook?.place?.line?.map(({x,z})=>({x,z})),
     stops: () => ({
       road:parkingBays.map(b=>({id:b.stop?.id ?? "lookout",s:b.free==null?(b.start+b.end)/2:b.start+(b.free+.5)*parking.stall,d:b.side*stallCentre})),
@@ -4249,6 +4297,10 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
       harbour:harbour?.bays,plazas:townPlaces.map(p=>({id:p.id,...p.bay}))
     }),
     livestock: fields.snapshot,
+    hill: (x, z) => +hillAt(x, z).toFixed(2), sights: () => ({ storm: storm.state(), starlings: starlings.state(), kites: kites?.state(), fireworks: fireworks?.state(), goats: goats.state(), folk: cityLife.folk.beats.length }),
+    lane: () => lane && { oaks: lane.oaks, stones: lane.stones },
+    loft: () => loft && { ...loft.rooms.checks, inside: loft.inside(), lying: loft.lying, telly: loft.rooms.telly.channel },
+    footpaths: () => ({ ...doorways.count, lost: doorways.lost }),
     fairfield: () => fairfield && { level: fairfield.glasshouse.level, escalator: fairfield.glasshouse.riding, wheel: fairfield.fair.rode, plots: fairfield.glasshouse.plots.map(({ kind, name, x, z, yaw, y, level }) => ({ kind, name, x: x + FAIR_X, z: z + FAIR_Z, yaw, y, level })),
       seats: overlook.place?.seats?.map(({ x, z, label }) => ({ x, z, label })), actions: overlook.place?.actions?.map((a) => ({ x: a.x, z: a.z, label: a.label() })), ordering: !!ordering },
     weather: weather.state,
@@ -4267,6 +4319,8 @@ export async function mount(dialog, progress = () => {}, inspect = false) {
     cat: () => ({ visible: cat.visible, eyes: cat.userData.eyes.visible, path: loop.name, s: sCat, d: catOffset }),
     beam: () => life.beam && { opacity: +life.beam.material.opacity.toFixed(3) },
     quality: (n) => { if (n !== undefined) { applyTier(n); fit(); } return { tier, far: scene.fog.far, dpr: renderer.getPixelRatio(), shadows: sun.castShadow }; },
+    // The world from anywhere, while paused: [x, y, z] to look from and to look at.
+    shot: (from, to, fov = 55) => { camera.fov = fov; camera.updateProjectionMatrix(); camera.position.set(...from); camera.lookAt(...to); sky.position.copy(camera.position); stars.position.copy(camera.position); sun.position.set(...to).add(SUN); sun.target.position.set(...to); sun.target.updateMatrixWorld(); present(); return renderer.info.render.calls; },
     // A paused game can be checked at exactly 60 Hz without depending on GPU speed.
     advance: (frames) => {
       if (!state.paused || !state.started || state.running) return false;

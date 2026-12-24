@@ -31,6 +31,7 @@ const smooth = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); ret
 const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const dogLabels = {sniff: "Sniffing", paw: "Giving paw", sit: "Sitting", bow: "Play bow", lie: "Lying down", woof: "Woof!", fetch:"Fetching"};
 // Two figures from the kit: "Player" (the driver) and "Buddy" (the passenger).
+const COATS = ["#d9a441", "#2f6f73", "#7a4a63", "#e8e0cf", "#3a4f7a"]; let coat = 0;
 const DRIVER = "Player", PASSENGER = "Buddy";
 
 function nearTrail(x, z, ox = 0, oz = 0) {
@@ -122,7 +123,7 @@ function companion(name, kitPart, joint, mesh, box, limb) {
     spine.rotation.set(lean.x, 0, lean.z);
     if (head) head.rotation.set(headBase.x + look.x, headBase.y + look.y, headBase.z + look.z);
   }
-  return {root, legsPose, upper, head, hand: arms[1].elbow, name, act: "idle", actT: 0, actDur: 2, gaze: 0, yaw: 0};
+  return {root, legsPose, upper, legs, arms, cloth: materials, head, hand: arms[1].elbow, name, act: "idle", actT: 0, actDur: 2, gaze: 0, yaw: 0};
 }
 
 // A gesture is a target for both arms ([forward, outward, elbow] each, the
@@ -863,7 +864,7 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0,
     tail.rotation.x += ((cue === "trot" ? .75 : sniffing ? .55 : lying ? .2 : .42) - tail.rotation.x) * dogBlend;
     woof.visible = woofing && !still && Math.sin(t * 9) > -.2;
     if (woof.visible) woof.position.set(d.x, dog.position.y + .78, d.z);
-    leash.visible = mode === "walk" && !v.throwing && dog.visible;
+    leash.visible = mode === "walk" && !v.throwing && dog.visible && !place?.leadOff;
     if (leash.visible) {
       hand.set(0, -.3, 0); driver.hand.localToWorld(hand); party.worldToLocal(hand);
       collar.copy(dog.position); collar.y += .22 * 1.05 - d.low;
@@ -913,7 +914,9 @@ export function createOverlook(world, path, kitPart, obstacle, ground = () => 0,
     // Ask one of the party (0 the passenger, 1 the player) for a gesture, and find a hand on the map.
     perform(i, act, seconds) { if (mode) Object.assign(people[i], { act, actT: 0, actDur: seconds, glance: 0 }); },
     hand: (i, out) => people[i].hand.localToWorld(out.set(0, -.3, 0)),
-    party,
+    party, get people() { return people || []; },
+    // Another coat from the wardrobe. The car draws the same person with the same cloth.
+    recoat() { people?.[1].cloth.TopPlayer?.color.set(COATS[coat++ % COATS.length]); },
     feet: () => mode && place ? people.map(p => p.root.position) : null,
     get mode() { return mode; }, get seated() { return !!visit?.resting; },
     get pipLabel(){return visit?.pip.timer>0 ? dogLabels[visit.pip.ask] : "Pip";},

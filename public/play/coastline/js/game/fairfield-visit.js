@@ -38,7 +38,8 @@ export function createVisit(overlook, DX, DZ) {
       leave() { p.leave?.(); if (dish) eat(dish, -1); dish = null; },
       ownWalls: (x, z) => !!p.ownWalls?.(x - DX, z - DZ),   // it keeps its own walls there
       canReturn: () => !p.up?.() && !p.busy,
-      get aloft() { return !!p.aloft; }, lower: () => p.lower?.(), get indoors() { return !!p.indoors; }
+      get aloft() { return !!p.aloft; }, lower: () => p.lower?.(), get indoors() { return !!p.indoors; },
+      ownCamera: !!p.ownCamera, leadOff: !!p.leadOff
     };
     owner.set(stop, p); places.push(stop);
     return p;
