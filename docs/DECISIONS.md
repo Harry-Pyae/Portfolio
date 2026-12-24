@@ -13,6 +13,7 @@ Check here before proposing something; don’t re-propose what was rejected.
 
 One line each, dated.
 
+- 2026-12-24: Coastline takes the places, streets, animals and weather of the owner's other driving game, never its texts or pages, and keeps its own names, words and palette (owner). Not taken: the other car's handling and paint options, and its ridge kite field (Cloud Post and the kites cover it).
 - 2026-12-23: Project cards: the picture replaces the symbol, descriptions are never cut short, and In development and Where it began use the same picture cards (owner: make the cards look better).
 - 2026-12-23: The availability line has no underline and never leaves one word alone on a line (owner's phone screenshot).
 - 2026-12-23: The hero photo is 148 px on short laptop windows (it had been cut to 88); the tour link sits beside it so the buttons still fit (owner: photo too small).
