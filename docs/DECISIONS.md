@@ -46,3 +46,4 @@ One line each, dated.
 - 2026-12-24: Projects showcase: no links to full case studies (owner). Moving between projects takes about a second: halved first, then 0.4 s given back (owner).
 - 2026-12-24: The Gilded Delve joins Recent projects and replaces Chat to Ledger as the fourth live project, in the hero spiral and in the profile README's pins (owner; the pins are my reading). Chat to Ledger keeps its page on the site without a live link.
 - 2026-12-24: The Gilded Delve: online play is off by default and says "Not Available Right Now" (owner).
+- 2026-12-25: Project cards keep their pictures (not icons only), as close crops with the mostly white ones dimmed until hover (owner).
