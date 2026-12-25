@@ -6,7 +6,7 @@ defineProps({
   idPrefix: { type: String, required: true }, // keeps description ids unique when a project appears twice
   port: { type: String, default: 'none' }, // side of the branch connection point: 'left' | 'right' | 'none'
   lit: { type: Boolean, default: false }, // highlighted from outside (carousel hover / keyboard focus)
-  cover: { type: Boolean, default: false }, // the project's screenshot across the top (public/projects/<id>/cover.webp)
+  cover: { type: Boolean, default: false }, // a close crop of a screenshot across the top (public/projects/<id>/cover.webp)
   label: { type: String, default: '' }, // optional short category line (hero cards)
 })
 defineEmits(['open'])
@@ -22,7 +22,7 @@ defineEmits(['open'])
     :aria-describedby="`${idPrefix}-${project.id}-desc`"
     @click="$emit('open')"
   >
-    <img v-if="cover && project.image" class="cover" :src="`/projects/${project.id}/cover.webp`" alt="" width="640" height="400" loading="lazy" decoding="async" />
+    <img v-if="cover && project.image" class="cover" :class="{ pale: project.paleCover }" :src="`/projects/${project.id}/cover.webp`" alt="" width="640" height="360" loading="lazy" decoding="async" />
     <!-- the symbol stands in for a picture; beside one it would only narrow the text -->
     <ProjectArt v-else :project="project" glyph class="sym" />
     <span class="body">
@@ -120,12 +120,12 @@ defineEmits(['open'])
   border-radius: calc(var(--r-card) - 1px) calc(var(--r-card) - 1px) 0 0;
   background: var(--surface-2);
   object-fit: cover;
-  object-position: top;
-  filter: brightness(0.84); /* white screens don't glare out of the night; the lit card's shows in full */
+  filter: brightness(var(--dim, 0.84)); /* the lit card's shows in full */
   transition: filter 0.25s ease;
 }
-.flagship .cover {
-  object-position: 0 26%; /* past its toolbar, to its headline */
+/* mostly white screens would glare out of the night */
+.pale {
+  --dim: 0.72;
 }
 .node.lit .cover,
 .node:focus-visible .cover {

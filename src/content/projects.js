@@ -28,6 +28,7 @@ export const featured = ['ignis', 'bloodcare', 'gildeddelve', 'coastline', 'inte
 //   short         optional short name for compact links (cards keep the full title)
 //   glyph         monoline symbol for cards and the orbit (one of the set in ProjectArt.vue)
 //   image         poster / cover screenshot; gallery: screenshots; icon: the project's own logo (optional)
+//   paleCover     true when the card's picture (cover.webp) is mostly white: it is dimmed until the card is lit
 //   video         walkthrough reel rendered from video/ with Remotion
 //   videoNote     optional one-line disclosure beside the media (sample data, presentation copy, screenshots)
 //   limitation    optional note shown beside the links (e.g. a live demo with a broken feature)
@@ -81,6 +82,7 @@ export const projects = [
     year: 2026,
     icon: '/projects/bloodcare/icon.svg',
     image: '/projects/bloodcare/2.jpg',
+    paleCover: true,
     gallery: shots('bloodcare', 5),
     video: '/projects/bloodcare/reel.mp4',
     tagline: 'Blood donation cards, stock and hospital requests, traceable end to end by QR.',
@@ -121,6 +123,7 @@ export const projects = [
     year: 2026,
     icon: '/projects/internshipjp/icon.svg',
     image: '/projects/internshipjp/1.jpg',
+    paleCover: true,
     gallery: shots('internshipjp', 5),
     video: '/projects/internshipjp/reel.mp4',
     tagline: 'Internships matched on verified skills, in English and Myanmar.',
@@ -230,6 +233,7 @@ export const projects = [
     year: 2026,
     icon: null,
     image: '/projects/clickwise/2.jpg',
+    paleCover: true,
     gallery: shots('clickwise', 5),
     videoNote: 'Detection screenshots show the app’s demo mode with sample results.',
     limitation: 'A hackathon prototype: live text detection is currently unavailable because its Supabase backend is inactive.',
@@ -369,6 +373,7 @@ export const projects = [
     year: 2026,
     icon: null,
     image: '/projects/retainiq/1.jpg',
+    paleCover: true,
     gallery: shots('retainiq', 4),
     videoNote: 'The project’s own interactive site and notebook charts. Financial figures are simulations under stated assumptions.',
     tagline: 'A churn model turned into a budget decision: contact a customer only when saving them pays.',
@@ -398,6 +403,7 @@ export const projects = [
     year: 2022,
     icon: '/projects/mymedia/icon.png',
     image: '/projects/mymedia/1.jpg',
+    paleCover: true,
     gallery: shots('mymedia', 3),
     videoNote: 'Walkthrough uses sample categories and posts.',
     video: '/projects/mymedia/reel.mp4',
@@ -423,6 +429,7 @@ export const projects = [
     year: 2022,
     icon: null,
     image: '/projects/pizza/1.jpg',
+    paleCover: true,
     gallery: shots('pizza', 5),
     videoNote: 'Walkthrough uses a sample menu with generated pizza images.',
     video: '/projects/pizza/reel.mp4',
