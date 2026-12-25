@@ -47,3 +47,5 @@ One line each, dated.
 - 2026-12-24: The Gilded Delve joins Recent projects and replaces Chat to Ledger as the fourth live project, in the hero spiral and in the profile README's pins (owner; the pins are my reading). Chat to Ledger keeps its page on the site without a live link.
 - 2026-12-24: The Gilded Delve: online play is off by default and says "Not Available Right Now" (owner).
 - 2026-12-25: Project cards keep their pictures (not icons only), as close crops with the mostly white ones dimmed until hover (owner).
+- 2026-12-25: CV: The Gilded Delve replaces Chat to Ledger (owner). It links to the project's page on the portfolio, since the live game asks for a password.
+- 2026-12-25: The Gilded Delve is solo work, and its live site keeps the password because it is an inspired game (owner). The site, README and CV keep saying or working around that; do not suggest opening it.
